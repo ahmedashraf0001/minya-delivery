@@ -1,0 +1,6 @@
+# <task-id> <status: (model) | running | done <sha> | failed: reason>
+# Implementation runs through the agy-relay MCP (agy_dispatch). Haiku reviews; Sonnet for auth, security and money.
+P05-cityhub running (gemini-4-neon-high)
+P0-mockup running (gemini-4-neon-high, ui-craft)
+P0-maps-check waiting: owner supplies 20 real addresses
+P1-db-schema blocked by P05-cityhub

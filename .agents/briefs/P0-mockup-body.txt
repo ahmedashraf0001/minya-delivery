@@ -1,0 +1,41 @@
+TASK P0-mockup
+
+GOAL
+An interactive, animated design mockup the owner will approve or reject before any app UI is written. Product: a customer in Minya al-Qamh (Sharqia, Egypt) asks for anything, a motorcycle courier buys it and brings it. The owner's bar: Uber-level map, tracking and motion, own identity, nothing generic.
+
+ALLOWED PATHS: design/mockup/** only. This is a design prototype: sample content is allowed here.
+
+DELIVERABLE
+design/mockup/index.html: one self-contained file (inline CSS, JS, fonts as base64 woff2, map data). It makes zero network requests. Build script and sources live in design/mockup/src, the build command is in design/mockup/README.md.
+
+SCREENS
+Phone screens at 390x844 as a working flow, plus the desktop dashboard. On a wide window show the phone beside a plain switcher for the five screens; on a phone-sized window the app fills the screen. The flow also advances by using the app itself.
+1. Home: full map at the customer's position, one clear entry "عايز إيه؟", saved addresses, the last order with a reorder action.
+2. Write the request: free text, photos, where to buy it from (optional: "أي مكان"), a budget in EGP, payment choice: كاش عند الاستلام / فودافون كاش / إنستاباي. Sending it has a designed motion moment.
+3. Price approval: the courier is at the shop, the price is above the budget. Receipt photo, approved budget against actual price, the difference, total with delivery fee. Approve or refuse.
+4. Live tracking (the hero screen): the motorcycle moves along real streets with smooth interpolation and heading rotation, the camera follows, the route behind it fades, ETA counts down, a bottom sheet drags between two heights and changes with order status, call the courier. Include the "signal lost, last seen" state and the arrival moment.
+5. Admin dashboard at 1440x900: live map with about 12 couriers moving; a queue of orders sorted by longest wait; selecting an order marks its place, ranks suitable couriers by availability, then distance, then cash float, draws the line to the chosen one, and assigns. Courier state is readable without colour alone: free, busy, signal lost.
+Also show one empty, one loading, one error and one offline state, reachable from the switcher.
+
+MAP
+Real geography, not an invented grid. At build time fetch OpenStreetMap data for Minya al-Qamh once (Nominatim to find the place, Overpass for roads, waterways, railway, buildings, landuse), with a generic User-Agent and no personal data. Simplify it and store it in src as JSON. Render on canvas with a custom style, sharp at device pixel ratio. Routes are shortest paths on the real road graph. Show "© OpenStreetMap contributors". If OSM has few buildings there, do not invent them. The production app will use Google Maps, so keep the style achievable there: colours, widths, visibility.
+
+DIRECTION
+- Idea: asphalt and road paint. Neutral cool greys and near-black ink (#14171C) for the interface. One accent, road-marking yellow (#FFC629), reserved for what is live: the courier, the active route, the current step. Primary buttons are ink with white text, never yellow. Red only for errors and refusal.
+- The map is muted and light; a dark theme may exist for the dashboard only.
+- Type: Alexandria (Google Fonts, OFL) for everything. Western digits, tabular for prices and times. Few sizes, clear jumps.
+- Arabic RTL throughout, Egyptian wording, short and concrete. Prices as "145 ج.م". Use invented first names only, no real businesses, phone numbers hidden.
+- Temporary wordmark: مشوار. Plain type, no logo drawing.
+- The motorcycle marker is drawn well as a top-down SVG and reads at 36 px. It is the signature of the product; spend effort there.
+- Motion: springs for sheets, 200 to 320 ms for small changes, position interpolation over the real gap between samples. prefers-reduced-motion is respected. Target 60 fps. Each motion must be reproducible in Jetpack Compose.
+- Touch targets at least 48 px. Text contrast at least 4.5:1.
+
+FORBIDDEN
+Gradients as decoration, glassmorphism, purple, emoji as icons, cards inside cards, coloured side stripes, pill badges everywhere, oversized radii on everything, stock illustration, marketing slogans, lorem text, copying Uber's layout or logo, explaining the design inside the design.
+
+VERIFY
+- Playwright script in design/mockup/src/shots.mjs: screenshots of every screen and state at 390x844 and the dashboard at 1440x900 into design/mockup/shots, plus three tracking frames two seconds apart that prove the courier moved. It fails on any console error, any network request, or horizontal overflow.
+- Look at every screenshot yourself and fix what is wrong before reporting: clipped Arabic, wrong RTL order, overlaps, unreadable labels, a marker that is off the road.
+- Measure the average frame time of the tracking screen over 10 s and report it.
+
+REPORT ALSO: screenshot paths, index.html size, OSM feature counts used.

@@ -1,0 +1,63 @@
+TASK P05-cityhub
+
+GOAL
+Prove the realtime architecture before any app exists: a Cloudflare Worker + one Durable Object (CityHub) that implements docs/REALTIME_PROTOCOL.md completely except the "Reserved for phase 1" section, plus a load simulator that measures it.
+
+READ FIRST
+docs/REALTIME_PROTOCOL.md (the contract, all of it); docs/PLAN.md section "معمارية الـ realtime والتوسع".
+
+ALLOWED PATHS: edge/** and the root .gitignore. Nothing else.
+
+REQUIRED
+1. edge/ is an npm package: TypeScript strict, ESM, wrangler, vitest with @cloudflare/vitest-pool-workers, zod, dependency-cruiser. Exact pinned versions that are mutually compatible (check peer dependencies). Scripts: dev, typecheck, test, depcruise, sim.
+2. Layout:
+   edge/src/index.ts                              Worker entry: routing only
+   edge/src/modules/tracking/domain/              pure: ticket payload type and rules, frame types, CourierRegistry (positions, staleness, dirty set, delta building), TokenBucket
+   edge/src/modules/tracking/application/         hub use cases over a small port for sending to sockets
+   edge/src/modules/tracking/adapters/            CityHub Durable Object, HMAC ticket verifier (WebCrypto, constant-time check via crypto.subtle.verify)
+   edge/src/modules/tracking/http/                upgrade route
+   edge/sim/                                      simulator (Node, ws)
+   Time and randomness are injected into domain code as arguments.
+3. wrangler.jsonc: Durable Object binding CITY_HUB with a SQLite-class migration. TICKET_SECRET and METRICS_TOKEN are secrets, documented in edge/.dev.vars.example with empty values.
+4. Hub uses ctx.acceptWebSocket, webSocketMessage, webSocketClose, serializeAttachment and rebuilds its registry in the constructor from ctx.getWebSockets(). Use ws tags to find sockets by role and by courier; do not scan all sockets per location frame.
+5. The 2 s admin flush runs only while something is dirty and an admin is connected. Staleness (90 s) and removal (15 min) use one Durable Object alarm set to the next due moment, not a per-frame storage write. No storage write per location frame.
+6. GET /v1/metrics/:cityId with header Authorization: Bearer <METRICS_TOKEN> returns JSON counters measured by the hub since it started: startedAt, sockets by role, framesIn, pointsIn, framesOut by type, droppedRate, droppedInvalid, closes by code. 401 otherwise. The token compare is constant-time.
+7. Simulator: `npm run sim -- --url <ws base> --couriers N --customers M --admins A --seconds S [--drop-all-at SEC] [--out file.json]`
+   - Signs its own tickets from TICKET_SECRET in the environment. Uses the same domain frame types as the hub (import, do not copy).
+   - Couriers move along random walks inside the box 30.49..30.54 N, 31.32..31.38 E at 15 to 45 km/h, sample every 2 s, send every cfg.ivl.busy ms, start times spread evenly over one interval.
+   - Customers each follow a distinct courier. Latency = receive time minus the loc frame's ts, where the sender sets ts at send time. Same process, same clock.
+   - --drop-all-at terminates every socket at once; clients then reconnect by the protocol's jitter rule. Measure seconds until 95% of couriers are online again in an admin's view.
+   - Samples its own event loop delay (perf_hooks monitorEventLoopDelay) and reports p99, so a slow simulator is not blamed on the hub.
+   - Output JSON: config, frames sent, frames received by customers, expected customer frames, delivery ratio, latency p50/p95/p99 for customers and for admins, recovery seconds, event loop p99, unexpected close codes, hub metrics at the end.
+8. edge/sim/run-local.mjs (npm run sim:local -- <same flags>): starts wrangler dev on a free port with generated secrets passed by a temporary env file outside the repo, waits until ready, runs the simulator, stops the server tree, exits non-zero on failure. Must work on Windows.
+9. edge/README.md: how to run the tests and the simulator. Short.
+10. Root .gitignore: node_modules, .wrangler, .dev.vars, dist, .agents/runs, edge/sim/results.
+
+TESTS (through real WebSockets to the Worker in the vitest pool unless the rule is pure domain)
+- Ticket: valid; missing; bad signature; tampered payload; expired; wrong city (403); no upgrade header (426).
+- A customer gets frames for its own courier; with two couriers active it gets zero frames containing the other one's data. A courier gets no courier data.
+- Customer connecting late receives the last known point.
+- Second connection of one courier closes the first with 4001 and the courier stays online.
+- A repeated or lower s is dropped and not forwarded.
+- Rate limit: 11 immediate frames give 10 forwarded and droppedRate 1; 50 drops close with 4008.
+- 10 invalid frames close with 4002; cover: bad JSON, 21 points, more than 4 KB, latitude out of range, non-ascending dt.
+- sessionExp passed: closed with 4003 and nothing forwarded after it.
+- Stale at 90 s gives online 0 in an admin delta and `lost` to the customer; removed after 15 min and listed in gone.
+- Admin: snap on connect; two updates of one courier inside 2 s give one delta entry with the newest values; no delta when nothing changed.
+- Registry rebuilt from socket attachments after the object is evicted or re-created.
+- Domain: TokenBucket refill, delta building, reconnect jitter bounds.
+
+GATES (run in edge/, all exit 0)
+npm run typecheck
+npm test
+npm run depcruise
+npm run sim:local -- --couriers 100 --customers 60 --admins 2 --seconds 60 --out sim/results/local-100.json
+npm run sim:local -- --couriers 1000 --customers 600 --admins 2 --seconds 120 --drop-all-at 60 --out sim/results/local-1000.json
+
+ACCEPTANCE
+- dependency-cruiser fails if a domain/ file imports from application/, adapters/, http/ or a cloudflare: module. Prove it once with a temporary bad import, then remove it, and say so.
+- Both simulator runs: customer delivery ratio at least 0.99 outside the reconnect window, customer p95 below 1000 ms. The 1000 run: recovery below 30 s. If a target is missed, report the real number and the cause. Do not tune the simulator to hide it.
+- grep for "any" types, "TODO", "console.log" in edge/src: 0 hits.
+
+OUT OF SCOPE
+Deployment, Supabase, order events, nearest-courier search, HTTP fallback, dashboards, ticket issuing endpoint.
