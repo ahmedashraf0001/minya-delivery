@@ -1,0 +1,16 @@
+FIX ROUND 1 for P0-mockup. Same rules, same allowed path (design/mockup/**). The direction is right: keep palette, type, map style and layout. Re-read files from disk before editing.
+
+F1 Home: motorcycles of other couriers are on the customer's map. A customer may only see the courier of their own active order. Remove them.
+F2 Price approval: the receipt says "الإجمالي المدفوع" and "تم الدفع نقداً". Approval happens BEFORE the courier pays. Make it a photo of a handwritten price note or shelf price with wording "السعر قبل الشراء", and no paid wording anywhere. Say in one short line that the courier buys only after approval.
+F3 Arrival: the customer has a button "استلمت الطلب". Only the courier closes a delivery. Remove the button and the box around it. Show the amount due and method clearly, "ادفع لكريم 190 ج.م كاش".
+F4 One order, one set of facts. The same order shows a budget of 120 on the phone and 220 on the dashboard. Use one data object for all screens.
+F5 Dashboard ranking measures distance to the customer. It must be distance along roads to the place of purchase. Mark both places on the map (purchase place, customer) with distinct shapes, and draw the route courier to shop to customer.
+F6 Dashboard ranking: couriers whose float is below the order budget go after every suitable one, are labelled "العهدة لا تكفي", and cannot be assigned. Busy couriers come last and cannot be assigned.
+F7 Dashboard: motorcycle bodies vanish on the dark map. Give the marker a light outline or a light body for the dark theme, readable at 100% zoom. Keep free, busy and lost distinguishable by shape.
+F8 Clipped Arabic descenders: address lines on Home, the shop input on Write the request, order lines in the dashboard queue. Fix line-height and overflow, then check every text element by comparing scrollHeight with clientHeight in shots.mjs.
+F9 Sample order: no medicine and no real brand names. Use an everyday errand, for example a motor oil filter and two spark plugs from a spare-parts shop. Update the photo thumbnail to match.
+F10 Spelling: "أطلب تاني" becomes "اطلب تاني".
+F11 Map labels overlap markers and callouts (tracking: "شارع الدكتور عبد..." under the shop callout). Markers and callouts win; hide the colliding street label.
+F12 Craft pass on the two moments that sell the product. Tracking: the route ahead should draw in when the screen opens, corners of the route rounded, the camera looking ahead of the motorcycle in its direction of travel, ETA digits rolling on change. Sending a request: the written request visibly becomes the order on the map, under 900 ms, no confetti. Save 6 frames of each as shots/motion-*.png.
+
+Re-run the build and the verify script, look at every screenshot, and report each F item done or not done with the screenshot that proves it.

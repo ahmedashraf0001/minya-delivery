@@ -1,0 +1,15 @@
+{
+  "name": "minya-delivery-mockup",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch:osm": "node fetch-osm.mjs",
+    "fetch:fonts": "node fetch-fonts.mjs",
+    "build": "node build.mjs",
+    "verify": "node shots.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}
