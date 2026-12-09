@@ -1,0 +1,37 @@
+TASK P0-mockup2
+
+GOAL
+Extend the approved mockup with the screens it lacks: the courier app, sign-in, and paying in advance. The approved look does not change.
+
+READ FIRST
+docs/VISUAL_RULES.md in full (binding). docs/ORDER_STATES.md (binding for flow and wording). design/mockup/README.md, then design/mockup/src: reuse its map engine, tokens and components.
+
+ALLOWED PATHS: design/mockup/** only. Sample content is allowed; everything stays one self-contained index.html with zero network requests.
+
+FIX IN THE EXISTING SCREENS
+After sending a request the text says the nearest courier is being chosen. Change it to "بنراجع طلبك" with one line saying we will call if something is unclear.
+
+NEW CUSTOMER SCREENS
+1. Phone number, then a 6-digit code: resend timer, wrong-code state.
+2. First address: map with a fixed centre pin, the pin lifts while the map moves, street name under it, a field for "علامة مميزة" (most local addresses need one). Outside the service area: say so plainly and block continuing.
+3. Request under review, and the state where the admin asks a question that the customer answers.
+4. Pay in advance (Vodafone Cash and InstaPay): shown only after the admin approved the request. Exact amount = budget + delivery fee with one line explaining that the difference is settled on delivery; copy buttons for the account and the amount; 15-minute countdown; transaction number and transfer screenshot; then "بنأكد التحويل". States: rejected with a reason, and expired with a choice of cash or cancel. Use an obviously fake account such as 010•••••000.
+5. Rating after delivery. Order history with one order opened.
+
+NEW COURIER APP (same identity, built for one hand, sunlight and gloves: primary actions at the bottom, at least 56 high)
+6. Off shift, then start shift: explain in one line why location is needed and that tracking stops when the shift ends. On shift, waiting: map, float balance, deliveries today.
+7. Incoming offer: 45-second countdown that is readable at a glance, distance to the shop and from shop to customer, what to buy, budget, what the courier earns. Accept, or decline with a reason.
+8. Active order as one step at a time following ORDER_STATES: go to the shop, arrived at the shop, enter the price and photo, waiting for the customer's approval (only when above budget), bought with receipt photo, on the way, arrived, collect the cash and close. One primary action per step, call customer, "مش لاقي الطلب" which sends it to the admin.
+9. Collecting: amount due in large digits, amount received, change to return. For a prepaid order: the difference to return or collect, or "مدفوع، متاخدش فلوس".
+10. No connection during a step: the action shows "في انتظار الإرسال" and is never shown as done.
+11. End of shift: float at start, spent, collected, what to hand over. The figures must add up.
+
+DASHBOARD ADDITIONS
+12. Reviewing a request: read it, see photos, set zone fee and budget, ask the customer, approve, or reject with a reason.
+13. Confirming a transfer: amount expected, transaction number, screenshot, a reminder to check the company account itself, confirm or reject with a reason. A transaction number that was already used is flagged.
+
+ORGANISATION
+Group the switcher: الزبون / المندوب / لوحة التشغيل. Use one shared order object so every figure agrees across the three. Split app.js by area instead of growing one file.
+
+VERIFY
+Extend shots.mjs: every new screen and state at 390x844 (dashboard at 1440x900), plus the courier order screen at 360x740. Keep the existing checks: console errors, network requests, horizontal overflow, clipped text. Add: every button at least 48 high, and the shift and payment figures add up. Open every screenshot and fix what is wrong before reporting.

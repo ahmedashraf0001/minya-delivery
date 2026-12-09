@@ -1,0 +1,49 @@
+TASK P1-db
+
+GOAL
+The Postgres core on Supabase: identities, partners, couriers, shifts, zones, addresses, orders, offers, events, outbox, idempotency. All order rules enforced in the database. No Worker, no apps, no ledger, no prepaid commands (phase 4).
+
+READ FIRST
+docs/ORDER_STATES.md (the contract: implement every order row and every state-keeping action). docs/PLAN.md sections "رحلة الطلب", "قواعد معمارية", "System design patterns".
+
+ALLOWED PATHS: supabase/** and a root package.json that only pins the supabase CLI and has scripts db:start, db:reset, db:test, db:stop.
+
+REQUIRED
+1. Local stack only (supabase start on Docker). Never link or push to a remote project. Migrations split by module: identity, partners, orders, dispatch, outbox. Enable postgis in schema extensions.
+2. Schemas: `app` holds every table and internal function and is not exposed by PostgREST. `api` is the only exposed schema: security_invoker views for reading, functions for commands. Revoke default privileges from public, anon and authenticated, then grant exactly what is needed. anon gets nothing.
+3. Tables in app, all with created_at and, where a city applies, city_id:
+   cities, profiles (id = auth.users.id, role: customer | admin | partner_manager | courier, name, phone), partners, partner_managers, couriers (partner_id, active), shifts (started_at, ended_at; one open shift per courier), zones (polygon 4326, delivery_fee_piastres, active), addresses (point, street, landmark), orders, order_attachments (storage path, kind: request | price | receipt), order_events, dispatch_offers, settings (one typed row per city), outbox, idempotency_keys.
+   A new auth user gets a profile with role customer by trigger. A role is never taken from user metadata and no api function changes roles.
+4. orders: state, version (starts 1, +1 per command), customer_id, courier_id, address_id, zone_id, request_text, purchase_place_text, purchase_point, budget_piastres, delivery_fee_piastres, quoted_price_piastres, price_approved, payment_method (cash | vodafone_cash | instapay), payment_state, needs_clarification, question, answer, amount_due_piastres, collected_piastres, settings_snapshot jsonb. Money is bigint with checks not negative. Constraint names are readable.
+5. app.order_transitions is a data table (from_state, action, to_state, actor_role, reason_required) filled in the migration from docs/ORDER_STATES.md. No transition is written anywhere else.
+6. Commands, SECURITY DEFINER, set search_path = '', identity only from auth.uid():
+   - api.create_order(p_idempotency_key uuid, ...typed arguments) customer; an admin may create for a customer id. Address inside an active zone, budget within settings.max_order_piastres, and within settings.first_order_max_piastres when the customer has no delivered order; payment method is in settings.enabled_payment_methods.
+   - api.order_command(p_order_id uuid, p_action text, p_expected_version int, p_idempotency_key uuid, p_payload jsonb) for every other row. It locks the order row, checks idempotency, then version, then transition and role, then ownership (the order's customer, the offered or assigned courier), then the guard, then writes state, event and outbox row in the same transaction. The payload is validated per action and unknown keys are rejected.
+   - api.start_shift, api.end_shift (refused while the courier holds an active order).
+   Service role only: app.expire_offers(p_now timestamptz), app.claim_outbox(p_limit int, p_now timestamptz) with FOR UPDATE SKIP LOCKED and a retry time, app.mark_outbox_delivered(p_ids).
+7. Errors raise with stable codes in the message, each with its own SQLSTATE in class PT or P0: version_conflict (detail carries the current version and state), transition_not_allowed, not_found (also for orders the caller may not see), guard_failed:<name>, invalid_payload:<key>. List them in supabase/README.md.
+8. Idempotency is scoped to (user, key) and stores the action, order and result. Same key and same arguments return the stored result. Same key with different arguments raises idempotency_mismatch.
+9. One active order per courier is a partial unique index, not only a check in code. The courier must be on an open shift and active to be offered an order.
+10. amount_due_piastres is quoted price + delivery fee for cash, set at purchased. delivered requires collected_piastres equal to amount_due_piastres.
+11. api views: my orders, courier's current order and offer, admin order queue (longest wait first), partner's couriers. Each order row has allowed_actions computed from app.order_transitions, role, ownership and flags. The customer view exposes the courier's name and phone only from accepted until a terminal state. Courier views expose the customer's phone and address only while the order is offered (zone and street, no phone) or active (all).
+12. RLS enabled and forced on every app table, with policies by role as the second line of defence. Index every foreign key and every policy column.
+13. supabase/seed.sql is for local development only: one clearly fake city box, zone, partner, users. The migrations contain no business numbers; settings rows come from the seed.
+
+TESTS (pgTAP in supabase/tests, through `set role authenticated` and request.jwt.claims, never as the table owner)
+- Every allowed transition succeeds for its actor. Generated from the full matrix state x action x role: every other combination fails with transition_not_allowed or not_found and changes nothing.
+- Each guard fails and passes: expired offer, courier off shift, courier busy, price above budget without approval, price re-entered after approval, approve while a question is open, missing receipt photo, missing reason, wrong collected amount, outside the zone, above both budget limits, disabled payment method.
+- Stale version; same key twice gives one event and one outbox row; same key with other arguments.
+- Two concurrent sessions (a script in supabase/tests/concurrency using node and pg, pinned): two admins offer the same order, exactly one wins; one courier offered two orders at once, exactly one wins; the same command five times in parallel runs once; two outbox workers never claim the same row.
+- RLS: customer A cannot see customer B's order, address or attachments; a courier sees only offered or assigned orders; a partner manager sees only own couriers; a customer cannot insert, update or delete any app table, or change their role; anon can do nothing.
+- Phone visibility rule of item 11 in every state.
+- If the event or outbox insert fails, the state change is rolled back.
+
+GATES (all exit 0)
+npm run db:reset
+npm run db:test            (pgTAP and the concurrency script)
+npx supabase db lint --level warning
+
+ACCEPTANCE
+- The number of transition rows equals the rows of docs/ORDER_STATES.md after splitting combined cells; report the count and the list.
+- No SECURITY DEFINER function without set search_path. No function in api executable by anon. Prove both with a pgTAP query over pg_proc.
+- If the contract is ambiguous or contradicts itself, stop on that point and report it.

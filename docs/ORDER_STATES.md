@@ -28,6 +28,17 @@ Single source for allowed transitions. Postgres enforces this table; clients ren
 
 Terminal: `delivered`, `cancelled`, `unavailable`, `refused`, `failed`.
 
+## Actions that keep the state
+
+| Action | State | Actor | Effect |
+|---|---|---|---|
+| `ask_clarification` | `in_review` | admin | stores the question, sets `needs_clarification` |
+| `answer_clarification` | `in_review` | customer | stores the answer, clears the flag |
+| `enter_price` again | `price_pending` | courier | replaces the price, drops an earlier approval |
+| `approve_price` | `price_pending` | customer | the entered price becomes the approved budget |
+
+A customer who refuses the price cancels the order. These actions raise the version and write an event like any transition.
+
 ## Clarification
 
 `needs_clarification` is a flag on an `in_review` order, not a state. It is cleared by the customer's reply. `approved` is blocked while it is set.

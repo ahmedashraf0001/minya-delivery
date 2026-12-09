@@ -1,6 +1,9 @@
 # <task-id> <status: (model) | running | done <sha> | failed: reason>
 # Implementation runs through the agy-relay MCP (agy_dispatch). Haiku reviews; Sonnet for auth, security and money.
-P05-cityhub running (gemini-4-neon-high)
-P0-mockup running (gemini-4-neon-high, ui-craft)
+P0-mockup done 8a4fb35 (owner approved 2026-12-10)
+P05-cityhub running: fix round 1
+P0-mockup2 running (gemini-4-neon-high, ui-craft): courier app, sign-in, prepay
+P1-db ready (gemini-4-neon-high; Sonnet review): needs Docker running, starts when P05-cityhub lands
+P1-worker-auth next: ticket endpoint, commands, outbox relay, phone sign-in
 P0-maps-check waiting: owner supplies 20 real addresses
-P1-db-schema blocked by P05-cityhub
+P2-android blocked: JDK 17 and the Android SDK are not installed; owner approval of P0-mockup2
