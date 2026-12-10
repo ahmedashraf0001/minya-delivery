@@ -24,11 +24,12 @@ GRANT ALL ON TABLE pg_temp.ctx TO authenticated;
 SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000011');
 DO $$
 DECLARE
-  v_oid uuid := gen_random_uuid();
+  v_key uuid := gen_random_uuid();
+  v_oid uuid := extensions.uuid_generate_v5('30000000-0000-4000-8000-000000000011'::uuid, v_key::text);
   v_r   jsonb;
 BEGIN
   v_r := api.create_order(
-    gen_random_uuid(),
+    v_key,
     '10000000-0000-4000-8000-000000000001',
     '40000000-0000-4000-8000-000000000001',
     'Customer A order',
@@ -36,8 +37,7 @@ BEGIN
     'cash',
     NULL, NULL, NULL,
     ARRAY['orders/' || v_oid::text || '/cust_a_photo.jpg']::text[],
-    NULL,
-    v_oid
+    NULL
   );
   INSERT INTO pg_temp.ctx VALUES ('oa', v_r->>'id');
 END $$;
@@ -46,11 +46,12 @@ SELECT pg_temp.reset_actor();
 SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000012');
 DO $$
 DECLARE
-  v_oid uuid := gen_random_uuid();
+  v_key uuid := gen_random_uuid();
+  v_oid uuid := extensions.uuid_generate_v5('30000000-0000-4000-8000-000000000012'::uuid, v_key::text);
   v_r   jsonb;
 BEGIN
   v_r := api.create_order(
-    gen_random_uuid(),
+    v_key,
     '10000000-0000-4000-8000-000000000001',
     '40000000-0000-4000-8000-000000000003',
     'Customer B order',
@@ -58,8 +59,7 @@ BEGIN
     'cash',
     NULL, NULL, NULL,
     ARRAY['orders/' || v_oid::text || '/cust_b_photo.jpg']::text[],
-    NULL,
-    v_oid
+    NULL
   );
   INSERT INTO pg_temp.ctx VALUES ('ob', v_r->>'id');
 END $$;

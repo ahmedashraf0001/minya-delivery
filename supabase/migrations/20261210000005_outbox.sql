@@ -12,6 +12,7 @@ CREATE TABLE app.outbox (
   claimed_at timestamptz,
   delivered_at timestamptz,
   failed_at timestamptz,
+  last_error text CONSTRAINT outbox_last_error_length CHECK (last_error IS NULL OR length(last_error) <= 500),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -90,8 +91,7 @@ CREATE FUNCTION api.create_order(
   p_purchase_lng double precision DEFAULT NULL,
   p_purchase_lat double precision DEFAULT NULL,
   p_request_attachment_paths text[] DEFAULT NULL,
-  p_customer_id uuid DEFAULT NULL,
-  p_order_id uuid DEFAULT NULL
+  p_customer_id uuid DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -103,6 +103,7 @@ DECLARE
   v_profile app.profiles%ROWTYPE;
   v_transition app.order_transitions%ROWTYPE;
   v_customer_id uuid;
+  v_order_id uuid;
   v_phone_confirmed_at timestamptz;
   v_address app.addresses%ROWTYPE;
   v_zone app.zones%ROWTYPE;
@@ -152,8 +153,7 @@ BEGIN
           'purchase_lng', p_purchase_lng,
           'purchase_lat', p_purchase_lat,
           'request_attachment_paths', p_request_attachment_paths,
-          'customer_id', p_customer_id,
-          'order_id', p_order_id
+          'customer_id', p_customer_id
         )::text,
         'UTF8'
       )
@@ -194,7 +194,10 @@ BEGIN
     FROM auth.users u
     WHERE u.id = v_customer_id;
 
-    IF v_phone_confirmed_at IS NULL THEN
+    IF v_phone_confirmed_at IS NULL
+       OR v_profile.phone IS NULL
+       OR length(trim(v_profile.phone)) = 0
+    THEN
       RAISE EXCEPTION 'guard_failed:phone_not_verified' USING ERRCODE = 'PT422';
     END IF;
   ELSIF v_profile.role = 'admin' THEN
@@ -221,6 +224,14 @@ BEGIN
 
   IF p_request_text IS NULL OR length(trim(p_request_text)) = 0 OR length(p_request_text) > 1000 THEN
     RAISE EXCEPTION 'invalid_payload:request_text' USING ERRCODE = 'PT400';
+  END IF;
+
+  IF p_purchase_place_text IS NOT NULL AND length(p_purchase_place_text) > 300 THEN
+    RAISE EXCEPTION 'invalid_payload:purchase_place_text' USING ERRCODE = 'PT400';
+  END IF;
+
+  IF p_request_attachment_paths IS NOT NULL AND COALESCE(cardinality(p_request_attachment_paths), 0) > 10 THEN
+    RAISE EXCEPTION 'invalid_payload:request_attachment_paths' USING ERRCODE = 'PT400';
   END IF;
 
   IF p_budget_piastres IS NULL OR p_budget_piastres <= 0 THEN
@@ -312,6 +323,8 @@ BEGIN
     'delivery_fee_piastres', v_zone.delivery_fee_piastres
   );
 
+  v_order_id := extensions.uuid_generate_v5(v_uid, p_idempotency_key::text);
+
   BEGIN
     INSERT INTO app.orders (
       id, city_id, state, version, customer_id, address_id, zone_id,
@@ -320,7 +333,7 @@ BEGIN
       payment_state, settings_snapshot
     )
     VALUES (
-      COALESCE(p_order_id, gen_random_uuid()),
+      v_order_id,
       p_city_id, v_transition.to_state, 1, v_customer_id, v_address.id, v_zone.id,
       trim(p_request_text), NULLIF(trim(COALESCE(p_purchase_place_text, '')), ''), v_purchase_point,
       p_budget_piastres, v_zone.delivery_fee_piastres, p_payment_method,
@@ -328,7 +341,7 @@ BEGIN
     )
     RETURNING * INTO v_order;
   EXCEPTION WHEN unique_violation THEN
-    RAISE EXCEPTION 'invalid_payload:order_id' USING ERRCODE = 'PT400';
+    RAISE EXCEPTION 'idempotency_mismatch' USING ERRCODE = 'P0409';
   END;
 
   IF p_request_attachment_paths IS NOT NULL THEN
@@ -395,8 +408,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION api.create_order(uuid, uuid, uuid, text, bigint, text, text, double precision, double precision, text[], uuid, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION api.create_order(uuid, uuid, uuid, text, bigint, text, text, double precision, double precision, text[], uuid, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION api.create_order(uuid, uuid, uuid, text, bigint, text, text, double precision, double precision, text[], uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.create_order(uuid, uuid, uuid, text, bigint, text, text, double precision, double precision, text[], uuid) TO authenticated;
 
 -- Command: api.order_command (handles every order state transition and state-keeping action after creation)
 CREATE FUNCTION api.order_command(
@@ -593,7 +606,21 @@ BEGIN
   END IF;
 
   -- Effective per-order limit read ONLY from settings_snapshot (never live app.settings)
-  v_order_limit := (v_order.settings_snapshot ->> 'effective_max_order_piastres')::bigint;
+  IF NOT (v_order.settings_snapshot ? 'effective_max_order_piastres')
+     OR jsonb_typeof(v_order.settings_snapshot -> 'effective_max_order_piastres') <> 'number'
+  THEN
+    RAISE EXCEPTION 'guard_failed:order_limit_missing' USING ERRCODE = 'PT422';
+  END IF;
+
+  BEGIN
+    v_order_limit := (v_order.settings_snapshot ->> 'effective_max_order_piastres')::bigint;
+  EXCEPTION WHEN numeric_value_out_of_range OR invalid_text_representation THEN
+    RAISE EXCEPTION 'guard_failed:order_limit_missing' USING ERRCODE = 'PT422';
+  END;
+
+  IF v_order_limit IS NULL OR v_order_limit <= 0 THEN
+    RAISE EXCEPTION 'guard_failed:order_limit_missing' USING ERRCODE = 'PT422';
+  END IF;
 
   -- Initialize mutable order fields from current row
   v_new_courier_id          := v_order.courier_id;
@@ -1125,3 +1152,161 @@ $$;
 
 REVOKE ALL ON FUNCTION app.mark_outbox_delivered(uuid[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION app.mark_outbox_delivered(uuid[]) TO service_role;
+
+-- Service-role only: record a short last_error without changing available_at (already set by claim)
+CREATE FUNCTION app.fail_outbox(p_id uuid, p_error text)
+RETURNS int
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_updated int;
+BEGIN
+  IF p_id IS NULL THEN
+    RETURN 0;
+  END IF;
+
+  UPDATE app.outbox
+  SET last_error = left(NULLIF(trim(COALESCE(p_error, '')), ''), 500)
+  WHERE id = p_id
+    AND delivered_at IS NULL;
+
+  GET DIAGNOSTICS v_updated = ROW_COUNT;
+  RETURN v_updated;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION app.fail_outbox(uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION app.fail_outbox(uuid, text) TO service_role;
+
+-- Service-role only API wrappers for the Worker (PostgREST exposed on api schema)
+CREATE FUNCTION api.claim_outbox(p_limit int)
+RETURNS SETOF app.outbox
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT * FROM app.claim_outbox(p_limit);
+$$;
+
+REVOKE ALL ON FUNCTION api.claim_outbox(int) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.claim_outbox(int) TO service_role;
+
+CREATE FUNCTION api.mark_outbox_delivered(p_ids uuid[])
+RETURNS int
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT app.mark_outbox_delivered(p_ids);
+$$;
+
+REVOKE ALL ON FUNCTION api.mark_outbox_delivered(uuid[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.mark_outbox_delivered(uuid[]) TO service_role;
+
+CREATE FUNCTION api.fail_outbox(p_id uuid, p_error text)
+RETURNS int
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT app.fail_outbox(p_id, p_error);
+$$;
+
+REVOKE ALL ON FUNCTION api.fail_outbox(uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.fail_outbox(uuid, text) TO service_role;
+
+CREATE FUNCTION api.expire_offers()
+RETURNS int
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT app.expire_offers(now());
+$$;
+
+REVOKE ALL ON FUNCTION api.expire_offers() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.expire_offers() TO service_role;
+
+-- Realtime access authorization for the calling user.
+CREATE FUNCTION api.realtime_access(p_order_id uuid DEFAULT NULL)
+RETURNS TABLE (
+  role text,
+  city_id uuid,
+  courier_id uuid,
+  order_id uuid
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid uuid;
+  v_profile app.profiles%ROWTYPE;
+  v_order app.orders%ROWTYPE;
+  v_courier app.couriers%ROWTYPE;
+BEGIN
+  v_uid := auth.uid();
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'PT401';
+  END IF;
+
+  SELECT p.* INTO v_profile
+  FROM app.profiles p
+  WHERE p.id = v_uid;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'PT401';
+  END IF;
+
+  IF v_profile.role = 'customer' THEN
+    IF p_order_id IS NULL THEN
+      RAISE EXCEPTION 'not_found' USING ERRCODE = 'PT404';
+    END IF;
+
+    SELECT o.* INTO v_order
+    FROM app.orders o
+    WHERE o.id = p_order_id
+      AND o.customer_id = v_uid
+      AND o.courier_id IS NOT NULL
+      AND app.courier_can_see_customer(o.state);
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'not_found' USING ERRCODE = 'PT404';
+    END IF;
+
+    RETURN QUERY SELECT 'customer'::text, v_order.city_id, v_order.courier_id, v_order.id;
+    RETURN;
+
+  ELSIF v_profile.role = 'courier' THEN
+    SELECT c.* INTO v_courier
+    FROM app.couriers c
+    WHERE c.id = v_uid
+      AND c.active = true;
+
+    IF NOT FOUND OR NOT EXISTS (
+      SELECT 1
+      FROM app.shifts s
+      WHERE s.courier_id = v_uid
+        AND s.ended_at IS NULL
+    ) THEN
+      RAISE EXCEPTION 'not_found' USING ERRCODE = 'PT404';
+    END IF;
+
+    RETURN QUERY SELECT 'courier'::text, v_courier.city_id, v_uid, NULL::uuid;
+    RETURN;
+
+  ELSIF v_profile.role = 'admin' THEN
+    RETURN QUERY SELECT 'admin'::text, v_profile.city_id, NULL::uuid, NULL::uuid;
+    RETURN;
+
+  ELSE
+    RAISE EXCEPTION 'not_found' USING ERRCODE = 'PT404';
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION api.realtime_access(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.realtime_access(uuid) TO authenticated;

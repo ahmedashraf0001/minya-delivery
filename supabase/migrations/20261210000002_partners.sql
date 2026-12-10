@@ -69,8 +69,11 @@ CREATE TABLE app.addresses (
   city_id uuid NOT NULL REFERENCES app.cities(id),
   customer_id uuid NOT NULL REFERENCES app.profiles(id),
   point extensions.geometry(Point, 4326) NOT NULL,
-  street text NOT NULL CONSTRAINT addresses_street_non_empty CHECK (length(trim(street)) > 0),
-  landmark text,
+  street text NOT NULL
+    CONSTRAINT addresses_street_non_empty CHECK (length(trim(street)) > 0)
+    CONSTRAINT addresses_street_length CHECK (length(street) <= 300),
+  landmark text
+    CONSTRAINT addresses_landmark_length CHECK (landmark IS NULL OR length(landmark) <= 300),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -346,8 +349,12 @@ BEGIN
     RAISE EXCEPTION 'not_found' USING ERRCODE = 'PT404';
   END IF;
 
-  IF p_street IS NULL OR length(trim(p_street)) = 0 THEN
+  IF p_street IS NULL OR length(trim(p_street)) = 0 OR length(p_street) > 300 THEN
     RAISE EXCEPTION 'invalid_payload:street' USING ERRCODE = 'PT400';
+  END IF;
+
+  IF p_landmark IS NOT NULL AND length(p_landmark) > 300 THEN
+    RAISE EXCEPTION 'invalid_payload:landmark' USING ERRCODE = 'PT400';
   END IF;
 
   IF p_lng IS NULL OR p_lng < -180 OR p_lng > 180 THEN

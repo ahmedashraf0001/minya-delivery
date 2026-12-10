@@ -71,7 +71,8 @@ CREATE TABLE app.orders (
   request_text text NOT NULL
     CONSTRAINT orders_request_text_non_empty CHECK (length(trim(request_text)) > 0)
     CONSTRAINT orders_request_text_length CHECK (length(request_text) <= 1000),
-  purchase_place_text text,
+  purchase_place_text text
+    CONSTRAINT orders_purchase_place_text_length CHECK (purchase_place_text IS NULL OR length(purchase_place_text) <= 300),
   purchase_point extensions.geometry(Point, 4326),
   budget_piastres bigint NOT NULL
     CONSTRAINT orders_budget_non_negative CHECK (budget_piastres >= 0),

@@ -3,6 +3,7 @@
 
 CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
 
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE SCHEMA IF NOT EXISTS api;
@@ -117,25 +118,41 @@ CREATE TRIGGER trg_auth_users_create_profile
   FOR EACH ROW
   EXECUTE FUNCTION app.handle_new_user();
 
--- Trigger: sync auth.users.phone to app.profiles.phone when phone changes and is confirmed.
+-- Trigger: sync auth.users.phone to app.profiles.phone.
+-- Confirmed and non-empty: copy it.
+-- Removed, empty, or confirmation removed: profiles.phone becomes NULL.
+-- Unconfirmed pending change (new non-empty phone without confirmation): leave old confirmed phone.
 CREATE FUNCTION app.handle_user_phone_sync()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_clean_phone text;
 BEGIN
-  IF NEW.phone_confirmed_at IS NOT NULL
-     AND (
-       NEW.phone IS DISTINCT FROM OLD.phone
-       OR NEW.phone_confirmed_at IS DISTINCT FROM OLD.phone_confirmed_at
-     )
-  THEN
+  v_clean_phone := NULLIF(trim(COALESCE(NEW.phone, '')), '');
+
+  IF v_clean_phone IS NULL THEN
     UPDATE app.profiles
-    SET phone = NEW.phone,
+    SET phone = NULL,
         updated_at = now()
     WHERE id = NEW.id
-      AND phone IS DISTINCT FROM NEW.phone;
+      AND phone IS NOT NULL;
+  ELSIF NEW.phone_confirmed_at IS NOT NULL THEN
+    UPDATE app.profiles
+    SET phone = v_clean_phone,
+        updated_at = now()
+    WHERE id = NEW.id
+      AND phone IS DISTINCT FROM v_clean_phone;
+  ELSIF NEW.phone IS NOT DISTINCT FROM OLD.phone
+        AND OLD.phone_confirmed_at IS NOT NULL
+  THEN
+    UPDATE app.profiles
+    SET phone = NULL,
+        updated_at = now()
+    WHERE id = NEW.id
+      AND phone IS NOT NULL;
   END IF;
 
   RETURN NEW;

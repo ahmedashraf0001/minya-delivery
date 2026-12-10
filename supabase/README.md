@@ -6,7 +6,7 @@ Local-only Supabase Postgres core enforcing identity, partner/courier dispatch, 
 
 - `app`: all base tables, constraints, indexes, RLS policies (enabled + forced), and internal/service-role functions. Not exposed by PostgREST.
 - `api`: only PostgREST-exposed schema. Exposes `security_invoker = true` views for reads and `SECURITY DEFINER` (`SET search_path = ''`) functions for writes.
-- `extensions`: PostGIS (`postgis`).
+- `extensions`: PostGIS (`postgis`), `uuid-ossp`.
 - `anon` has no privileges on `api`, `app`, or `public`.
 
 ## Modules (`supabase/migrations/`)
@@ -15,7 +15,7 @@ Local-only Supabase Postgres core enforcing identity, partner/courier dispatch, 
 2. `20261210000002_partners.sql` — `app.partners`, `app.partner_managers`, `app.couriers`, `app.shifts`, `app.zones`, `app.addresses`, `app.settings`, `api.create_address`.
 3. `20261210000003_orders.sql` — immutable state helpers (`app.is_active_order_state`, `app.courier_can_see_customer`), `app.orders`, `app.order_attachments`, `app.order_events`, `app.order_transitions` (43 rows from `docs/ORDER_STATES.md`), `app.idempotency_keys`.
 4. `20261210000004_dispatch.sql` — `app.dispatch_offers`, `api.start_shift`, `api.end_shift`, `app.order_allowed_actions`, and `api` views (`my_orders`, `courier_current_offer`, `courier_current_order`, `admin_order_queue`, `partner_couriers`).
-5. `20261210000005_outbox.sql` — `app.outbox`, `api.create_order`, `api.order_command`, and service-role functions (`app.expire_offers`, `app.claim_outbox`, `app.mark_outbox_delivered`).
+5. `20261210000005_outbox.sql` — `app.outbox`, `api.create_order`, `api.order_command`, `api.realtime_access`, and service-role functions/wrappers (`claim_outbox`, `mark_outbox_delivered`, `fail_outbox`, `expire_offers`).
 
 ## Error Codes and SQLSTATEs
 
@@ -33,13 +33,14 @@ Every command raises stable error messages with a dedicated SQLSTATE in class `P
 
 ### `guard_failed:<name>` Codes
 
-- `guard_failed:phone_not_verified` — Customer's `auth.users.phone_confirmed_at` is NULL on `create_order`.
+- `guard_failed:phone_not_verified` — Customer's `auth.users.phone_confirmed_at` is NULL or `app.profiles.phone` is empty/NULL on `create_order`.
 - `guard_failed:outside_zone` — Delivery address point is not covered by any active zone in the city.
 - `guard_failed:budget_exceeds_max` — `budget_piastres > settings.max_order_piastres`.
 - `guard_failed:budget_exceeds_first_order_max` — `budget_piastres > settings.first_order_max_piastres` when customer has no delivered order.
 - `guard_failed:payment_method_disabled` — `payment_method` not in `settings.enabled_payment_methods`.
 - `guard_failed:clarification_open` — `approve` blocked while `needs_clarification = true`.
 - `guard_failed:no_clarification_open` — `answer_clarification` when `needs_clarification = false`.
+- `guard_failed:order_limit_missing` — `settings_snapshot` is missing a valid positive `effective_max_order_piastres` during `order_command`.
 - `guard_failed:above_order_limit` — `approve` budget or `enter_price` quoted price exceeds the per-order `settings_snapshot.effective_max_order_piastres`.
 - `guard_failed:payment_not_confirmed` — `offer` on a non-cash order while `payment_state <> 'confirmed'`.
 - `guard_failed:prepaid_not_available` — `offer` (or `mark_purchased`) on a non-cash order before phase 4 prepaid support is enabled.
@@ -65,6 +66,14 @@ Every command raises stable error messages with a dedicated SQLSTATE in class `P
 ## Lock Ordering
 
 Every multi-row lock follows the strict global order: `app.orders` → `app.dispatch_offers` → `app.couriers` → `app.shifts`.
+
+## Operational Contracts
+
+- **Deterministic Order ID (`api.create_order`)**: `orders.id` is always `extensions.uuid_generate_v5(auth.uid(), p_idempotency_key::text)` (there is no `p_order_id` argument). A client can compute the order ID before uploading attachment files to `orders/<order_id>/...` without being able to name another user's order. An admin creating an order for a customer uses the admin's own `auth.uid()` as the UUIDv5 namespace.
+- **Customer Event Version Gaps**: A customer's visible `app.order_events` versions can have gaps because `offer`, `decline_offer`, and `expire_offer` events are hidden by RLS (`order_events_select_customer`).
+- **Active Order States & Index Rebuild**: `app.is_active_order_state` is used directly in the predicate of partial unique index `ux_orders_one_active_per_courier`. Changing `app.is_active_order_state` requires rebuilding (`REINDEX` or drop/recreate) `ux_orders_one_active_per_courier`.
+- **Service-Role Worker Wrappers**: `api.claim_outbox(p_limit)`, `api.mark_outbox_delivered(p_ids)`, `api.fail_outbox(p_id, p_error)`, and `api.expire_offers()` are thin `SECURITY DEFINER` wrappers executable by `service_role` only (`authenticated` and `anon` receive permission denied). `fail_outbox` stores a short `last_error` (<= 500 chars) without modifying `available_at`.
+- **Realtime Access (`api.realtime_access`)**: Returns one row `(role, city_id, courier_id, order_id)` for the calling user: customer (must pass `p_order_id`, own it, and state in `accepted..arrived`), active courier with an open shift, or admin (their city); partner managers and ineligible callers receive `not_found`.
 
 ## Local Scripts
 
