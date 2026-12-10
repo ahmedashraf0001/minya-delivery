@@ -356,16 +356,16 @@ function createContactShadowTexture() {
     ctx.restore();
   };
 
-  // Gentle grounded outer ambient occlusion tightly hugging wheelbase (no wide sideways smear)
-  drawSoftOval(size * 0.5, size * 0.49, size * 0.21, size * 0.38, 0.16, 0.52);
+  // Grounded outer ambient occlusion hugging wheelbase + tire contact patches (clearly visible on road)
+  drawSoftOval(size * 0.5, size * 0.49, size * 0.27, size * 0.43, 0.34, 0.54);
   // Soft engine & crankcase contact shadow directly underneath center chassis
-  drawSoftOval(size * 0.5, size * 0.49, size * 0.145, size * 0.25, 0.40, 0.46);
-  // Tight crisp-soft contact shadow directly under rear tire patch (z = -0.65)
-  drawSoftOval(size * 0.5, size * 0.175, size * 0.12, size * 0.15, 0.24, 0.5);
-  drawSoftOval(size * 0.5, size * 0.175, size * 0.072, size * 0.11, 0.58, 0.42);
-  // Tight crisp-soft contact shadow directly under front tire patch (z = +0.65)
-  drawSoftOval(size * 0.5, size * 0.825, size * 0.11, size * 0.145, 0.22, 0.5);
-  drawSoftOval(size * 0.5, size * 0.825, size * 0.065, size * 0.105, 0.54, 0.42);
+  drawSoftOval(size * 0.5, size * 0.49, size * 0.18, size * 0.29, 0.56, 0.48);
+  // Crisp-soft contact shadow directly under rear tire patch (z = -0.65)
+  drawSoftOval(size * 0.5, size * 0.175, size * 0.15, size * 0.18, 0.44, 0.52);
+  drawSoftOval(size * 0.5, size * 0.175, size * 0.088, size * 0.125, 0.78, 0.44);
+  // Crisp-soft contact shadow directly under front tire patch (z = +0.65)
+  drawSoftOval(size * 0.5, size * 0.825, size * 0.14, size * 0.17, 0.42, 0.52);
+  drawSoftOval(size * 0.5, size * 0.825, size * 0.082, size * 0.12, 0.74, 0.44);
 
   const tex = new THREE.CanvasTexture(c);
   tex.needsUpdate = true;
@@ -1594,9 +1594,10 @@ export function createStudioScene(mode = 'day', renderer = null) {
   const hemi = new THREE.HemisphereLight(0xffffff, 0x9ca3a8, mode === 'night' ? 0.65 : 0.82);
   scene.add(hemi);
 
-  // Studio 3/4 key light: illuminates box top & sides cleanly + casts a compact weak longer ground shadow
+  // Studio 3/4 key light: illuminates box top & sides cleanly + casts a soft grounded shadow onto road (layer 0 & 1)
   const key = new THREE.DirectionalLight(0xffffff, mode === 'night' ? 1.50 : 2.20);
   key.position.set(1.4, 6.2, 1.6);
+  key.layers.enable(1);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.camera.near = 0.5;
@@ -1619,10 +1620,10 @@ export function createStudioScene(mode = 'day', renderer = null) {
   rim.position.set(-1.6, 3.0, -3.6);
   scene.add(rim);
 
-  // Weak soft longer directional cast shadow plane (paired with tight ContactAOPlane on rig!)
+  // Soft directional cast shadow plane (paired with tight ContactAOPlane on rig!)
   const shadowMat = new THREE.ShadowMaterial({
     color: 0x061014,
-    opacity: mode === 'night' ? 0.12 : 0.09,
+    opacity: mode === 'night' ? 0.28 : 0.26,
   });
   const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 5.5), shadowMat);
   shadowPlane.rotation.x = -Math.PI / 2;
@@ -1640,7 +1641,7 @@ export function createStudioScene(mode = 'day', renderer = null) {
     key.color.setHex(isNight ? 0xe4efff : 0xffffff);
     fill.intensity = isNight ? 0.78 : 0.80;
     rim.intensity = isNight ? 1.40 : 0.90;
-    shadowMat.opacity = isNight ? 0.12 : 0.09;
+    shadowMat.opacity = isNight ? 0.28 : 0.26;
   }
 
   return { scene, lights: { hemi, key, fill, rim }, shadowPlane, shadowMat, setLightingMode };

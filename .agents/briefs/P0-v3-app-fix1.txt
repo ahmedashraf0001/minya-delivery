@@ -1,0 +1,20 @@
+P0-v3-app, SECOND RUN: fixes from review. The direction is right: keep palette, rider, map, layout language and motion ideas. Read the code in design/v3/app/src first. Allowed paths: design/v3/app/** ; design/v3/kit/src/** only for A2 and A3; design/v3/kit/export/** to re-export the Android atlases with the fixed framing (they must stay under 2.5 MB per palette).
+
+MOTION
+A1 M1 starts with a hard cut: the box is already open at 0% and a piece of the old screen ("إنستاباي", "ابعت الطلب") stays under the yellow field until 70%. Make one continuous shot from the pressed button: the old controls leave first, the yellow header grows into the stage, the box rises in and opens, then the object and the note that were visible in the request fly in. Nothing of the old screen is left after 25%.
+A2 M2 hands over from the 3D bike to the map sprite with a ghosted cross-fade, and at 78% a large transparent bike lies sideways on the map. No transparency and no second picture: keep the 3D bike all the way, shrinking and turning until it matches the map marker's exact position, heading, pitch and size, then swap in one frame. If that cannot match, render the marker itself in 3D in the map's camera.
+A3 In the customer's tracking view the bike is seen steeply from above and looks as if it has fallen over, while the courier's riding view shows it well. Use the same sprite pitch and camera for both. Check the sprite pitch against the map pitch for every value between 0 and 60.
+A4 After M2 the bike and the purchase pin end up behind the sheet. Every camera move keeps rider, route and pins inside the area not covered by the sheet, with 24 px margin.
+A5 M5: the bike must arrive: enter moving, brake, front suspension dips, settle. Now the first 40% is nearly still. The text "كريم وصل" appears when the bike has stopped, not before.
+
+SCREENS
+B1 Empty lower halves: request budget, courier offer, courier purchase and arrival leave 35 to 50% of the screen blank, and on some the main button floats in the middle. Main buttons sit at the bottom on every screen. Give the space to the content that matters: a taller 3D scene on arrival, larger budget and payment choices, on the offer a live map of the trip from the courier to the purchase place to the customer, a large receipt photo on purchase. Do not add new pieces of information to fill space.
+B2 Courier offer: the dashed road line runs through the words "اسحب للقبول", and the descender of "كم" touches the line below. What the courier earns is missing because the share is not agreed: show the delivery fee as "رسوم التوصيل 25 ج.م" with the distance.
+B3 Arrival: remove "استلمت الطلب". By the contract only the courier records delivery. The customer sees the amount, who is at the door, and one call button.
+B4 One story with one set of numbers through all screens: budget 120, receipt 95 + 70 = 165, approved by the customer, delivery 25, total 190 on tracking and arrival.
+B5 The customer's own pin says "البيت", not "الزبون". The courier and the admin see "الزبون".
+B6 Dashboard: "تعيين كريم" becomes "ابعت الطلب لكريم" because the courier can still decline. The grey line from the purchase place to the customer looks like a travelled route: draw it as the planned second leg, thin and dashed in `support`. Couriers who are busy are grey with the word "مشغول".
+B7 The loading, empty, error and offline states exist in the control bar: shoot them for home, tracking, offer and dashboard and fix what looks unfinished.
+
+VERIFY as in .agents/briefs/P0-v3-app-body.txt steps 1, 2 and 4. New filmstrips for M1 to M7 with 16 frames each, denser in the first 30%. Open each one and compare with A1 to A5. M3 must reach p95 under 20 ms at 4x CPU throttling on the real GPU. Delete the *-r1.png files and the compare-explore images.
+Keep temp files under E:\minya-delivery\.agents\runs\tmp and empty it at the end.

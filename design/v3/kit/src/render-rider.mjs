@@ -279,9 +279,9 @@ async function createRenderPage(context, bundleJs) {
       if (shadowOnly) setShadowOnly(true);
       else setIncludeContactShadow(false, false); // separate shadow layer; fast clean studio shading for 192px sprites!
 
-      // Pitch-specific framing so bike fills ~80% of the 192px cell cleanly at all headings & leans
-      const distance = pitchDeg === 0 ? 3.12 : 3.24;
-      const targetY = pitchDeg === 0 ? 0.58 : 0.68;
+      // Pitch-specific framing with generous margin so rear tire & contact shadow never clip at any heading or lean
+      const distance = pitchDeg === 0 ? 3.85 : 4.25;
+      const targetY = 0.52;
 
       const sheet = document.createElement('canvas');
       sheet.width = cols * frameSize;
@@ -591,7 +591,8 @@ async function exportProductionAssets(page) {
     version: 1,
     format: 'webp',
     frameSize,
-    anchor: [0.5, 0.54],
+    anchor: [0.5, 0.5],
+    anchorsByPitch: { p0: [0.5, 0.5], p50: [0.5, 0.656] },
     cols,
     rows: 18,
     headingStepDeg: 5,

@@ -356,9 +356,9 @@ function interpolateSampledDistance(samples, activeTimeS, route) {
 export function createAtlasStore(atlasIndex) {
   const frameCache = new Map();
   const leans = [-16, 0, 16];
-  const P0_PX = 128; // >= 48 * 2 (DPR 2)
-  const P50_PX = 256; // >= 112 * 2 (DPR 2)
-  const SHADOW_PX = 128;
+  const P0_PX = 144; // >= 58 * 2 (DPR 2) with generous framing room
+  const P50_PX = 300; // >= 148 * 2 (DPR 2) so rear tire & contact shadow never clip
+  const SHADOW_PX = 192;
 
   let baker = null;
   function ensureBaker() {
@@ -437,8 +437,8 @@ export function createAtlasStore(atlasIndex) {
     });
     b.rig.root.rotation.y = (-headingDeg * Math.PI) / 180;
 
-    const distance = pitchDeg === 0 ? 3.12 : 3.24;
-    const targetY = pitchDeg === 0 ? 0.58 : 0.68;
+    const distance = pitchDeg === 0 ? 3.85 : 4.25;
+    const targetY = 0.52;
     positionMapCamera(b.camera, { pitchDeg, distance, targetY });
     b.renderer.render(b.studio.scene, b.camera);
 
@@ -597,8 +597,8 @@ export function createMapController({
     if (t < 14) return { id: 'flight', labelAr: 'اقتراب الكاميرا', signalLost: false, arrived: false };
     if (t < 36) return { id: 'follow', labelAr: 'متابعة المندوب', signalLost: false, arrived: false };
     if (t < 44) return { id: 'signal_lost', labelAr: 'انقطع الاتصال مؤقتاً', signalLost: true, arrived: false, lostSec: Math.floor(t - 36) };
-    if (t < 53) return { id: 'resumed', labelAr: 'عاد الاتصال · في الطريق للعميل', signalLost: false, arrived: false };
-    return { id: 'arrival', labelAr: 'وصل المندوب للعميل', signalLost: false, arrived: true };
+    if (t < 53) return { id: 'resumed', labelAr: 'عاد الاتصال · في الطريق للزبون', signalLost: false, arrived: false };
+    return { id: 'arrival', labelAr: 'وصل المندوب للزبون', signalLost: false, arrived: true };
   }
 
   let lastRiderDist = 0;
@@ -808,9 +808,8 @@ export function createMapController({
     ctx.restore();
   }
 
-  function drawCell(ctx, cell, dx, dy, drawSize, alpha = 1) {
+  function drawCell(ctx, cell, dx, dy, drawSize, alpha = 1, anchorY = 0.50) {
     if (!cell || alpha <= 0.005) return;
-    const anchor = atlasStore.index.anchor || [0.5, 0.54];
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.imageSmoothingEnabled = true;
@@ -821,8 +820,8 @@ export function createMapController({
       0,
       cell.width,
       cell.height,
-      dx - drawSize * anchor[0],
-      dy - drawSize * anchor[1],
+      dx - drawSize * 0.5,
+      dy - drawSize * anchorY,
       drawSize,
       drawSize
     );
@@ -905,13 +904,13 @@ export function createMapController({
       ctx.stroke();
       ctx.restore();
       if (pEnd.x > 42 && pEnd.x < rect.width - 42 && pEnd.y > 42 && pEnd.y < rect.height - 96) {
-        drawCallout(ctx, pEnd.x, pEnd.y, 'العميل', th, -24);
+        drawCallout(ctx, pEnd.x, pEnd.y, 'الزبون', th, -24);
       }
     }
 
-    // 3. F4: Rider screen position & constant screen size (48px overview -> 112px follow, DPR-2 native pixels)
+    // 3. F4: Rider screen position & constant screen size (58px overview -> 148px follow canvas so visual bike stays ~112px with full shadow & wheel margin)
     const pRider = map.project(lastRiderSample.pt);
-    const riderPx = 48 + (112 - 48) * pitchFrac;
+    const riderPx = 58 + (148 - 58) * pitchFrac;
 
     // 4. Night headlight cone lying on the 3D road plane ahead of the rider (soft falloff!)
     if (th.isNight && !info.signalLost) {
@@ -954,7 +953,9 @@ export function createMapController({
       ctx.save();
       ctx.beginPath();
       ctx.setLineDash([5, 4]);
-      ctx.arc(pRider.x, pRider.y, riderPx * 0.44 + pulse * 6, 0, Math.PI * 2);
+      const ringRadius = riderPx * 0.34 + pulse * 6;
+      const ringCenterY = pRider.y - riderPx * 0.12 * pitchFrac;
+      ctx.arc(pRider.x, ringCenterY, ringRadius, 0, Math.PI * 2);
       ctx.strokeStyle = m.signalLostRing;
       ctx.lineWidth = 2.2;
       ctx.stroke();
@@ -967,28 +968,31 @@ export function createMapController({
     const leanIdx = state.currentLean === 'left' ? 0 : state.currentLean === 'right' ? 2 : 1;
 
     const blend50 = Math.max(0, Math.min(1, (pitch - 16) / 20));
-    const shadowAlpha = th.isNight ? 0.85 : 0.72;
+    const shadowAlpha = th.isNight ? 0.92 : 0.88;
+    // Exact wheel-ground contact projection in normalized sprite Y (y=0 world origin): 0.50 at p0, 0.656 at p50
+    const anchorP0 = 0.50;
+    const anchorP50 = 0.656;
 
     if (blend50 < 0.99) {
       const sh0 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 0, leanIdx, headingIdx, shadowOnly: true, signalLost: false });
-      drawCell(ctx, sh0, pRider.x, pRider.y, riderPx, (1 - blend50) * shadowAlpha);
+      drawCell(ctx, sh0, pRider.x, pRider.y, riderPx, (1 - blend50) * shadowAlpha, anchorP0);
     }
     if (blend50 > 0.01) {
       const sh50 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 50, leanIdx, headingIdx, shadowOnly: true, signalLost: false });
-      drawCell(ctx, sh50, pRider.x, pRider.y, riderPx, blend50 * shadowAlpha);
+      drawCell(ctx, sh50, pRider.x, pRider.y, riderPx, blend50 * shadowAlpha, anchorP50);
     }
     if (blend50 < 0.99) {
       const sp0 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 0, leanIdx, headingIdx, shadowOnly: false, signalLost: info.signalLost });
-      drawCell(ctx, sp0, pRider.x, pRider.y, riderPx, 1 - blend50);
+      drawCell(ctx, sp0, pRider.x, pRider.y, riderPx, 1 - blend50, anchorP0);
     }
     if (blend50 > 0.01) {
       const sp50 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 50, leanIdx, headingIdx, shadowOnly: false, signalLost: info.signalLost });
-      drawCell(ctx, sp50, pRider.x, pRider.y, riderPx, blend50);
+      drawCell(ctx, sp50, pRider.x, pRider.y, riderPx, blend50, anchorP50);
     }
 
     if (info.signalLost) {
       const sec = Math.max(1, info.lostSec || 1);
-      drawCallout(ctx, pRider.x, pRider.y, `انقطع الاتصال · منذ ${sec} ث`, th, -riderPx * 0.56 - 10);
+      drawCallout(ctx, pRider.x, pRider.y, `انقطع الاتصال · منذ ${sec} ث`, th, -riderPx * 0.58 - 8);
     }
   }
 

@@ -1,0 +1,1475 @@
+/* Minya Delivery v3 Prototype — Strictly token-driven CSS (zero colour literals).
+ * Every colour comes from PALETTE.md via resolveTheme() -> CSS custom properties on :root.
+ * Rules: large fields of palette colour, group by space & tone, no decorative gradients,
+ * no glass, no cards inside cards, no outlined boxes unless needed, touch targets >= 48px.
+ */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  font-family: 'Alexandria', system-ui, -apple-system, sans-serif;
+  background: var(--shell-bg);
+  color: var(--text);
+  direction: rtl;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button, input, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+  min-height: 48px;
+  touch-action: manipulation;
+  transition: transform 170ms cubic-bezier(0.2, 0, 0, 1), background-color 180ms ease, color 180ms ease, opacity 180ms ease;
+}
+
+button:active {
+  transform: scale(0.982);
+}
+
+button:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 3px solid var(--support);
+  outline-offset: 2px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ltr-inline {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+}
+
+/* ---------- Prototype Shell: Phone-width = full app; Wide window = 390x844 phone + slim control bar; Dashboard = fills window ---------- */
+
+.proto-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 18px 24px;
+  background: var(--shell-bg);
+}
+
+.proto-shell.is-dashboard {
+  padding: 0;
+  gap: 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+/* Slim Desktop Control Bar (hidden automatically on phone-width viewports <= 640px) */
+.control-bar {
+  width: 248px;
+  max-height: 844px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex-shrink: 0;
+  box-shadow: 0 10px 32px var(--shadow-soft);
+}
+
+.proto-shell.is-dashboard .control-bar {
+  width: 100%;
+  max-height: none;
+  border-radius: 0;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 16px;
+  gap: 10px;
+  background: var(--surface);
+  box-shadow: none;
+  border-top: 1px solid var(--border);
+  z-index: 30;
+  overflow: hidden;
+}
+
+.ctrl-brand {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ctrl-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.proto-shell.is-dashboard .ctrl-section {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.ctrl-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.proto-shell.is-dashboard .ctrl-label {
+  display: none;
+}
+
+.ctrl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ctrl-screens {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.proto-shell.is-dashboard .ctrl-screens {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 44vw;
+  scrollbar-width: none;
+}
+
+.proto-shell.is-dashboard .ctrl-btn {
+  min-height: 32px;
+  padding: 4px 9px;
+  font-size: 0.76rem;
+}
+
+.ctrl-btn {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--text);
+  font-size: 0.80rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.ctrl-btn.is-active {
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+.ctrl-btn-replay {
+  background: var(--brand);
+  color: var(--on-brand);
+  justify-content: center;
+  min-height: 42px;
+  font-weight: 700;
+}
+
+.ctrl-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Phone viewport frame on wide windows; fills 100% on actual phones */
+.phone-frame {
+  width: 390px;
+  height: 844px;
+  max-height: calc(100vh - 36px);
+  border-radius: 28px;
+  overflow: hidden;
+  position: relative;
+  background: var(--bg);
+  box-shadow: 0 18px 54px var(--shadow-strong);
+  flex-shrink: 0;
+}
+
+.proto-shell.is-dashboard .phone-frame {
+  display: none;
+}
+
+.dashboard-frame {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: var(--bg);
+}
+
+.proto-shell.is-dashboard .dashboard-frame {
+  display: flex;
+}
+
+/* Phone-width windows (<= 640px): open directly as the app itself! */
+@media (max-width: 640px) {
+  .proto-shell {
+    padding: 0;
+    gap: 0;
+  }
+  .control-bar {
+    display: none !important;
+  }
+  .phone-frame {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* ---------- Shared Map & Shared 3D Stage Hosts ---------- */
+
+.map-parking {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 390px;
+  height: 600px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.shared-map-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.shared-map-gl,
+.shared-map-overlay,
+.shared-map-custom-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.shared-map-overlay,
+.shared-map-custom-overlay {
+  pointer-events: none;
+}
+
+.osm-attr {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 6;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--attr-bg);
+  color: var(--attr-text);
+  pointer-events: none;
+}
+
+.stage-3d-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ---------- Screen Container & Typography Budget (max 3 sizes per phone view) ---------- */
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.screen.is-active {
+  display: flex;
+}
+
+.screen.is-map-screen {
+  overflow: hidden;
+}
+
+/* Strict 3-size typographic scale per phone view (Hero / Title / Body) */
+.t-hero,
+.t-hero-xl {
+  font-size: clamp(2.15rem, 10.5vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.26;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.t-hero-num {
+  font-size: clamp(2.3rem, 11vw, 2.85rem);
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  margin: 0;
+}
+
+.t-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.42;
+  margin: 0;
+}
+
+.t-body {
+  font-size: 0.94rem;
+  font-weight: 500;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.t-muted {
+  color: var(--text-muted);
+}
+
+/* Primary & Secondary Action Buttons (min 48px touch target, never yellow primary) */
+.btn-primary {
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 20px;
+  border-radius: 14px;
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.btn-secondary {
+  width: 100%;
+  min-height: 50px;
+  padding: 11px 18px;
+  border-radius: 14px;
+  background: var(--tint);
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-secondary-danger {
+  background: var(--error-tint);
+  color: var(--error-text);
+}
+
+.btn-icon {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.btn-icon-on-brand {
+  background: var(--brand-step);
+  color: var(--on-brand);
+}
+
+.btn-icon-float {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 6px 20px var(--shadow-soft);
+}
+
+/* ---------- Screen 1: Home ---------- */
+
+.home-hero {
+  background: var(--brand);
+  color: var(--on-brand);
+  padding: 18px 20px 22px;
+  border-radius: 0 0 28px 28px;
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-addr {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--on-brand);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-addr-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--on-brand);
+  flex-shrink: 0;
+}
+
+.home-hero-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 162px;
+}
+
+.home-hero-copy {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 6px;
+}
+
+.home-rider-img {
+  width: 176px;
+  height: 152px;
+  object-fit: contain;
+  margin-left: -14px;
+  margin-bottom: -14px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.home-body {
+  flex: 1;
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cat-tile {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 12px 14px;
+  min-height: 104px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  text-align: right;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.cat-tile.is-wide {
+  grid-column: 1 / -1;
+  min-height: 96px;
+  background: var(--tint);
+}
+
+.cat-tile.is-selected {
+  background: var(--support);
+  color: var(--on-support);
+}
+
+.cat-tile-label {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.cat-tile-img {
+  width: 86px;
+  height: 86px;
+  object-fit: contain;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.cat-tile.is-wide .cat-tile-img {
+  width: 96px;
+  height: 96px;
+}
+
+.home-reorder {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.home-reorder-btn {
+  min-height: 48px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* ---------- Screen 2: Request (3 Short Steps) ---------- */
+
+.step-band {
+  background: var(--brand);
+  color: var(--on-brand);
+  padding: 14px 18px 18px;
+  border-radius: 0 0 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.step-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.step-bars {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.step-seg {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--brand-step);
+}
+
+.step-seg.is-done {
+  background: var(--on-brand);
+}
+
+.step-count {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--on-brand);
+}
+
+.step-body {
+  flex: 1;
+  padding: 18px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.step-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.step-obj-img {
+  width: 86px;
+  height: 86px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.req-textarea {
+  width: 100%;
+  flex: 1;
+  min-height: 168px;
+  padding: 18px;
+  border-radius: 20px;
+  border: none;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.6;
+  resize: none;
+}
+
+.req-attach-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.where-map-slot {
+  flex: 1;
+  min-height: 280px;
+  border-radius: 20px;
+  overflow: hidden;
+  position: relative;
+  background: var(--tint);
+}
+
+.choice-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choice-row {
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 18px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: right;
+  gap: 10px;
+}
+
+.choice-row.is-selected {
+  background: var(--support);
+  color: var(--on-support);
+}
+
+.budget-field {
+  background: var(--surface);
+  border-radius: 22px;
+  padding: 22px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.budget-stepper {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stepper-btn {
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+  min-height: 54px;
+  border-radius: 16px;
+  background: var(--tint);
+  color: var(--text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- Screen 3: Waiting for Review (M1 target, NO rider assigned) ---------- */
+
+.wait-stage {
+  background: var(--brand);
+  color: var(--on-brand);
+  height: 46%;
+  min-height: 310px;
+  border-radius: 0 0 32px 32px;
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.wait-body {
+  flex: 1;
+  padding: 22px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wait-summary {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wait-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* M1 full-screen continuous overlay canvas during the 1.4s send shot */
+.m1-overlay-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  display: none;
+  flex-direction: column;
+}
+
+.m1-overlay-stage.is-active {
+  display: flex;
+}
+
+.m1-canvas-wrap {
+  width: 100%;
+  height: 46%;
+  min-height: 310px;
+  border-radius: 0 0 32px 32px;
+  background: var(--brand);
+  position: relative;
+  overflow: hidden;
+}
+
+/* ---------- Screen 4: Price Approval ---------- */
+
+.price-band {
+  background: var(--brand);
+  color: var(--on-brand);
+  padding: 16px 18px 24px;
+  border-radius: 0 0 28px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.price-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.price-hero-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.price-diff-tag {
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  padding: 5px 12px;
+  border-radius: 10px;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.price-body {
+  flex: 1;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.quote-slip {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quote-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+
+.quote-divider {
+  height: 1px;
+  background: var(--border);
+}
+
+.price-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------- Screen 5: Live Tracking (M2, M3, M4) ---------- */
+
+.track-map-slot {
+  position: absolute;
+  inset: 0;
+}
+
+.track-m2-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  display: none;
+}
+
+.track-m2-layer.is-active {
+  display: block;
+}
+
+.track-top-controls {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.track-top-controls > * {
+  pointer-events: auto;
+}
+
+.track-cam-btn {
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 700;
+  box-shadow: 0 6px 20px var(--shadow-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.track-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 16;
+  background: var(--surface);
+  border-radius: 26px 26px 0 0;
+  padding: 10px 20px 22px;
+  box-shadow: 0 -10px 36px var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  touch-action: none;
+  will-change: transform;
+}
+
+.sheet-handle-btn {
+  width: 100%;
+  min-height: 28px;
+  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sheet-handle-bar {
+  width: 44px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--border);
+}
+
+.track-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* M4 Digit-by-digit rolling minute tumbler — exact 48px cell height for zero vertical clipping */
+.eta-roll {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  direction: rtl;
+}
+
+.eta-digit-window {
+  display: inline-block;
+  height: 48px;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.eta-digit-drum {
+  display: flex;
+  flex-direction: column;
+  transition: transform 420ms cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.eta-digit-drum > span {
+  height: 48px;
+  line-height: 48px;
+  display: block;
+  text-align: center;
+}
+
+.progress-rail {
+  width: 100%;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--tint);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--support);
+  transition: width 300ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.track-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  max-height: 220px;
+  overflow: hidden;
+  opacity: 1;
+  transition: max-height 320ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 220ms ease, padding-top 260ms ease;
+}
+
+.track-details.is-collapsed {
+  max-height: 0;
+  padding-top: 0;
+  border-top-color: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.detail-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 0.94rem;
+}
+
+.detail-val {
+  font-weight: 700;
+  text-align: left;
+}
+
+/* ---------- Screen 6: Arrival & Handover (M5) ---------- */
+
+.arrived-stage {
+  background: var(--brand);
+  color: var(--on-brand);
+  height: 55%;
+  min-height: 380px;
+  border-radius: 0 0 32px 32px;
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.arrived-amount-rise {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  right: 20px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.arrived-body {
+  flex: 1;
+  padding: 22px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.arrived-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------- COURIER SCREENS (7, 8, 9) — STRICT 7:1 CONTRAST ---------- */
+
+.screen-courier {
+  --text: var(--courier-text);
+  --text-muted: var(--courier-muted);
+  --error-text: var(--courier-error);
+}
+
+/* Screen 7: Incoming Offer (M6) */
+.offer-wrap {
+  flex: 1;
+  padding: 18px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.offer-hero-card {
+  position: relative;
+  background: var(--courier-hero-bg);
+  color: var(--courier-hero-text);
+  border-radius: 26px;
+  padding: 26px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 292px;
+  justify-content: space-between;
+}
+
+/* M6 Shrinking Route Line SVG wrapping the offer perimeter (NOT a generic ring!) */
+.offer-route-svg {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  pointer-events: none;
+  overflow: visible;
+}
+
+.offer-top-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.offer-timer-text {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.offer-item-strip {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.offer-item-img {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+/* M6 Swipe-to-accept road track */
+.swipe-road-wrap {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.swipe-road {
+  position: relative;
+  height: 76px;
+  border-radius: 20px;
+  background: var(--courier-hero-bg);
+  color: var(--courier-hero-text);
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swipe-road-dash {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 50%;
+  height: 3px;
+  background: repeating-linear-gradient(
+    to left,
+    var(--brand) 0 18px,
+    transparent 18px 34px
+  );
+  opacity: 0.55;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.swipe-road-progress {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 0%;
+  background: var(--support);
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.swipe-road-label {
+  position: absolute;
+  left: 22px;
+  z-index: 2;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--courier-hero-text);
+  pointer-events: none;
+}
+
+.swipe-bike-thumb {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  width: 84px;
+  height: 66px;
+  transform: translate(0, -50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  will-change: transform;
+}
+
+.swipe-bike-thumb:active {
+  cursor: grabbing;
+}
+
+.swipe-bike-img {
+  width: 84px;
+  height: 64px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* Screen 8: Courier Riding to Purchase Place */
+.courier-ride-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 16;
+  background: var(--surface);
+  border-radius: 26px 26px 0 0;
+  padding: 20px 20px 22px;
+  box-shadow: 0 -10px 36px var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Screen 9: Courier Purchase (Price & Receipt Photo) */
+.purchase-band {
+  background: var(--courier-hero-bg);
+  color: var(--courier-hero-text);
+  padding: 20px 20px 24px;
+  border-radius: 0 0 28px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.purchase-body {
+  flex: 1;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.price-alert-line {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--courier-error);
+  text-align: center;
+}
+
+.price-ok-line {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--courier-text);
+  text-align: center;
+}
+
+.receipt-slot {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.receipt-preview {
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---------- Screen 10: Admin Dashboard (Fills 1440x900; Map >= 65% width) ---------- */
+
+.dash-layout {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.dash-panel {
+  width: 31%;
+  min-width: 410px;
+  max-width: 468px;
+  height: 100%;
+  background: var(--surface);
+  display: flex;
+  flex-direction: row;
+  border-left: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.dash-queue-col {
+  width: 48%;
+  height: 100%;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.dash-assign-col {
+  width: 52%;
+  height: 100%;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.dash-col-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 4px 6px;
+}
+
+.queue-row {
+  width: 100%;
+  min-height: 62px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 3px;
+  text-align: right;
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1), background-color 200ms ease;
+}
+
+.queue-row.is-selected {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.queue-row.is-awaiting {
+  background: var(--support);
+  color: var(--on-support);
+}
+
+.queue-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.96rem;
+}
+
+.queue-row-place {
+  font-size: 0.82rem;
+  font-weight: 500;
+  opacity: 0.88;
+}
+
+.dash-order-summary {
+  background: var(--bg);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.courier-cand {
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: right;
+}
+
+.courier-cand.is-active {
+  background: var(--support);
+  color: var(--on-support);
+}
+
+.courier-cand-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.courier-cand-dist {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.dash-map-slot {
+  flex: 1;
+  min-width: 65%;
+  height: 100%;
+  position: relative;
+  background: var(--bg);
+}
+
+/* ---------- Loading / Empty / Error / Offline States (VISUAL_RULES.md "Every screen has") ---------- */
+
+.state-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: var(--bg);
+  color: var(--text);
+  padding: 32px 24px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 16px;
+}
+
+.state-overlay.is-active {
+  display: flex;
+}
+
+.state-skeleton {
+  width: 100%;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.skel-bar {
+  height: 22px;
+  border-radius: 10px;
+  background: var(--tint);
+}
+
+.skel-bar-lg {
+  height: 140px;
+  border-radius: 20px;
+}
+
+/* ---------- Reduced Motion Respect ---------- */
+
+:root[data-reduced-motion="true"] .eta-digit-drum,
+:root[data-reduced-motion="true"] .progress-fill,
+:root[data-reduced-motion="true"] .queue-row,
+:root[data-reduced-motion="true"] button {
+  transition-duration: 1ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eta-digit-drum,
+  .progress-fill,
+  .queue-row,
+  button {
+    transition-duration: 1ms !important;
+  }
+}
