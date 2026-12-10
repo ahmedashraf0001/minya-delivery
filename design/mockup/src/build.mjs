@@ -19,24 +19,36 @@ function buildFontsCss(fontsJson) {
     .join('\n');
 }
 
-// Inline map-engine.js + app.js into one clean IIFE with zero external requests or module fetches
-function bundleJs(mapEngineSrc, appSrc) {
-  const cleanEngine = mapEngineSrc.replace(/^export\s+/gm, '');
-  const cleanApp = appSrc.replace(/import\s*\{[\s\S]*?\}\s*from\s*['"]\.\/map-engine\.js['"];?\s*/m, '');
-  return `(function(){\n'use strict';\n${cleanEngine}\n${cleanApp}\n})();`;
+function stripModuleSyntax(src) {
+  return src
+    .replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
+    .replace(/^export\s+(?=(?:class|function|const|let|var|async)\b)/gm, '');
+}
+
+// Inline map-engine.js + split app modules into one clean IIFE with zero external requests
+function bundleJs(files) {
+  const body = files.map((f) => `// --- ${f} ---\n${stripModuleSyntax(read(f))}`).join('\n\n');
+  return `(function(){\n'use strict';\n${body}\n})();`;
 }
 
 function main() {
   const fontsJson = JSON.parse(read('data/fonts.json'));
   const osmRaw = read('data/minya-osm.json');
   const osmStats = JSON.parse(osmRaw).stats;
-  const stylesCss = read('styles.css');
-  const mapEngineJs = read('map-engine.js');
-  const appJs = read('app.js');
+  const stylesCss = `${read('styles.css')}\n\n${read('styles-p2.css')}`;
+  const bundledJs = bundleJs([
+    'map-engine.js',
+    'state.js',
+    'customer.js',
+    'courier.js',
+    'dashboard.js',
+    'app.js',
+  ]);
+  // Fail fast at build time on any syntax or duplicate-identifier error
+  new Function(bundledJs);
   const templateHtml = read('template.html');
 
   const fontsCss = buildFontsCss(fontsJson);
-  const bundledJs = bundleJs(mapEngineJs, appJs);
 
   const html = templateHtml
     .replace('/*__FONTS_CSS__*/', () => fontsCss)

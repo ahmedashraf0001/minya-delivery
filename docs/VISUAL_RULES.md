@@ -63,3 +63,12 @@ The admin reviews every request first, so after sending the customer reads "بن
 ## Every screen has
 
 Loading, empty, error and offline states, and works at 360 wide with the largest system font.
+
+## Mockup controls that must not ship
+
+The mockup contains demo shortcuts. The real apps replace them:
+
+- Collecting: the courier never picks cash, prepaid or difference. The server decides the case and shows one amount.
+- Waiting for price approval: no "approval arrived" button. The screen moves on when the server says so, and the purchase step stays locked until then.
+- Waiting for an order: no "show next order" button. Offers arrive by themselves.
+- What the courier earns per order (20 in the mockup) is sample data until the partner share is agreed.

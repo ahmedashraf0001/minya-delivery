@@ -26,6 +26,10 @@
   --d-ink: #F2F4F8;
   --d-ink-2: #A3AEBE;
   --d-red: #FF7A7A;
+  --d-red-surface: rgba(255, 122, 122, 0.12);
+  --d-surface-sel: #252C37;
+  --white: #FFFFFF;
+  --ink-hover: #232832;
 
   --r-xs: 4px;
   --r-sm: 8px;
@@ -739,14 +743,23 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 
 .photo-remove {
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 0;
+  left: 0;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 2px;
+}
+
+.photo-remove-badge {
   width: 24px;
   height: 24px;
   border-radius: var(--r-xs);
   background: var(--ink);
-  color: #FFFFFF;
-  display: flex;
+  color: var(--white);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
 }
@@ -1580,6 +1593,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
+}
+
+.call-toast-end {
+  color: var(--yellow);
+  font-weight: 700;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 /* ============================================================
