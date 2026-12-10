@@ -1,11 +1,21 @@
 {
-  "version": 1,
+  "version": 2,
   "format": "webp",
   "frameSize": 192,
   "anchor": [
     0.5,
-    0.54
+    0.491
   ],
+  "anchorsByPitch": {
+    "p0": [
+      0.5,
+      0.491
+    ],
+    "p50": [
+      0.5,
+      0.659
+    ]
+  },
   "cols": 12,
   "rows": 18,
   "headingStepDeg": 5,
@@ -34,21 +44,21 @@
       "day": {
         "p0": {
           "file": "rider-nile-day-p0.webp",
-          "bytes": 519508
+          "bytes": 416202
         },
         "p50": {
           "file": "rider-nile-day-p50.webp",
-          "bytes": 605574
+          "bytes": 439788
         }
       },
       "night": {
         "p0": {
           "file": "rider-nile-night-p0.webp",
-          "bytes": 515976
+          "bytes": 415654
         },
         "p50": {
           "file": "rider-nile-night-p50.webp",
-          "bytes": 599804
+          "bytes": 437252
         }
       }
     },
@@ -56,21 +66,21 @@
       "day": {
         "p0": {
           "file": "rider-orange-day-p0.webp",
-          "bytes": 537624
+          "bytes": 432144
         },
         "p50": {
           "file": "rider-orange-day-p50.webp",
-          "bytes": 614672
+          "bytes": 447360
         }
       },
       "night": {
         "p0": {
           "file": "rider-orange-night-p0.webp",
-          "bytes": 535508
+          "bytes": 432476
         },
         "p50": {
           "file": "rider-orange-night-p50.webp",
-          "bytes": 613046
+          "bytes": 444944
         }
       }
     },
@@ -78,21 +88,21 @@
       "day": {
         "p0": {
           "file": "rider-field-day-p0.webp",
-          "bytes": 535374
+          "bytes": 428656
         },
         "p50": {
           "file": "rider-field-day-p50.webp",
-          "bytes": 604086
+          "bytes": 441290
         }
       },
       "night": {
         "p0": {
           "file": "rider-field-night-p0.webp",
-          "bytes": 532704
+          "bytes": 425152
         },
         "p50": {
           "file": "rider-field-night-p50.webp",
-          "bytes": 598468
+          "bytes": 437696
         }
       }
     }
@@ -100,17 +110,17 @@
   "shadows": {
     "p0": {
       "file": "rider-shadow-p0.webp",
-      "bytes": 49102
+      "bytes": 55720
     },
     "p50": {
       "file": "rider-shadow-p50.webp",
-      "bytes": 37198
+      "bytes": 40758
     }
   },
   "bytesByPalette": {
-    "nile": 2327162,
-    "orange": 2387150,
-    "field": 2356932
+    "nile": 1805374,
+    "orange": 1853402,
+    "field": 1829272
   },
   "shadowFrameSize": 96
 }

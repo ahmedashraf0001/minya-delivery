@@ -1,0 +1,11 @@
+P0-v3-app, THIRD RUN: last polish. The screens and motion are accepted in review; change nothing that is not listed. Allowed paths: design/v3/app/** and design/v3/kit/src/**.
+
+P1 The layer merge done for speed broke the map seen in p1-day-1440-dashboard.png, p1-day-390-courier-offer.png and the end of M2: every small bridge shows as a cream block across the canal, and cream dots are scattered over lanes in the countryside. A bridge takes the colour, width and casing of its own road class, as in design/v3/kit/shots/map-p1-day-overview-1440.png. Culverts on lanes are not drawn.
+P2 In the same views street and road names are missing. Show the main road names again at overview zoom, as in the kit.
+P3 M2 ends zoomed far out: the trip fills a third of the map. Fit rider, purchase place and home into the free area above the sheet with 32 px margin, so the trip fills it.
+P4 Dashboard: fit the selected trip and the three best couriers, about the zoom of the kit's 1440 overview. Courier name tags must not cover each other, the rider or the town name; move them to a free side. The button text "ابعت الطلب لكريم" fits on one line.
+P5 Arrival and the end of M5: box and rear wheel are cut off at the left edge. The whole bike with the open box is visible with at least 16 px margin.
+P6 Request budget: the amount card is a large empty white block. Put the 3D object of the request and a short slider or quick steps (50, 100, 200) in it, amount stays the largest element. Price approval: the space between the list and the buttons is empty; show the receipt photo there, as on the courier's purchase screen.
+P7 M1 from 16% to 70%: the lower half of the screen is blank. Let the yellow field cover the full screen during the shot and shrink to its final height when "بنراجع طلبك" arrives.
+
+Keep M3 p95 under 20 ms at 4x CPU throttling on the real GPU. Rebuild, run the full verify, open every changed screenshot and filmstrip, and compare with the kit's map. Keep temp files under E:\minya-delivery\.agents\runs\tmp and empty it at the end.

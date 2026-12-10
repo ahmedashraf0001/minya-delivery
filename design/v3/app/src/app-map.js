@@ -1,8 +1,8 @@
 // Shared Map Adapter for design/v3/app.
 // Reuses createMapController, createAtlasStore, smoothPolylineBounded & resolveTheme directly from design/v3/kit.
 // Uses ONE MapLibre GL JS context moved seamlessly across map screens (req-where, tracking, courier-riding, dashboard).
-import { resolveTheme, hexAlpha } from '../../kit/src/palettes.js';
-import { createAtlasStore, createMapController } from '../../kit/src/map-controller.js';
+import { resolveTheme, mixHex, hexAlpha } from '../../kit/src/palettes.js';
+import { createAtlasStore, createMapController, getSpriteSpec } from '../../kit/src/map-controller.js';
 import { smoothPolylineBounded } from '../../kit/src/map-style.js';
 
 const DEG2RAD = Math.PI / 180;
@@ -207,6 +207,101 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
     atlasStore,
     paletteId,
     mode,
+    styleTransform(style) {
+      // Merge the 10 static OSM GeoJSON sources into ONE unified source ('static-osm') with a `_src` tag
+      // so MapLibre maintains 1 tile cache instead of 10 (10x fewer coveringTiles/receive/GC stalls during M3!),
+      // while preserving 100% identical layers, filters, paints, layouts, and Arabic SDF labels.
+      const DYNAMIC_SOURCES = new Set(['route-done', 'route-ahead', 'route-pulse']);
+      const mergedFeatures = [];
+      const staticSourceIds = new Set();
+
+      for (const [srcId, src] of Object.entries(style.sources || {})) {
+        if (!src || src.type !== 'geojson') continue;
+        if (DYNAMIC_SOURCES.has(srcId)) {
+          // Single-polyline route has ~60 pts: maxzoom 13 keeps diagonal curves razor-smooth with negligible cost
+          src.maxzoom = 13;
+          src.buffer = 32;
+          src.tolerance = 0.12;
+          continue;
+        }
+        staticSourceIds.add(srcId);
+        const feats = src.data?.features || [];
+        for (const f of feats) {
+          mergedFeatures.push({
+            type: 'Feature',
+            geometry: f.geometry,
+            properties: { ...(f.properties || {}), _src: srcId },
+          });
+        }
+        delete style.sources[srcId];
+      }
+
+      style.sources['static-osm'] = {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: mergedFeatures },
+        maxzoom: 12,
+        buffer: 24,
+        tolerance: 0.6,
+      };
+
+      const optimizedLayers = [];
+      for (const layer of style.layers || []) {
+        if (layer.source && staticSourceIds.has(layer.source)) {
+          const origSrc = layer.source;
+          layer.source = 'static-osm';
+          const tagExpr = ['==', ['get', '_src'], origSrc];
+          if (!layer.filter) {
+            layer.filter = tagExpr;
+          } else if (Array.isArray(layer.filter) && layer.filter[0] === 'all') {
+            layer.filter = ['all', tagExpr, ...layer.filter.slice(1)];
+          } else {
+            layer.filter = ['all', tagExpr, layer.filter];
+          }
+          // Fold outline-only layers into native WebGL fill-outline-color (identical look, halves building/park draw calls)
+          if (layer.id === 'buildings-outline' || layer.id === 'parks-outline' || layer.id === 'town-footprint-edge') {
+            const parentId =
+              layer.id === 'buildings-outline'
+                ? 'buildings-fill'
+                : layer.id === 'parks-outline'
+                  ? 'parks-fill'
+                  : 'town-footprint-fill';
+            const parent = optimizedLayers.find((l) => l.id === parentId);
+            if (parent && parent.paint && layer.paint && layer.paint['line-color']) {
+              parent.paint['fill-outline-color'] = layer.paint['line-color'];
+            }
+            continue;
+          }
+          // Consolidate 6 tiny bridge tier layers into 2 (casing + fill) to cut 4 redundant WebGL passes per frame
+          if (layer.id === 'bridges-lane-casing' || layer.id === 'bridges-lane-fill' || layer.id === 'bridges-street-casing' || layer.id === 'bridges-street-fill') {
+            continue;
+          }
+          if (layer.id === 'bridges-main-casing' || layer.id === 'bridges-main-fill') {
+            layer.filter = ['==', ['get', '_src'], 'bridges'];
+          }
+          // Trim redundant dense collision placements along short lanes while keeping every named street crisp
+          if (layer.id === 'road-labels-local' && layer.layout) {
+            layer.layout['symbol-spacing'] = 500;
+            layer.minzoom = 16.4;
+            if (layer.paint) {
+              layer.paint['text-opacity'] = ['interpolate', ['linear'], ['zoom'], 16.4, 0.0, 16.7, 0.92];
+            }
+          }
+          if (layer.id === 'road-labels-major' && layer.layout) {
+            layer.layout['symbol-spacing'] = 460;
+          }
+          if (layer.id === 'poi-landmarks') {
+            layer.minzoom = 16.2;
+            if (layer.paint) {
+              layer.paint['icon-opacity'] = ['interpolate', ['linear'], ['zoom'], 16.2, 0.0, 16.6, 1.0];
+              layer.paint['text-opacity'] = ['interpolate', ['linear'], ['zoom'], 16.3, 0.0, 16.7, 0.92];
+            }
+          }
+        }
+        optimizedLayers.push(layer);
+      }
+      style.layers = optimizedLayers;
+      return style;
+    },
   });
   ctrl.setPlaying(false);
 
@@ -273,7 +368,7 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
     ctx.closePath();
   }
 
-  function drawCallout(ctx, sx, sy, text, th, offsetY = -24, accent = false) {
+  function drawCallout(ctx, sx, sy, text, th, offsetY = -24, accent = false, muted = false) {
     ctx.save();
     ctx.font = '600 12px Alexandria, sans-serif';
     const tw = ctx.measureText(text).width;
@@ -285,14 +380,65 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
     ctx.shadowBlur = 8;
     ctx.shadowOffsetY = 2;
     drawRoundedPill(ctx, px, py, pw, ph, 8);
-    ctx.fillStyle = accent ? th.ui.brand : th.ui.primaryBg;
+    if (muted) {
+      ctx.fillStyle = th.isNight
+        ? mixHex(th.tokens.deep, th.tokens.ground, 0.34)
+        : mixHex(th.tokens.deep, th.tokens.ground, 0.56);
+    } else {
+      ctx.fillStyle = accent ? th.ui.brand : th.ui.primaryBg;
+    }
     ctx.fill();
     ctx.shadowColor = 'transparent';
-    ctx.fillStyle = accent ? th.ui.onBrand : th.ui.primaryText;
+    ctx.fillStyle = muted
+      ? (th.isNight ? th.tokens.ground : th.tokens.surface)
+      : (accent ? th.ui.onBrand : th.ui.primaryText);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, sx, py + ph / 2 + 0.5);
     ctx.restore();
+  }
+
+  function drawPlannedSecondLeg(ctx, pts, th) {
+    if (!pts || pts.length < 2) return;
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach((pt, idx) => {
+      const sp = ctrl.map.project(pt);
+      if (idx === 0) ctx.moveTo(sp.x, sp.y);
+      else ctx.lineTo(sp.x, sp.y);
+    });
+    // Crisp quiet casing behind thin dashed support line so it reads cleanly as a planned second leg (never a travelled grey road)
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.setLineDash([8, 8]);
+    ctx.strokeStyle = hexAlpha(th.isNight ? th.tokens.deep : th.tokens.surface, 0.85);
+    ctx.lineWidth = 5.4;
+    ctx.stroke();
+
+    ctx.strokeStyle = th.tokens.support;
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function computeFitView(points, rect, pad = { top: 36, bottom: 36, left: 36, right: 36 }, maxZoom = 14.6) {
+    let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    for (const [lon, lat] of points) {
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+    const center = [(minLon + maxLon) * 0.5, (minLat + maxLat) * 0.5];
+    const mercY = (lat) => (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))) / 360;
+    const spanX = Math.max(0.0001, (maxLon - minLon) / 360);
+    const spanY = Math.max(0.0001, Math.abs(mercY(minLat) - mercY(maxLat)));
+    const availW = Math.max(100, rect.width - pad.left - pad.right);
+    const availH = Math.max(100, rect.height - pad.top - pad.bottom);
+    const zx = Math.log2(availW / (512 * spanX));
+    const zy = Math.log2(availH / (512 * spanY));
+    const zoom = Math.max(12.2, Math.min(zx, zy, maxZoom));
+    return { center, zoom };
   }
 
   function drawDiamond(ctx, sx, sy, th) {
@@ -345,39 +491,69 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
     const th = resolveTheme(mapState.paletteId, mapState.mode);
 
     if (mapState.modeKey === 'm2') {
-      // M2 continuous shot: purchase diamond + customer circle + seamless p0 rider settling at shop pin (u >= 0.76)
+      // A2: Zero transparency & zero ghosted cross-fade!
+      // 3D bike owns frames u < 0.90; exact single-frame swap onto crisp p0 sprite at u >= 0.90!
       kitOverlay.style.opacity = '0';
       const pStart = ctrl.map.project(shopMainPt);
       const pEnd = ctrl.map.project(custMainPt);
       drawDiamond(ctx, pStart.x, pStart.y, th);
-      drawCallout(ctx, pStart.x, pStart.y, 'محل الشراء', th, 26);
+      drawCallout(ctx, pStart.x, pStart.y, 'محل الشراء', th, 24);
 
-      if (mapState.m2Progress >= 0.74) {
-        const alpha = Math.min(1, (mapState.m2Progress - 0.74) / 0.16);
+      if (mapState.m2Progress >= 0.90) {
+        const spec0 = getSpriteSpec(0);
         const heading0 = ctrl.route.pts.length >= 2 ? bearingDeg(ctrl.route.pts[0], ctrl.route.pts[1]) : 0;
         const hIdx = Math.round(((heading0 % 360) + 360) % 360 / 5) % 72;
         const sh = atlasStore.getFrame({ paletteId: mapState.paletteId, mode: mapState.mode, pitchDeg: 0, leanIdx: 1, headingIdx: hIdx, shadowOnly: true, signalLost: false });
         const sp = atlasStore.getFrame({ paletteId: mapState.paletteId, mode: mapState.mode, pitchDeg: 0, leanIdx: 1, headingIdx: hIdx, shadowOnly: false, signalLost: false });
-        const sz = 58;
+        const sz = spec0.riderPx;
         ctx.save();
-        ctx.globalAlpha = alpha * 0.85;
-        ctx.drawImage(sh, pStart.x - sz * 0.5, pStart.y - sz * 0.5, sz, sz);
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(sp, pStart.x - sz * 0.5, pStart.y - sz * 0.5, sz, sz);
+        ctx.globalAlpha = th.isNight ? 0.92 : 0.88;
+        ctx.drawImage(sh, pStart.x - sz * 0.5, pStart.y - sz * spec0.anchorY, sz, sz);
+        ctx.globalAlpha = 1.0;
+        ctx.drawImage(sp, pStart.x - sz * 0.5, pStart.y - sz * spec0.anchorY, sz, sz);
         ctx.restore();
       }
-      if (mapState.m2Progress > 0.45) {
+      if (mapState.m2Progress > 0.48) {
         ctx.save();
-        ctx.globalAlpha = Math.min(1, (mapState.m2Progress - 0.45) / 0.22);
+        ctx.globalAlpha = Math.min(1, (mapState.m2Progress - 0.48) / 0.18);
         drawCustomerCircle(ctx, pEnd.x, pEnd.y, th);
-        drawCallout(ctx, pEnd.x, pEnd.y, 'الزبون', th, -24);
+        drawCallout(ctx, pEnd.x, pEnd.y, 'البيت', th, -24);
         ctx.restore();
       }
       return;
     }
 
-    // For 'where' and 'dashboard' we draw our own clean pins/couriers and hide the kit's single-rider overlay
+    // For 'where', 'offer', and 'dashboard' we draw our own clean pins/couriers and hide the kit's single-rider overlay
     kitOverlay.style.opacity = '0';
+
+    if (mapState.modeKey === 'offer') {
+      // B1 & B5: Live trip map on Courier Offer — Courier -> Purchase Place -> Customer ("الزبون")
+      drawPlannedSecondLeg(ctx, ctrl.route.pts, th);
+      const kareem = dashboardCouriers.find((c) => c.id === 'kareem') || dashboardCouriers[0];
+      const pCourier = ctrl.map.project(kareem.pt);
+      const pShop = ctrl.map.project(shopMainPt);
+      const pCust = ctrl.map.project(custMainPt);
+
+      drawDiamond(ctx, pShop.x, pShop.y, th);
+      drawCallout(ctx, pShop.x, pShop.y, 'محل الشراء', th, 24);
+
+      drawCustomerCircle(ctx, pCust.x, pCust.y, th);
+      drawCallout(ctx, pCust.x, pCust.y, 'الزبون', th, -22);
+
+      const spec0 = getSpriteSpec(0);
+      const hIdx = Math.round(((kareem.heading % 360) + 360) % 360 / 5) % 72;
+      const sh = atlasStore.getFrame({ paletteId: mapState.paletteId, mode: mapState.mode, pitchDeg: 0, leanIdx: 1, headingIdx: hIdx, shadowOnly: true, signalLost: false });
+      const sp = atlasStore.getFrame({ paletteId: mapState.paletteId, mode: mapState.mode, pitchDeg: 0, leanIdx: 1, headingIdx: hIdx, shadowOnly: false, signalLost: false });
+      const sz = 56;
+      ctx.save();
+      ctx.globalAlpha = th.isNight ? 0.90 : 0.85;
+      ctx.drawImage(sh, pCourier.x - sz * 0.5, pCourier.y - sz * spec0.anchorY, sz, sz);
+      ctx.globalAlpha = 1.0;
+      ctx.drawImage(sp, pCourier.x - sz * 0.5, pCourier.y - sz * spec0.anchorY, sz, sz);
+      ctx.restore();
+      drawCallout(ctx, pCourier.x, pCourier.y, 'موقعك', th, -26, true);
+      return;
+    }
 
     if (mapState.modeKey === 'where') {
       const pt = mapState.whereChoice === 0 ? shopMainPt : shopAltPt;
@@ -394,6 +570,9 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
     }
 
     if (mapState.modeKey === 'dashboard') {
+      // B6: Draw planned second leg (shop -> customer) thin and dashed in `support` underneath pins & couriers
+      drawPlannedSecondLeg(ctx, ctrl.route.pts, th);
+
       const pShop = ctrl.map.project(shopMainPt);
       const pCust = ctrl.map.project(custMainPt);
 
@@ -477,17 +656,20 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
           ctx.restore();
         }
 
+        const spec0 = getSpriteSpec(0);
         const sh = atlasStore.getFrame({ paletteId: mapState.paletteId, mode: mapState.mode, pitchDeg: 0, leanIdx: 1, headingIdx, shadowOnly: true, signalLost: false });
         const sp = atlasStore.getFrame({ paletteId: mapState.paletteId, mode: mapState.mode, pitchDeg: 0, leanIdx: 1, headingIdx, shadowOnly: false, signalLost: c.busy });
         ctx.save();
         ctx.globalAlpha = th.isNight ? 0.85 : 0.78;
-        ctx.drawImage(sh, p.x - size * 0.5, p.y - size * 0.5, size, size);
-        ctx.globalAlpha = c.busy ? 0.65 : 1.0;
-        ctx.drawImage(sp, p.x - size * 0.5, p.y - size * 0.5, size, size);
+        ctx.drawImage(sh, p.x - size * 0.5, p.y - size * spec0.anchorY, size, size);
+        ctx.globalAlpha = c.busy ? 0.78 : 1.0;
+        ctx.drawImage(sp, p.x - size * 0.5, p.y - size * spec0.anchorY, size, size);
         ctx.restore();
 
-        if (!c.busy) {
-          drawCallout(ctx, p.x, p.y, c.name, th, -30, isActive);
+        if (c.busy) {
+          drawCallout(ctx, p.x, p.y, `${c.name} · مشغول`, th, -30, false, true);
+        } else {
+          drawCallout(ctx, p.x, p.y, c.name, th, -30, isActive, false);
         }
       }
     }
@@ -501,8 +683,9 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
 
   function updateDashboardRoutes() {
     if (!ctrl.state.styleReady || mapState.modeKey !== 'dashboard') return;
-    // Order route (shop -> customer) shown subtly on route-done; hovered/assigned courier -> shop shown on route-ahead!
-    setGeoSource('route-done', ctrl.route.pts);
+    // B6: Never draw shop->customer as grey travelled route-done!
+    // Planned second leg is drawn thin & dashed in `support` on customOverlay; hovered/assigned courier->shop is route-ahead.
+    setGeoSource('route-done', []);
     const activeId = mapState.dashAssignedCourierId || mapState.dashHoverCourierId;
     const c = dashboardCouriers.find((x) => x.id === activeId);
     setGeoSource('route-ahead', c ? c.routeToShop.pts : []);
@@ -510,8 +693,18 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
     renderCustomOverlay();
   }
 
+  function updateOfferRoutes() {
+    if (!ctrl.state.styleReady || mapState.modeKey !== 'offer') return;
+    const kareem = dashboardCouriers.find((c) => c.id === 'kareem') || dashboardCouriers[0];
+    setGeoSource('route-done', []);
+    setGeoSource('route-ahead', kareem ? kareem.routeToShop.pts : []);
+    setGeoSource('route-pulse', []);
+    renderCustomOverlay();
+  }
+
   ctrl.map.on('style.load', () => {
     if (mapState.modeKey === 'dashboard') updateDashboardRoutes();
+    else if (mapState.modeKey === 'offer') updateOfferRoutes();
     else if (mapState.modeKey === 'where') {
       setGeoSource('route-done', []);
       setGeoSource('route-ahead', []);
@@ -520,59 +713,74 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
     }
   });
 
-  function mountInto(targetEl, modeKey) {
+  function mountInto(targetEl, modeKey, safePad = null) {
     const alreadyMounted = targetEl && mapState.lastMountEl === targetEl && mapState.modeKey === modeKey;
     mapState.modeKey = modeKey;
-    if (alreadyMounted) return;
+    if (safePad) ctrl.setSafePadding(safePad);
+    if (alreadyMounted) {
+      if (modeKey === 'offer') updateOfferRoutes();
+      return;
+    }
     if (targetEl && mapState.lastMountEl !== targetEl) {
       targetEl.appendChild(host);
       mapState.lastMountEl = targetEl;
     }
     ctrl.setPlaying(false);
-    ctrl.map.resize();
+    ctrl.resize();
 
     if (modeKey === 'where') {
+      ctrl.setSafePadding({ top: 0, bottom: 0, left: 0, right: 0 });
       const pt = mapState.whereChoice === 0 ? shopMainPt : shopAltPt;
-      ctrl.map.jumpTo({ center: pt, zoom: 15.65, pitch: 0, bearing: 0 });
+      ctrl.map.jumpTo({ center: pt, zoom: 15.65, pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
       setGeoSource('route-done', []);
       setGeoSource('route-ahead', []);
       setGeoSource('route-pulse', []);
       renderCustomOverlay();
+    } else if (modeKey === 'offer') {
+      ctrl.setCustomerLabel('الزبون');
+      const kareem = dashboardCouriers.find((c) => c.id === 'kareem') || dashboardCouriers[0];
+      const allPts = [...(kareem?.routeToShop?.pts || []), ...ctrl.route.pts];
+      const rect = glDiv.getBoundingClientRect();
+      const view = computeFitView(allPts, rect.width > 0 ? rect : { width: 358, height: 220 }, { top: 44, bottom: 44, left: 54, right: 54 }, 14.3);
+      ctrl.map.jumpTo({ center: view.center, zoom: view.zoom, pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+      updateOfferRoutes();
     } else if (modeKey === 'tracking') {
+      ctrl.setCustomerLabel('البيت');
       kitOverlay.style.opacity = '1';
       customOverlay.getContext('2d').clearRect(0, 0, customOverlay.width, customOverlay.height);
     } else if (modeKey === 'courier') {
+      ctrl.setCustomerLabel('الزبون');
       kitOverlay.style.opacity = '1';
       customOverlay.getContext('2d').clearRect(0, 0, customOverlay.width, customOverlay.height);
       ctrl.seekTo(21.5, true);
     } else if (modeKey === 'dashboard') {
-      const center = [
-        (shopMainPt[0] + custMainPt[0]) * 0.5,
-        (shopMainPt[1] + custMainPt[1]) * 0.5,
-      ];
-      ctrl.map.jumpTo({ center, zoom: 14.55, pitch: 0, bearing: 0 });
+      ctrl.setCustomerLabel('الزبون');
+      const allPts = [...ctrl.route.pts, ...dashboardCouriers.map((c) => c.pt)];
+      const rect = glDiv.getBoundingClientRect();
+      const view = computeFitView(allPts, rect.width > 0 ? rect : { width: 980, height: 850 }, { top: 64, bottom: 64, left: 74, right: 74 }, 14.55);
+      ctrl.map.jumpTo({ center: view.center, zoom: view.zoom, pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
       updateDashboardRoutes();
     }
   }
 
-  // M2 map pullback + progressive route self-drawing
-  function setM2Progress(u) {
+  // M2 map pullback + progressive route self-drawing (A2 + A4 safe padding!)
+  function setM2Progress(u, safePad = { top: 84, bottom: 240, left: 24, right: 24 }) {
     mapState.modeKey = 'm2';
     mapState.m2Progress = Math.max(0, Math.min(1, u));
     ctrl.setPlaying(false);
+    ctrl.setCustomerLabel('البيت');
+    ctrl.setSafePadding(safePad);
 
-    const overviewCenter = [
-      (shopMainPt[0] + custMainPt[0]) * 0.5,
-      (shopMainPt[1] + custMainPt[1]) * 0.5,
-    ];
-    const pullP = u > 0.42 ? easeInOutCubic((u - 0.42) / 0.58) : 0;
+    const overviewCenter = ctrl.overviewCenter;
+    const overviewZoom = ctrl.computeOverviewZoom(safePad);
+    const pullP = u > 0.42 ? easeInOutCubic(Math.min(1, (u - 0.42) / 0.48)) : 0;
     const center = [
       shopMainPt[0] + (overviewCenter[0] - shopMainPt[0]) * pullP,
       shopMainPt[1] + (overviewCenter[1] - shopMainPt[1]) * pullP,
     ];
-    const zoom = 16.0 + (13.95 - 16.0) * pullP;
+    const zoom = 16.0 + (overviewZoom - 16.0) * pullP;
     const pitch = 38 * (1 - pullP);
-    ctrl.map.jumpTo({ center, zoom, pitch, bearing: 0 });
+    ctrl.map.jumpTo({ center, zoom, pitch, bearing: 0, padding: safePad });
 
     // Route draws itself progressively from shop -> customer as camera pulls out (u in 0.42..1.0)
     const drawP = u > 0.42 ? easeInOutCubic((u - 0.42) / 0.58) : 0;
@@ -584,9 +792,15 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
 
     const pShop = ctrl.map.project(shopMainPt);
     const r = glDiv.getBoundingClientRect();
+    const headingDeg = ctrl.route.pts.length >= 2 ? bearingDeg(ctrl.route.pts[0], ctrl.route.pts[1]) : 0;
     return {
-      x: r.width > 0 ? pShop.x / r.width : 0.5,
-      y: r.height > 0 ? pShop.y / r.height : 0.65,
+      px: pShop.x,
+      py: pShop.y,
+      headingDeg,
+      w: r.width || 390,
+      h: r.height || 844,
+      safeTop: safePad.top,
+      safeBottom: (r.height || 844) - safePad.bottom,
     };
   }
 

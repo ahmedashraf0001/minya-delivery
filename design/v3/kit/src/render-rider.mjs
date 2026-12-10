@@ -266,7 +266,7 @@ async function createRenderPage(context, bundleJs) {
       } = opts;
 
       const cols = 12;
-      const leans = [-16, 0, 16]; // left, none, right (3 x 72 = 216 frames -> 12 cols x 18 rows)
+      const leans = [-8, 0, 8]; // realistic city utility-bike lean angles (3 x 72 = 216 frames -> 12 cols x 18 rows)
       const rows = (72 * leans.length) / cols;
       const renderSize = frameSize * supersample;
 
@@ -279,9 +279,11 @@ async function createRenderPage(context, bundleJs) {
       if (shadowOnly) setShadowOnly(true);
       else setIncludeContactShadow(false, false); // separate shadow layer; fast clean studio shading for 192px sprites!
 
-      // Pitch-specific framing with generous margin so rear tire & contact shadow never clip at any heading or lean
-      const distance = pitchDeg === 0 ? 3.85 : 4.25;
+      // Analytical pitch-matched framing (matches map-controller.js getSpriteSpec so tires sit on exact road px & never clip)
+      const frac = Math.max(0, Math.min(60, pitchDeg)) / 60;
+      const distance = 3.85 + (4.45 - 3.85) * frac;
       const targetY = 0.52;
+      const targetZ = -0.02;
 
       const sheet = document.createElement('canvas');
       sheet.width = cols * frameSize;
@@ -308,7 +310,7 @@ async function createRenderPage(context, bundleJs) {
             signalLost: false,
           });
           rig.root.rotation.y = (-headingDeg * Math.PI) / 180;
-          positionMapCamera(camera, { pitchDeg, distance, targetY });
+          positionMapCamera(camera, { pitchDeg, distance, targetY, targetZ });
           renderer.render(studio.scene, camera);
 
           const col = idx % cols;
@@ -588,11 +590,11 @@ async function exportProductionAssets(page) {
   const frameSize = 192;
 
   const index = {
-    version: 1,
+    version: 2,
     format: 'webp',
     frameSize,
-    anchor: [0.5, 0.5],
-    anchorsByPitch: { p0: [0.5, 0.5], p50: [0.5, 0.656] },
+    anchor: [0.5, 0.491],
+    anchorsByPitch: { p0: [0.5, 0.491], p50: [0.5, 0.659] },
     cols,
     rows: 18,
     headingStepDeg: 5,

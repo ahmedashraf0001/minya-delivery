@@ -1,10 +1,11 @@
-// Comprehensive Verification Harness for design/v3/app/index.html:
+// Comprehensive Verification Harness for design/v3/app/index.html (P0-v3-app-fix1):
 // VERIFY 1: Screenshots of every screen (390x844 & 360x800, P1 day/night, P2/P3 day, 1440x900 dashboard + desktop shell)
+//           + B7 loading/empty/error/offline states for home, tracking, offer, dashboard
 //           + Automated assertions: 0 console/page errors, 0 network requests, 0 overflow, 0 clipped text,
-//             touch targets >= 48px, contrast >= 4.5:1 (courier >= 7:1), 130% text test, dashboard map >= 65% width.
-// VERIFY 2: 10-frame evenly spaced filmstrips for M1..M7 (5x2 contact sheets).
-// VERIFY 3: Side-by-side comparisons beside design/explore/shots/a-*.png.
-// VERIFY 4: Frame times (avg, p95) for M1, M3, M5 on real NVIDIA GPU (D3D11) with 4x CPU throttling.
+//             touch targets >= 48px, contrast >= 4.5:1 (courier >= 7:1), 130% text test, dashboard map >= 65% width,
+//             A3 sprite pitch vs map pitch 0..60 & same camera, A4 safe margin >= 24px above sheet.
+// VERIFY 2: 16-frame filmstrips (4x4, denser in first 30%) for M1..M7.
+// VERIFY 4: Frame times (avg, p95) for M1, M3, M5 on real NVIDIA GPU (D3D11) with 4x CPU throttling (M3 p95 < 20ms).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -79,10 +80,10 @@ async function launchContext() {
   });
 }
 
-async function runDomAudit(page, { screenId, isCourier, isDashboard, label }) {
-  return page.evaluate(({ screenId, isCourier, isDashboard, label }) => {
+async function runDomAudit(page, { screenId, isCourier, isDashboard, label, rootOverride = null }) {
+  return page.evaluate(({ screenId, isCourier, isDashboard, label, rootOverride }) => {
     const issues = [];
-    const rootSelector = isDashboard ? '#dashboard-frame' : '.screen.is-active';
+    const rootSelector = rootOverride || (isDashboard ? '#dashboard-frame' : '.screen.is-active');
     const root = document.querySelector(rootSelector);
     if (!root) return { label, issues: ['Active root not found'] };
 
@@ -93,7 +94,7 @@ async function runDomAudit(page, { screenId, isCourier, isDashboard, label }) {
     }
 
     // 2. Dashboard map width >= 65%
-    if (isDashboard) {
+    if (isDashboard && !rootOverride) {
       const mapEl = document.getElementById('dash-map-slot');
       const mRect = mapEl ? mapEl.getBoundingClientRect() : { width: 0 };
       const ratio = mRect.width / window.innerWidth;
@@ -194,8 +195,16 @@ async function runDomAudit(page, { screenId, isCourier, isDashboard, label }) {
       fontSizes: [...fontSizes].sort((a, b) => a - b),
       issues,
     };
-  }, { screenId, isCourier, isDashboard, label });
+  }, { screenId, isCourier, isDashboard, label, rootOverride });
 }
+
+// 16-frame schedule, denser in the first 30% (8 frames in 0..30%, 8 frames in 38..100%)
+const FILMSTRIP_U = [
+  0.00, 0.04, 0.08, 0.12,
+  0.16, 0.20, 0.25, 0.30,
+  0.38, 0.46, 0.54, 0.62,
+  0.70, 0.80, 0.90, 1.00,
+];
 
 async function captureFilmstrip(page, motionId, outFile, isDashboard = false) {
   const vw = isDashboard ? 1440 : 390;
@@ -209,23 +218,23 @@ async function captureFilmstrip(page, motionId, outFile, isDashboard = false) {
   });
   await sleep(200);
 
-  const frames = 10;
-  const tileW = isDashboard ? 380 : 250;
+  const frames = FILMSTRIP_U.length; // 16 frames in 4x4 grid
+  const tileW = isDashboard ? 380 : 240;
   const tileH = Math.round((vh / vw) * tileW);
   const hdrH = 30;
   const pad = 10;
-  const cols = 5;
-  const rows = 2;
+  const cols = 4;
+  const rows = 4;
   const outW = pad + cols * (tileW + pad);
   const outH = pad + rows * (tileH + hdrH + pad);
   const comps = [];
 
   for (let i = 0; i < frames; i++) {
-    const u = i / (frames - 1);
+    const u = FILMSTRIP_U[i];
     await page.evaluate(({ id, u }) => window.__APP_API__.seekMotion(id, u), { id: motionId, u });
-    if (motionId === 'M2' || motionId === 'M3' || motionId === 'M4' || motionId === 'M7') {
+    if (motionId === 'M2' || motionId === 'M3' || motionId === 'M4' || motionId === 'M6' || motionId === 'M7') {
       await page.evaluate(() => window.__APP_API__.waitMapReady());
-      await sleep(240);
+      await sleep(220);
     } else {
       await sleep(90);
     }
@@ -239,8 +248,8 @@ async function captureFilmstrip(page, motionId, outFile, isDashboard = false) {
     const svg = Buffer.from(
       `<svg width="${tileW}" height="${hdrH}" xmlns="http://www.w3.org/2000/svg">` +
         `<rect width="${tileW}" height="${hdrH}" fill="#06343B"/>` +
-        `<text x="10" y="20" font-family="Segoe UI, Arial" font-size="13" font-weight="700" fill="#FFC21A">${motionId} · #${i + 1}/10</text>` +
-        `<text x="${tileW - 56}" y="20" font-family="Segoe UI, Arial" font-size="12" font-weight="600" fill="#F0F6F4">${Math.round(u * 100)}%</text>` +
+        `<text x="10" y="20" font-family="Segoe UI, Arial" font-size="13" font-weight="700" fill="#FFC21A">${motionId} · #${i + 1}/16</text>` +
+        `<text x="${tileW - 52}" y="20" font-family="Segoe UI, Arial" font-size="12" font-weight="600" fill="#F0F6F4">${Math.round(u * 100)}%</text>` +
       `</svg>`
     );
     comps.push({ input: svg, left: x, top: y }, { input: resized, left: x, top: y + hdrH });
@@ -250,52 +259,77 @@ async function captureFilmstrip(page, motionId, outFile, isDashboard = false) {
     .composite(comps)
     .png({ compressionLevel: 8 })
     .toFile(outFile);
-  console.log(`Captured ${path.basename(outFile)}`);
+  console.log(`Captured ${path.basename(outFile)} (16 frames)`);
 }
 
-async function buildExploreComparisons() {
-  // Put each v3 screen beside its design/explore/shots/a-*.png counterpart (VERIFY 3)
-  const pairs = [
-    { name: 'compare-explore-home.png', explore: 'a-01-home.png', v3: 'p1-day-390-home.png', title: 'Home: Explore (Left) vs v3 (Right)' },
-    { name: 'compare-explore-req-what.png', explore: 'a-02a-req-what.png', v3: 'p1-day-390-req-what.png', title: 'Req What: Explore (Left) vs v3 (Right)' },
-    { name: 'compare-explore-req-where.png', explore: 'a-02b-req-where.png', v3: 'p1-day-390-req-where.png', title: 'Req Where: Explore (Left) vs v3 (Right)' },
-    { name: 'compare-explore-req-budget.png', explore: 'a-02c-req-budget.png', v3: 'p1-day-390-req-budget.png', title: 'Req Budget: Explore (Left) vs v3 (Right)' },
-    { name: 'compare-explore-track.png', explore: 'a-03a-track-collapsed.png', v3: 'p1-day-390-track-collapsed.png', title: 'Tracking: Explore (Left) vs v3 (Right)' },
-    { name: 'compare-explore-arrived.png', explore: 'a-03c-track-arrived.png', v3: 'p1-day-390-arrived.png', title: 'Arrived: Explore (Left) vs v3 (Right)' },
-    { name: 'compare-explore-offer.png', explore: 'a-04a-offer.png', v3: 'p1-day-390-courier-offer.png', title: 'Offer: Explore (Left) vs v3 (Right)' },
-    { name: 'compare-explore-dashboard.png', explore: 'a-05-dashboard.png', v3: 'p1-day-1440-dashboard.png', title: 'Dashboard: Explore (Left) vs v3 (Right)', wide: true },
+async function captureStatesSheet(page, { screenId, fileName, isDashboard, isCourier }, auditReports) {
+  const vw = isDashboard ? 1440 : 390;
+  const vh = isDashboard ? 900 : 844;
+  await page.setViewportSize({ width: vw, height: vh });
+  await page.evaluate((id) => {
+    window.__APP_API__.setPalette('nile');
+    window.__APP_API__.setMode('day');
+    window.__APP_API__.setReducedMotion(false);
+    window.__APP_API__.setUiState('normal');
+    window.__APP_API__.setScreen(id);
+  }, screenId);
+  if (screenId === 'track-collapsed' || screenId === 'courier-offer' || screenId === 'dashboard') {
+    await page.evaluate(() => window.__APP_API__.waitMapReady());
+    await sleep(320);
+  }
+
+  const states = [
+    { key: 'loading', label: 'Loading (تحميل)' },
+    { key: 'empty', label: 'Empty (فارغ)' },
+    { key: 'error', label: 'Error (خطأ)' },
+    { key: 'offline', label: 'Offline (بدون نت)' },
   ];
 
-  for (const p of pairs) {
-    const expPath = path.join(EXPLORE_SHOTS, p.explore);
-    const v3Path = path.join(SHOTS_DIR, p.v3);
-    if (!fs.existsSync(expPath) || !fs.existsSync(v3Path)) continue;
+  const tileW = isDashboard ? 640 : 310;
+  const tileH = Math.round((vh / vw) * tileW);
+  const hdrH = 34;
+  const pad = 12;
+  const cols = 2;
+  const rows = 2;
+  const outW = pad + cols * (tileW + pad);
+  const outH = pad + rows * (tileH + hdrH + pad);
+  const comps = [];
 
-    const w = p.wide ? 720 : 390;
-    const h = p.wide ? 450 : 844;
-    const hdr = 42;
-    const pad = 16;
-    const outW = pad * 3 + w * 2;
-    const outH = pad * 2 + hdr + h;
+  for (let i = 0; i < states.length; i++) {
+    const st = states[i];
+    await page.evaluate((s) => window.__APP_API__.setUiState(s), st.key);
+    await sleep(160);
+    const buf = await page.screenshot();
+    const resized = await sharp(buf).resize(tileW, tileH, { kernel: 'lanczos3' }).png().toBuffer();
 
-    const expBuf = await sharp(expPath).resize(w, h, { fit: 'contain', background: { r: 20, g: 28, b: 32, alpha: 1 } }).png().toBuffer();
-    const v3Buf = await sharp(v3Path).resize(w, h, { fit: 'contain', background: { r: 20, g: 28, b: 32, alpha: 1 } }).png().toBuffer();
-    const headerSvg = Buffer.from(
-      `<svg width="${outW}" height="${hdr}" xmlns="http://www.w3.org/2000/svg">` +
-        `<rect width="${outW}" height="${hdr}" fill="#06343B"/>` +
-        `<text x="18" y="27" font-family="Segoe UI, Arial" font-size="17" font-weight="700" fill="#FFC21A">${p.title}</text>` +
+    const audit = await runDomAudit(page, {
+      screenId,
+      isCourier,
+      isDashboard,
+      label: `state-${st.key}/${screenId}`,
+      rootOverride: isDashboard ? '#dash-state-overlay' : '#state-overlay',
+    });
+    auditReports.push(audit);
+
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = pad + col * (tileW + pad);
+    const y = pad + row * (tileH + hdrH + pad);
+    const svg = Buffer.from(
+      `<svg width="${tileW}" height="${hdrH}" xmlns="http://www.w3.org/2000/svg">` +
+        `<rect width="${tileW}" height="${hdrH}" fill="#06343B"/>` +
+        `<text x="12" y="22" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#FFC21A">${screenId} — ${st.label}</text>` +
       `</svg>`
     );
-    await sharp({ create: { width: outW, height: outH, channels: 4, background: { r: 14, g: 24, b: 28, alpha: 1 } } })
-      .composite([
-        { input: headerSvg, left: 0, top: 0 },
-        { input: expBuf, left: pad, top: hdr + pad },
-        { input: v3Buf, left: pad * 2 + w, top: hdr + pad },
-      ])
-      .png({ compressionLevel: 8 })
-      .toFile(path.join(SHOTS_DIR, p.name));
-    console.log(`Captured ${p.name}`);
+    comps.push({ input: svg, left: x, top: y }, { input: resized, left: x, top: y + hdrH });
   }
+
+  await page.evaluate(() => window.__APP_API__.setUiState('normal'));
+  await sharp({ create: { width: outW, height: outH, channels: 4, background: { r: 10, g: 20, b: 24, alpha: 1 } } })
+    .composite(comps)
+    .png({ compressionLevel: 8 })
+    .toFile(path.join(SHOTS_DIR, fileName));
+  console.log(`Captured ${fileName}`);
 }
 
 async function measureMotionPerf(page, cdp, motionId, durationMs) {
@@ -366,6 +400,7 @@ async function main() {
 
   const auditReports = [];
   const perfResults = {};
+  const mapChecks = {};
   let gpuRenderer = 'none';
 
   try {
@@ -404,7 +439,7 @@ async function main() {
 
         for (const screenId of PHONE_SCREENS) {
           await page.evaluate((id) => window.__APP_API__.setScreen(id), screenId);
-          if (screenId === 'req-where' || screenId === 'track-collapsed' || screenId === 'track-expanded' || screenId === 'courier-riding') {
+          if (screenId === 'req-where' || screenId === 'track-collapsed' || screenId === 'track-expanded' || screenId === 'courier-offer' || screenId === 'courier-riding') {
             await page.evaluate(() => window.__APP_API__.waitMapReady());
             await sleep(360);
           } else {
@@ -479,9 +514,53 @@ async function main() {
         auditReports.push(audit);
       }
       console.log('Captured & audited 1440x900 dashboards');
+      // A3 & A4 automated geometric checks (0..60 sprite pitch, same tracking/courier camera, >=24px safe margins)
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.evaluate(() => {
+        window.__APP_API__.setPalette('nile');
+        window.__APP_API__.setMode('day');
+        window.__APP_API__.setUiState('normal');
+      });
+      mapChecks.pitchSweep = await page.evaluate(() => window.__APP_API__.checkSpritePitchRange());
+      await page.evaluate(() => window.__APP_API__.setScreen('track-collapsed'));
+      await page.evaluate(() => window.__APP_API__.waitMapReady());
+      await sleep(220);
+      mapChecks.trackCollapsed = await page.evaluate(() => {
+        const dbg = window.__APP_API__.getMapDebug();
+        const sheetTop = document.getElementById('track-sheet').getBoundingClientRect().top;
+        return { ...dbg, sheetTop: Math.round(sheetTop), riderMarginAboveSheet: Math.round(sheetTop - dbg.pRider.y) };
+      });
+      await page.evaluate(() => window.__APP_API__.setScreen('courier-riding'));
+      await page.evaluate(() => window.__APP_API__.waitMapReady());
+      await sleep(220);
+      mapChecks.courierRiding = await page.evaluate(() => {
+        const dbg = window.__APP_API__.getMapDebug();
+        const sheetTop = document.querySelector('.courier-ride-sheet').getBoundingClientRect().top;
+        return { ...dbg, sheetTop: Math.round(sheetTop), riderMarginAboveSheet: Math.round(sheetTop - dbg.pRider.y) };
+      });
+      await page.evaluate(() => window.__APP_API__.seekMotion('M2', 1.0));
+      await page.evaluate(() => window.__APP_API__.waitMapReady());
+      await sleep(220);
+      mapChecks.m2End = await page.evaluate(() => {
+        const dbg = window.__APP_API__.getMapDebug();
+        const sheetTop = document.getElementById('track-sheet').getBoundingClientRect().top;
+        return {
+          ...dbg,
+          sheetTop: Math.round(sheetTop),
+          purchaseMarginAboveSheet: Math.round(sheetTop - dbg.pStart.y),
+          customerY: Math.round(dbg.pEnd.y),
+        };
+      });
+      console.log('MAP_A3_A4_CHECKS:', JSON.stringify(mapChecks, null, 2));
+
+      // B7: Shoot & audit loading, empty, error, offline states for home, tracking, offer, dashboard
+      await captureStatesSheet(page, { screenId: 'home', fileName: 'states-home.png', isDashboard: false, isCourier: false }, auditReports);
+      await captureStatesSheet(page, { screenId: 'track-collapsed', fileName: 'states-tracking.png', isDashboard: false, isCourier: false }, auditReports);
+      await captureStatesSheet(page, { screenId: 'courier-offer', fileName: 'states-offer.png', isDashboard: false, isCourier: true }, auditReports);
+      await captureStatesSheet(page, { screenId: 'dashboard', fileName: 'states-dashboard.png', isDashboard: true, isCourier: false }, auditReports);
     }
 
-    // VERIFY 2: 10-frame filmstrips for M1..M7
+    // VERIFY 2: 16-frame filmstrips (denser in first 30%) for M1..M7
     const suffix = opts.round === 'final' ? '' : `-${opts.round}`;
     for (const m of [
       { id: 'M1', dash: false },
@@ -493,11 +572,6 @@ async function main() {
       { id: 'M7', dash: true },
     ]) {
       await captureFilmstrip(page, m.id, path.join(SHOTS_DIR, `filmstrip-${m.id}${suffix}.png`), m.dash);
-    }
-
-    // VERIFY 3: Side-by-side comparisons vs design/explore
-    if (!opts.filmstripsOnly) {
-      await buildExploreComparisons();
     }
 
     // VERIFY 4: Real GPU + 4x CPU throttle frame-time benchmark for M1, M3, M5
@@ -512,6 +586,8 @@ async function main() {
   }
 
   const failingAudits = auditReports.filter((r) => r.issues.length > 0);
+  const m3Failed = perfResults.M3 && perfResults.M3.p95Ms >= 20;
+  const a3Failed = mapChecks.pitchSweep && mapChecks.pitchSweep.mismatches.length > 0;
   const summary = {
     htmlBytes: fs.statSync(HTML_PATH).size,
     htmlMB: Number((fs.statSync(HTML_PATH).size / (1024 * 1024)).toFixed(2)),
@@ -522,12 +598,13 @@ async function main() {
     totalAudited: auditReports.length,
     failingAuditsCount: failingAudits.length,
     failingAudits,
+    mapChecks,
     perf4xCpuGpu: perfResults,
   };
 
   console.log('APP_VERIFY_SUMMARY:', JSON.stringify(summary, null, 2));
 
-  if (consoleErrors.length > 0 || pageErrors.length > 0 || networkRequests.length > 0 || failingAudits.length > 0) {
+  if (consoleErrors.length > 0 || pageErrors.length > 0 || networkRequests.length > 0 || failingAudits.length > 0 || m3Failed || a3Failed) {
     process.exitCode = 1;
   }
 }

@@ -349,15 +349,45 @@ function interpolateSampledDistance(samples, activeTimeS, route) {
   return s0.d + (s1.d - s0.d) * smoothF;
 }
 
-// ---------- High-DPI DPR-2 Rider Atlas Store (256px p50 for 112px follow, 128px p0 for 48px overview) ----------
+// ---------- Analytical Sprite Pitch & Ground-Contact Framing (A2 & A3) ----------
+// Matches positionMapCamera(camera, { pitchDeg, distance, targetY, targetZ }) with fov=30
+// so sprite pitch matches map pitch within <=2.5 deg across 0..60 and tires sit on exact road px.
+
+export function computeSpriteAnchorY(pitchDeg, distance, targetY = 0.52, targetZ = -0.02, fovDeg = 30) {
+  const elevRad = ((90 - pitchDeg) * Math.PI) / 180;
+  const clampedElev = Math.max(0.06, Math.min(Math.PI / 2 - 0.002, elevRad));
+  const sinE = Math.sin(clampedElev);
+  const cosE = Math.cos(clampedElev);
+  const zCam = distance + targetY * sinE - targetZ * cosE;
+  const yCam = -targetY * cosE - targetZ * sinE;
+  const tanHalf = Math.tan((fovDeg * 0.5 * Math.PI) / 180);
+  const ndcY = yCam / (zCam * tanHalf);
+  return 0.5 - 0.5 * ndcY;
+}
+
+export function getSpriteSpec(mapPitchDeg) {
+  const clamped = Math.max(0, Math.min(60, mapPitchDeg || 0));
+  const spritePitch = Math.round(clamped / 5) * 5;
+  const frac = spritePitch / 60;
+  const pitchFrac = clamped / 60;
+  const distance = 3.85 + (4.45 - 3.85) * frac;
+  const targetY = 0.52;
+  const targetZ = -0.02;
+  const anchorY = computeSpriteAnchorY(spritePitch, distance, targetY, targetZ, 30);
+  const riderPx = 58 + (148 - 58) * pitchFrac;
+  return { spritePitch, distance, targetY, targetZ, anchorY, riderPx, pitchFrac };
+}
+
+// ---------- High-DPI DPR-2 Rider Atlas Store (matches map pitch 0..60 in 5-deg steps, zero ghosting) ----------
 // Renders lossless antialiased atlas cells on-demand from the exact untouched rider-model.js and caches them as
 // synchronous HTMLCanvasElements so runtime overlay drawing is 0.05ms/frame with zero WebP blur or upscaling.
 
 export function createAtlasStore(atlasIndex) {
   const frameCache = new Map();
-  const leans = [-16, 0, 16];
+  // Realistic city utility-bike lean angles (+/-8 deg) so the bike never looks fallen over on map turns
+  const leans = [-8, 0, 8];
   const P0_PX = 144; // >= 58 * 2 (DPR 2) with generous framing room
-  const P50_PX = 300; // >= 148 * 2 (DPR 2) so rear tire & contact shadow never clip
+  const P_TILT_PX = 300; // >= 148 * 2 (DPR 2) so rear tire & contact shadow never clip
   const SHADOW_PX = 192;
 
   let baker = null;
@@ -392,14 +422,15 @@ export function createAtlasStore(atlasIndex) {
   }
 
   function bakeFrame({ paletteId, mode, pitchDeg, leanIdx, headingIdx, shadowOnly, signalLost }) {
+    const qPitch = Math.round(Math.max(0, Math.min(60, pitchDeg || 0)) / 5) * 5;
     const key = shadowOnly
-      ? `sh-${pitchDeg}-${leanIdx}-${headingIdx}`
-      : `${paletteId}-${mode}-${signalLost ? 'lost' : 'ok'}-${pitchDeg}-${leanIdx}-${headingIdx}`;
+      ? `sh-${qPitch}-${leanIdx}-${headingIdx}`
+      : `${paletteId}-${mode}-${signalLost ? 'lost' : 'ok'}-${qPitch}-${leanIdx}-${headingIdx}`;
     const hit = frameCache.get(key);
     if (hit) return hit;
 
     const b = ensureBaker();
-    const outPx = shadowOnly ? SHADOW_PX : pitchDeg === 0 ? P0_PX : P50_PX;
+    const outPx = shadowOnly ? SHADOW_PX : qPitch === 0 ? P0_PX : P_TILT_PX;
     if (b.curSize !== outPx) {
       b.renderer.setSize(outPx, outPx, false);
       b.curSize = outPx;
@@ -437,9 +468,8 @@ export function createAtlasStore(atlasIndex) {
     });
     b.rig.root.rotation.y = (-headingDeg * Math.PI) / 180;
 
-    const distance = pitchDeg === 0 ? 3.85 : 4.25;
-    const targetY = 0.52;
-    positionMapCamera(b.camera, { pitchDeg, distance, targetY });
+    const spec = getSpriteSpec(qPitch);
+    positionMapCamera(b.camera, { pitchDeg: qPitch, distance: spec.distance, targetY: spec.targetY, targetZ: spec.targetZ });
     b.renderer.render(b.studio.scene, b.camera);
 
     const cell = document.createElement('canvas');
@@ -450,21 +480,21 @@ export function createAtlasStore(atlasIndex) {
     return cell;
   }
 
-  // Pre-warm the follow-mode heading arc (+/-55 deg around rear 3/4) so live playback has zero cache misses
+  // Pre-warm the follow-mode heading arc (+/-60 deg around rear 3/4) at pitch 60 so live playback has zero misses
   function prewarmFollow(paletteId, mode) {
     const headings = [];
     for (let hi = 0; hi <= 12; hi++) headings.push(hi);
     for (let hi = 60; hi < 72; hi++) headings.push(hi);
     for (const hi of headings) {
       for (let li = 0; li < 3; li++) {
-        bakeFrame({ paletteId, mode, pitchDeg: 50, leanIdx: li, headingIdx: hi, shadowOnly: false, signalLost: false });
-        bakeFrame({ paletteId, mode, pitchDeg: 50, leanIdx: li, headingIdx: hi, shadowOnly: true, signalLost: false });
+        bakeFrame({ paletteId, mode, pitchDeg: 60, leanIdx: li, headingIdx: hi, shadowOnly: false, signalLost: false });
+        bakeFrame({ paletteId, mode, pitchDeg: 60, leanIdx: li, headingIdx: hi, shadowOnly: true, signalLost: false });
       }
     }
   }
 
   return {
-    index: { ...atlasIndex, p0FrameSize: P0_PX, p50FrameSize: P50_PX },
+    index: { ...atlasIndex, p0FrameSize: P0_PX, p50FrameSize: P_TILT_PX },
     preloadAll: () => Promise.resolve(),
     getFrame: bakeFrame,
     prewarmFollow,
@@ -482,6 +512,7 @@ export function createMapController({
   paletteId = 'nile',
   mode = 'day',
   onPhaseChange = null,
+  styleTransform = null,
 }) {
   // Prepare smoothed OSM roads (<= 1.35 m max deviation) + single clean railway centerline ONCE
   const preparedOsm = prepareMapGeoJson(osmData);
@@ -542,12 +573,53 @@ export function createMapController({
     styleReady: false,
     shimmerClock: 0,
     lastGeoUpdateMs: 0,
+    lastGeoRiderDist: -999,
+    lastGeoDrawFrac: -1,
+    safePadding: { top: 0, bottom: 0, left: 0, right: 0 },
+    customerLabel: 'الزبون',
+    cachedTheme: resolveTheme(paletteId, mode),
+    cachedRect: { width: 390, height: 844 },
+    lastSpritePitch: 0,
   };
+
+  function refreshCachedRect() {
+    const r = container.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      state.cachedRect = { width: r.width, height: r.height };
+    }
+    return state.cachedRect;
+  }
+  refreshCachedRect();
+
+  function mercY(lat) {
+    return (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))) / 360;
+  }
+  const routeSpanX = Math.max(0.0001, (maxLon - minLon) / 360);
+  const routeSpanY = Math.max(0.0001, Math.abs(mercY(minLat) - mercY(maxLat)));
+
+  function computeOverviewZoom(rect, pad) {
+    if (pad.top === 0 && pad.bottom === 0 && pad.left === 0 && pad.right === 0) {
+      return rect.width > 800 ? 14.45 : 13.95;
+    }
+    // Keep route + both pins + callout labels + bike strictly inside uncovered map area with >=24px margin
+    const extraX = 88;
+    const extraY = 120;
+    const availW = Math.max(120, rect.width - pad.left - pad.right - extraX);
+    const availH = Math.max(120, rect.height - pad.top - pad.bottom - extraY);
+    const zx = Math.log2(availW / (512 * routeSpanX));
+    const zy = Math.log2(availH / (512 * routeSpanY));
+    return Math.max(12.2, Math.min(zx, zy, rect.width > 800 ? 14.45 : 14.1));
+  }
+
+  function makeStyle(palId, md) {
+    const st = buildMapStyle(palId, md, preparedOsm);
+    return styleTransform ? styleTransform(st) : st;
+  }
 
   // Initialize MapLibre GL JS Map using the smoothed OSM data
   const map = new maplibregl.Map({
     container,
-    style: buildMapStyle(paletteId, mode, preparedOsm),
+    style: makeStyle(paletteId, mode),
     center: overviewCenter,
     zoom: 14.3,
     pitch: 0,
@@ -556,7 +628,10 @@ export function createMapController({
     attributionControl: false,
     antialias: true,
     interactive: true,
-    fadeDuration: 120,
+    renderWorldCopies: false,
+    fadeDuration: 0,
+    maxTileCacheSize: 400,
+    crossSourceCollisions: false,
   });
 
   function registerPoiIcons(palId, md) {
@@ -580,8 +655,9 @@ export function createMapController({
     if (state.paletteId === newPaletteId && state.mode === newMode) return;
     state.paletteId = newPaletteId;
     state.mode = newMode;
+    state.cachedTheme = resolveTheme(newPaletteId, newMode);
     state.styleReady = false;
-    map.setStyle(buildMapStyle(newPaletteId, newMode, preparedOsm));
+    map.setStyle(makeStyle(newPaletteId, newMode));
     atlasStore.prewarmFollow(newPaletteId, newMode);
   }
 
@@ -608,8 +684,15 @@ export function createMapController({
   function updateRouteGeoJson(force = false) {
     if (!state.styleReady) return;
     const now = performance.now();
-    if (!force && now - state.lastGeoUpdateMs < 64) return; // ~15Hz GeoJSON updates keep 60fps silky
+    // Skip redundant worker GeoJSON uploads during M3 flight once full route is on-map
+    const inFlight = state.simTime >= 8.0 && state.simTime <= 15.5;
+    if (!force && inFlight && state.lastGeoDrawFrac >= 0.99) {
+      return;
+    }
+    if (!force && now - state.lastGeoUpdateMs < 64) return;
     state.lastGeoUpdateMs = now;
+    state.lastGeoRiderDist = lastRiderDist;
+    state.lastGeoDrawFrac = lastDrawFrac;
 
     const sDone = map.getSource('route-done');
     const sAhead = map.getSource('route-ahead');
@@ -674,9 +757,15 @@ export function createMapController({
     state.smoothCurvature = snapCamera
       ? rawCurv
       : state.smoothCurvature + (rawCurv - state.smoothCurvature) * Math.min(1, dtSec * 4.5);
-    if (state.smoothCurvature < -11) state.currentLean = 'left';
-    else if (state.smoothCurvature > 11) state.currentLean = 'right';
-    else if (Math.abs(state.smoothCurvature) < 6) state.currentLean = 'none';
+    if (snapCamera) {
+      if (state.smoothCurvature < -18) state.currentLean = 'left';
+      else if (state.smoothCurvature > 18) state.currentLean = 'right';
+      else state.currentLean = 'none';
+    } else {
+      if (state.smoothCurvature < -18) state.currentLean = 'left';
+      else if (state.smoothCurvature > 18) state.currentLean = 'right';
+      else if (Math.abs(state.smoothCurvature) < 10) state.currentLean = 'none';
+    }
 
     // F4: Follow camera bearing sits ~30 deg off rider heading for crisp 3/4 view,
     // swinging slowly to the opposite side when turns ahead make that side keep more route in view.
@@ -697,16 +786,19 @@ export function createMapController({
       state.camBearing = lerpAngleDeg(state.camBearing, targetFollowBearing, bearRate);
     }
 
-    // Look-ahead center blends actual route 80m ahead + camera forward axis so route ahead ALWAYS stays in view
-    const aheadRoutePt = sampleRoute(route, Math.min(route.total, riderDist + 80)).pt;
-    const forwardAxisPt = offsetLonLat(sample.pt, state.camBearing, 62);
+    const rect = state.cachedRect;
+    const pad = state.safePadding;
+    const availH = Math.max(160, rect.height - pad.top - pad.bottom);
+    // Scale look-ahead gently when bottom sheet shrinks uncovered map height so rider never drops behind sheet
+    const aheadScale = Math.max(0.28, Math.min(1.0, (availH - 90) / 480));
+    const aheadRoutePt = sampleRoute(route, Math.min(route.total, riderDist + 76 * aheadScale)).pt;
+    const forwardAxisPt = offsetLonLat(sample.pt, state.camBearing, 56 * aheadScale);
     const lookAheadPt = [
       aheadRoutePt[0] * 0.62 + forwardAxisPt[0] * 0.38,
       aheadRoutePt[1] * 0.62 + forwardAxisPt[1] * 0.38,
     ];
 
-    const rect = container.getBoundingClientRect();
-    const overviewZoom = rect.width > 800 ? 14.45 : 13.95;
+    const overviewZoom = computeOverviewZoom(rect, pad);
     const followZoom = rect.width > 800 ? 17.05 : 16.75;
     const followPitch = 60;
 
@@ -757,12 +849,20 @@ export function createMapController({
       state.camPitch += (targetPitch - state.camPitch) * posRate;
     }
 
-    map.jumpTo({
+    inEvaluate = true;
+    const padKey = `${pad.top},${pad.bottom},${pad.left},${pad.right}`;
+    const jumpOpts = {
       center: state.camCenter,
       zoom: state.camZoom,
       pitch: state.camPitch,
       bearing: targetBearing,
-    });
+    };
+    if (padKey !== state.lastPadKey) {
+      jumpOpts.padding = pad;
+      state.lastPadKey = padKey;
+    }
+    map.jumpTo(jumpOpts);
+    inEvaluate = false;
 
     updateRouteGeoJson(snapCamera);
     renderOverlay(info);
@@ -793,13 +893,14 @@ export function createMapController({
     const px = sx - pw / 2;
     const py = sy + offsetY - ph / 2;
 
-    ctx.shadowColor = th.isNight ? 'rgba(0,0,0,0.55)' : 'rgba(6,24,28,0.18)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 2;
+    // Fast drop shadow (avoids CPU-heavy shadowBlur during 4x-throttled M3 flight)
+    drawRoundedPill(ctx, px, py + 2, pw, ph, 8);
+    ctx.fillStyle = th.isNight ? 'rgba(0,0,0,0.42)' : 'rgba(6,24,28,0.16)';
+    ctx.fill();
+
     drawRoundedPill(ctx, px, py, pw, ph, 8);
     ctx.fillStyle = th.ui.primaryBg;
     ctx.fill();
-    ctx.shadowColor = 'transparent';
 
     ctx.fillStyle = th.ui.primaryText;
     ctx.textAlign = 'center';
@@ -813,7 +914,7 @@ export function createMapController({
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = 'medium';
     ctx.drawImage(
       cell,
       0,
@@ -828,8 +929,10 @@ export function createMapController({
     ctx.restore();
   }
 
+  const overlayCtx = overlayCanvas.getContext('2d');
+
   function renderOverlay(info) {
-    const rect = container.getBoundingClientRect();
+    const rect = state.cachedRect;
     if (rect.width <= 0 || rect.height <= 0) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cw = Math.round(rect.width * dpr);
@@ -839,27 +942,42 @@ export function createMapController({
       overlayCanvas.height = ch;
     }
 
-    const ctx = overlayCanvas.getContext('2d');
+    const ctx = overlayCtx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
 
-    const th = resolveTheme(state.paletteId, state.mode);
+    const th = state.cachedTheme;
     const m = th.map;
     const pitch = map.getPitch();
     const bearing = map.getBearing();
-    const pitchFrac = Math.max(0, Math.min(1, pitch / 56));
+    const spec = getSpriteSpec(pitch);
+    const pitchFrac = spec.pitchFrac;
+    const safeBottomLimit = rect.height - Math.max(40, state.safePadding.bottom - 4);
+    const safeTopLimit = Math.max(32, state.safePadding.top - 16);
 
-    // 0. F6: Soft horizon haze & sky band in pitched follow view (fades to 0 in overview pitch=0)
+    // 0. F6: Soft horizon haze & sky band in pitched follow view (pre-baked 1px strip blit for 0.1ms cost!)
     if (pitch > 16) {
       const hazeStrength = easeInOutCubic((pitch - 16) / 42);
       const bandH = Math.round(rect.height * 0.25);
-      const grad = ctx.createLinearGradient(0, 0, 0, bandH);
-      grad.addColorStop(0.0, hexAlpha(m.skyTop, 0.92 * hazeStrength));
-      grad.addColorStop(0.28, hexAlpha(m.horizon, 0.78 * hazeStrength));
-      grad.addColorStop(0.62, hexAlpha(m.fog, 0.36 * hazeStrength));
-      grad.addColorStop(1.0, hexAlpha(m.fog, 0.0));
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, rect.width, bandH);
+      const hKey = `${state.paletteId}-${state.mode}-${bandH}`;
+      if (!state.cachedHorizonStrip || state.cachedHorizonKey !== hKey) {
+        const strip = document.createElement('canvas');
+        strip.width = 1;
+        strip.height = bandH;
+        const sctx = strip.getContext('2d');
+        const grad = sctx.createLinearGradient(0, 0, 0, bandH);
+        grad.addColorStop(0.0, hexAlpha(m.skyTop, 0.92));
+        grad.addColorStop(0.28, hexAlpha(m.horizon, 0.78));
+        grad.addColorStop(0.62, hexAlpha(m.fog, 0.36));
+        grad.addColorStop(1.0, hexAlpha(m.fog, 0.0));
+        sctx.fillStyle = grad;
+        sctx.fillRect(0, 0, 1, bandH);
+        state.cachedHorizonStrip = strip;
+        state.cachedHorizonKey = hKey;
+      }
+      ctx.globalAlpha = hazeStrength;
+      ctx.drawImage(state.cachedHorizonStrip, 0, 0, 1, bandH, 0, 0, rect.width, bandH);
+      ctx.globalAlpha = 1;
     }
 
     // 1. Place of Purchase — DIAMOND (per VISUAL_RULES.md)
@@ -868,20 +986,18 @@ export function createMapController({
       ctx.save();
       ctx.translate(pStart.x, pStart.y);
       ctx.rotate(Math.PI / 4);
-      ctx.shadowColor = 'rgba(0,0,0,0.28)';
-      ctx.shadowBlur = 6;
       ctx.fillStyle = m.purchaseFill;
       ctx.strokeStyle = m.purchaseStroke;
       ctx.lineWidth = 2.6;
       ctx.fillRect(-7.5, -7.5, 15, 15);
       ctx.strokeRect(-7.5, -7.5, 15, 15);
       ctx.restore();
-      if (pStart.x > 46 && pStart.x < rect.width - 46 && pStart.y > 40 && pStart.y < rect.height - 96) {
+      if (pStart.x > 46 && pStart.x < rect.width - 46 && pStart.y > safeTopLimit && pStart.y < safeBottomLimit) {
         drawCallout(ctx, pStart.x, pStart.y, 'محل الشراء', th, 24);
       }
     }
 
-    // 2. Customer — CIRCLE (per VISUAL_RULES.md)
+    // 2. Customer — CIRCLE (per VISUAL_RULES.md; "البيت" for customer, "الزبون" for courier/admin)
     const pEnd = map.project(customerPt);
     if (pEnd.x > -60 && pEnd.x < rect.width + 60 && pEnd.y > -60 && pEnd.y < rect.height + 60) {
       if (info.arrived) {
@@ -893,8 +1009,6 @@ export function createMapController({
         ctx.stroke();
       }
       ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.28)';
-      ctx.shadowBlur = 6;
       ctx.beginPath();
       ctx.arc(pEnd.x, pEnd.y, 9.5, 0, Math.PI * 2);
       ctx.fillStyle = m.customerFill;
@@ -903,14 +1017,14 @@ export function createMapController({
       ctx.strokeStyle = m.customerStroke;
       ctx.stroke();
       ctx.restore();
-      if (pEnd.x > 42 && pEnd.x < rect.width - 42 && pEnd.y > 42 && pEnd.y < rect.height - 96) {
-        drawCallout(ctx, pEnd.x, pEnd.y, 'الزبون', th, -24);
+      if (pEnd.x > 42 && pEnd.x < rect.width - 42 && pEnd.y > safeTopLimit && pEnd.y < safeBottomLimit) {
+        drawCallout(ctx, pEnd.x, pEnd.y, state.customerLabel, th, -24);
       }
     }
 
-    // 3. F4: Rider screen position & constant screen size (58px overview -> 148px follow canvas so visual bike stays ~112px with full shadow & wheel margin)
+    // 3. F4: Rider screen position & constant screen size (58px overview -> 148px follow)
     const pRider = map.project(lastRiderSample.pt);
-    const riderPx = 58 + (148 - 58) * pitchFrac;
+    const riderPx = spec.riderPx;
 
     // 4. Night headlight cone lying on the 3D road plane ahead of the rider (soft falloff!)
     if (th.isNight && !info.signalLost) {
@@ -962,33 +1076,34 @@ export function createMapController({
       ctx.restore();
     }
 
-    // 6. Select exact atlas frame: (riderHeading - mapBearing), pitch (0/50 smooth crossfade), lean from curvature
+    // 6. Select exact atlas frame matching map pitch (0..60 in 5-deg steps, zero ghosted cross-fade!)
     const relHeading = ((state.smoothHeading - bearing) % 360 + 360) % 360;
     const headingIdx = Math.round(relHeading / 5) % 72;
     const leanIdx = state.currentLean === 'left' ? 0 : state.currentLean === 'right' ? 2 : 1;
+    const spritePitch = spec.spritePitch;
+    state.lastSpritePitch = spritePitch;
 
-    const blend50 = Math.max(0, Math.min(1, (pitch - 16) / 20));
     const shadowAlpha = th.isNight ? 0.92 : 0.88;
-    // Exact wheel-ground contact projection in normalized sprite Y (y=0 world origin): 0.50 at p0, 0.656 at p50
-    const anchorP0 = 0.50;
-    const anchorP50 = 0.656;
-
-    if (blend50 < 0.99) {
-      const sh0 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 0, leanIdx, headingIdx, shadowOnly: true, signalLost: false });
-      drawCell(ctx, sh0, pRider.x, pRider.y, riderPx, (1 - blend50) * shadowAlpha, anchorP0);
-    }
-    if (blend50 > 0.01) {
-      const sh50 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 50, leanIdx, headingIdx, shadowOnly: true, signalLost: false });
-      drawCell(ctx, sh50, pRider.x, pRider.y, riderPx, blend50 * shadowAlpha, anchorP50);
-    }
-    if (blend50 < 0.99) {
-      const sp0 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 0, leanIdx, headingIdx, shadowOnly: false, signalLost: info.signalLost });
-      drawCell(ctx, sp0, pRider.x, pRider.y, riderPx, 1 - blend50, anchorP0);
-    }
-    if (blend50 > 0.01) {
-      const sp50 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 50, leanIdx, headingIdx, shadowOnly: false, signalLost: info.signalLost });
-      drawCell(ctx, sp50, pRider.x, pRider.y, riderPx, blend50, anchorP50);
-    }
+    const sh = atlasStore.getFrame({
+      paletteId: state.paletteId,
+      mode: state.mode,
+      pitchDeg: spritePitch,
+      leanIdx,
+      headingIdx,
+      shadowOnly: true,
+      signalLost: false,
+    });
+    const sp = atlasStore.getFrame({
+      paletteId: state.paletteId,
+      mode: state.mode,
+      pitchDeg: spritePitch,
+      leanIdx,
+      headingIdx,
+      shadowOnly: false,
+      signalLost: info.signalLost,
+    });
+    drawCell(ctx, sh, pRider.x, pRider.y, riderPx, shadowAlpha, spec.anchorY);
+    drawCell(ctx, sp, pRider.x, pRider.y, riderPx, 1.0, spec.anchorY);
 
     if (info.signalLost) {
       const sec = Math.max(1, info.lostSec || 1);
@@ -996,13 +1111,52 @@ export function createMapController({
     }
   }
 
-  // Pre-warm initial theme follow frames so follow playback starts with 0 cache misses
+  // Pre-warm initial theme follow frames AND every pitch/heading step along M3 flight (0 cache misses during M3!)
+  function prewarmM3(palId = state.paletteId, md = state.mode) {
+    const warmedHeadings = new Set();
+    let simBear = 0;
+    for (let s = 0; s <= 48; s++) {
+      const tSec = 8.0 + (s / 48) * 7.2;
+      const activeT = getActiveTravelTime(tSec);
+      const d = interpolateSampledDistance(gpsSamples, activeT, route);
+      const h = sampleSmoothHeading(route, d);
+      const side = sampleCameraSide(d);
+      const f = tSec < 14 ? easeInOutCubic((tSec - 8) / 6) : 1;
+      const followBear = ((h + side * 30) % 360 + 360) % 360;
+      simBear = s === 0 ? 0 : lerpAngleDeg(simBear, followBear, 0.08);
+      for (const candBear of [lerpAngleDeg(0, followBear, f), lerpAngleDeg(0, simBear, f)]) {
+        const rel = ((h - candBear) % 360 + 360) % 360;
+        const hi = Math.round(rel / 5) % 72;
+        for (let dhi = -3; dhi <= 3; dhi++) {
+          warmedHeadings.add((hi + dhi + 72) % 72);
+        }
+      }
+    }
+    for (let qPitch = 0; qPitch <= 60; qPitch += 5) {
+      for (const idx of warmedHeadings) {
+        for (let li = 0; li < 3; li++) {
+          atlasStore.getFrame({ paletteId: palId, mode: md, pitchDeg: qPitch, leanIdx: li, headingIdx: idx, shadowOnly: false, signalLost: false });
+          atlasStore.getFrame({ paletteId: palId, mode: md, pitchDeg: qPitch, leanIdx: li, headingIdx: idx, shadowOnly: true, signalLost: false });
+        }
+      }
+    }
+  }
   atlasStore.prewarmFollow(paletteId, mode);
+  prewarmM3(paletteId, mode);
 
   // ---------- Main 60fps RAF Loop (with canal shimmer & frame-time telemetry hook!) ----------
   let lastFrameMs = performance.now();
   let lastShimmerUpdateMs = 0;
   let rafId = 0;
+  let inEvaluate = false;
+  let inFlightEase = false;
+
+  // Keep overlay synced on interactive map drag/zoom even when paused (never double-fire inside evaluateAt or flight ease!)
+  map.on('move', () => {
+    if (!inEvaluate && !inFlightEase && !state.playing && !state.destroyed) {
+      renderOverlay(getPhaseInfo(state.simTime));
+    }
+  });
 
   function tick(now) {
     if (state.destroyed) return;
@@ -1018,11 +1172,9 @@ export function createMapController({
         map.setPaintProperty('canal-shimmer', 'line-opacity', op);
       }
       evaluateAt(state.simTime + dtSec, dtSec, false);
-    } else {
-      renderOverlay(getPhaseInfo(state.simTime));
+      if (window.__onMapFrame) window.__onMapFrame(dtMs);
     }
 
-    if (window.__onMapFrame) window.__onMapFrame(dtMs);
     rafId = requestAnimationFrame(tick);
   }
 
@@ -1033,15 +1185,53 @@ export function createMapController({
     state,
     route,
     preparedOsm,
-    setTheme,
+    overviewCenter,
+    computeOverviewZoom: (pad = state.safePadding) => computeOverviewZoom(refreshCachedRect(), pad),
+    setTheme(newPaletteId, newMode) {
+      setTheme(newPaletteId, newMode);
+      prewarmM3(newPaletteId, newMode);
+    },
+    setSafePadding(pad) {
+      state.safePadding = {
+        top: Math.max(0, Math.round(pad?.top || 0)),
+        bottom: Math.max(0, Math.round(pad?.bottom || 0)),
+        left: Math.max(0, Math.round(pad?.left || 0)),
+        right: Math.max(0, Math.round(pad?.right || 0)),
+      };
+    },
+    setCustomerLabel(label) {
+      state.customerLabel = label || 'الزبون';
+    },
     setPlaying(v) {
       state.playing = !!v;
     },
     seekTo(tSec, snap = true) {
+      inFlightEase = false;
       evaluateAt(tSec, 0.016, snap);
     },
+    getDebugMetrics() {
+      const pStart = map.project(purchasePt);
+      const pEnd = map.project(customerPt);
+      const pRider = map.project(lastRiderSample.pt);
+      const pitch = map.getPitch();
+      const spec = getSpriteSpec(pitch);
+      return {
+        mapPitch: Number(pitch.toFixed(2)),
+        spritePitch: state.lastSpritePitch,
+        specSpritePitch: spec.spritePitch,
+        anchorY: Number(spec.anchorY.toFixed(4)),
+        riderPx: Number(spec.riderPx.toFixed(1)),
+        pStart: { x: Number(pStart.x.toFixed(1)), y: Number(pStart.y.toFixed(1)) },
+        pEnd: { x: Number(pEnd.x.toFixed(1)), y: Number(pEnd.y.toFixed(1)) },
+        pRider: { x: Number(pRider.x.toFixed(1)), y: Number(pRider.y.toFixed(1)) },
+        safePadding: { ...state.safePadding },
+        customerLabel: state.customerLabel,
+      };
+    },
+    prewarmM3,
     resize() {
       map.resize();
+      refreshCachedRect();
       renderOverlay(getPhaseInfo(state.simTime));
     },
     destroy() {

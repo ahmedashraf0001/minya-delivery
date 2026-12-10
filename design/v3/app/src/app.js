@@ -3,6 +3,7 @@
 // Implements 10 screens + M1..M7 continuous motions + reduced motion + loading/empty/error/offline states.
 import * as maplibregl from 'maplibre-gl';
 import { BASE_PALETTES, PALETTE_ORDER, resolveTheme, mixHex, hexToRgb, hexAlpha } from '../../kit/src/palettes.js';
+import { getSpriteSpec } from '../../kit/src/map-controller.js';
 import { createAssetBaker, createMotionStage3D } from './stage-3d.js';
 import { createAppMap } from './app-map.js';
 
@@ -193,17 +194,170 @@ function boot() {
 
   const m1Overlay = document.getElementById('m1-overlay-stage');
   const m1Slot = document.getElementById('m1-3d-slot');
+  const reqBudgetBand = document.getElementById('req-budget-band');
+  const reqBudgetBody = document.getElementById('req-budget-body');
   const waitSlot = document.getElementById('wait-3d-slot');
   const arrivedSlot = document.getElementById('arrived-3d-slot');
+  const arrivedStatusCopy = document.getElementById('arrived-status-copy');
   const trackM2Layer = document.getElementById('track-m2-layer');
   const arrivedAmountEl = document.getElementById('arrived-amount-rise');
   const trackSheet = document.getElementById('track-sheet');
   const trackDetails = document.getElementById('track-details');
+  const courierRideSheet = document.querySelector('.courier-ride-sheet');
   const etaDrum = document.getElementById('eta-digit-drum');
   const trackProgressFill = document.getElementById('track-progress-fill');
   const btnTrackCam = document.getElementById('btn-track-cam');
   const stateOverlay = document.getElementById('state-overlay');
-  const stateOverlayContent = document.getElementById('state-overlay-content');
+  const dashStateOverlay = document.getElementById('dash-state-overlay');
+
+  function getSheetSafePadding(sheetEl, topPad = 82, margin = 24) {
+    const h = sheetEl ? Math.ceil(sheetEl.getBoundingClientRect().height) : 0;
+    return { top: topPad, bottom: h > 0 ? h + margin : 240, left: 24, right: 24 };
+  }
+
+  // Realistic photographed receipt canvas strictly using palette tokens (B1 & B4)
+  function renderReceiptPhotoUrl(paletteId, mode, actualPrice) {
+    const th = resolveTheme(paletteId, mode);
+    const p = th.tokens;
+    const W = 680;
+    const H = 520;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    // Warm counter surface backdrop
+    ctx.fillStyle = th.isNight ? mixHex(p.deep, p.support, 0.14) : mixHex(p.tint, p.deep, 0.12);
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle tabletop grain lines
+    ctx.strokeStyle = hexAlpha(p.deep, th.isNight ? 0.18 : 0.06);
+    ctx.lineWidth = 2;
+    for (let y = 26; y < H; y += 38) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y + 6);
+      ctx.stroke();
+    }
+
+    // Slightly angled paper receipt with soft contact shadow
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.rotate(-0.028);
+
+    const pw = 480;
+    const ph = 428;
+    const px = -pw / 2;
+    const py = -ph / 2;
+
+    ctx.shadowColor = 'rgba(0,0,0,0.22)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 10;
+
+    // Serrated top & bottom thermal paper silhouette
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    const teeth = 24;
+    const tw = pw / teeth;
+    for (let i = 0; i < teeth; i++) {
+      ctx.lineTo(px + i * tw + tw * 0.5, py + 7);
+      ctx.lineTo(px + (i + 1) * tw, py);
+    }
+    ctx.lineTo(px + pw, py + ph);
+    for (let i = teeth - 1; i >= 0; i--) {
+      ctx.lineTo(px + i * tw + tw * 0.5, py + ph - 7);
+      ctx.lineTo(px + i * tw, py + ph);
+    }
+    ctx.closePath();
+    ctx.fillStyle = p.surface;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+
+    // Top shop stamp bar
+    ctx.fillStyle = p.brand;
+    ctx.fillRect(px + 28, py + 28, pw - 56, 8);
+
+    // Shop header & receipt details (Egyptian Arabic, high-contrast ink)
+    ctx.direction = 'rtl';
+    ctx.fillStyle = p.deep;
+    ctx.font = '700 28px Alexandria, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('محل قطع غيار الترعة', 0, py + 78);
+
+    ctx.fillStyle = mixHex(p.deep, p.ground, 0.25);
+    ctx.font = '600 18px Alexandria, sans-serif';
+    ctx.fillText('منيا القمح · شارع الرشيدي · فاتورة رقم 408', 0, py + 112);
+
+    // Dashed divider
+    ctx.save();
+    ctx.strokeStyle = mixHex(p.tint, p.deep, 0.30);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.moveTo(px + 30, py + 138);
+    ctx.lineTo(px + pw - 30, py + 138);
+    ctx.stroke();
+    ctx.restore();
+
+    const item1 = 95;
+    const item2 = Math.max(5, actualPrice - item1);
+    const drawRow = (label, priceStr, y, bold = false) => {
+      ctx.fillStyle = p.deep;
+      ctx.font = `${bold ? '700 28px' : '600 22px'} Alexandria, sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.fillText(label, px + pw - 34, y);
+      ctx.textAlign = 'left';
+      ctx.fillText(priceStr, px + 34, y);
+    };
+
+    drawRow('فلتر زيت موتور', `${item1} ج.م`, py + 190);
+    drawRow('بوجيهين موتور', `${item2} ج.م`, py + 240);
+
+    ctx.strokeStyle = p.deep;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px + 30, py + 276);
+    ctx.lineTo(px + pw - 30, py + 276);
+    ctx.stroke();
+
+    drawRow('الإجمالي', `${actualPrice} ج.م`, py + 328, true);
+
+    // Subtle verified stamp pill
+    ctx.save();
+    ctx.translate(-92, py + 372);
+    ctx.rotate(-0.08);
+    ctx.strokeStyle = p.support;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-72, -20, 144, 40);
+    ctx.fillStyle = p.support;
+    ctx.font = '700 18px Alexandria, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('خالص نقداً', 0, 7);
+    ctx.restore();
+
+    ctx.restore();
+
+    // Subtle camera capture corner brackets
+    ctx.strokeStyle = hexAlpha(p.surface, 0.85);
+    ctx.lineWidth = 4;
+    const m = 18;
+    const L = 28;
+    const corners = [
+      [m, m, 1, 1],
+      [W - m, m, -1, 1],
+      [m, H - m, 1, -1],
+      [W - m, H - m, -1, -1],
+    ];
+    for (const [cx, cy, sx, sy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + sy * L);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + sx * L, cy);
+      ctx.stroke();
+    }
+
+    return c.toDataURL('image/png');
+  }
 
   // ---------- 3D Canvas Mounting Helper ----------
   function mount3DInto(slotEl) {
@@ -267,7 +421,11 @@ function boot() {
       img.src = baker.getCategoryImage(img.dataset.catImg, state.paletteId, state.mode, 220);
     });
     document.getElementById('req-cat-img').src = baker.getCategoryImage(state.category, state.paletteId, state.mode, 220);
+    const budgetCatImg = document.getElementById('budget-cat-img');
+    if (budgetCatImg) budgetCatImg.src = baker.getCategoryImage(state.category, state.paletteId, state.mode, 180);
     document.getElementById('offer-cat-img').src = baker.getCategoryImage(state.category, state.paletteId, state.mode, 200);
+    const receiptImg = document.getElementById('receipt-photo-img');
+    if (receiptImg) receiptImg.src = renderReceiptPhotoUrl(state.paletteId, state.mode, state.actualPrice);
     stage3d.setConfig({ paletteId: state.paletteId, mode: state.mode, category: state.category });
     updateOfferRouteCountdown(state.offerRemainSec / 45);
   }
@@ -283,7 +441,7 @@ function boot() {
     trackProgressFill.style.width = `${pct}%`;
   }
 
-  function setSheetExpanded(expanded, offsetY = 0) {
+  function setSheetExpanded(expanded, offsetY = 0, syncCamera = false) {
     state.sheetExpanded = !!expanded;
     trackDetails.style.transition = '';
     trackDetails.style.maxHeight = '';
@@ -292,6 +450,11 @@ function boot() {
     trackDetails.classList.toggle('is-collapsed', !state.sheetExpanded);
     trackSheet.style.transition = offsetY === 0 ? 'transform 340ms cubic-bezier(0.22, 1.18, 0.36, 1)' : 'none';
     trackSheet.style.transform = `translateY(${offsetY}px)`;
+    if (syncCamera && (state.screen === 'track-collapsed' || state.screen === 'track-expanded')) {
+      const approxSheetH = state.sheetExpanded ? 364 : 216;
+      appMap.ctrl.setSafePadding({ top: 82, bottom: approxSheetH + 24, left: 24, right: 24 });
+      appMap.ctrl.seekTo(appMap.ctrl.state.simTime, true);
+    }
   }
 
   // Interactive spring finger drag on Tracking Sheet (M4)
@@ -317,15 +480,15 @@ function boot() {
     const onUp = () => {
       if (!dragging) return;
       dragging = false;
-      if (curDy < -36 && !state.sheetExpanded) setSheetExpanded(true, 0);
-      else if (curDy > 36 && state.sheetExpanded) setSheetExpanded(false, 0);
-      else setSheetExpanded(state.sheetExpanded, 0);
+      if (curDy < -36 && !state.sheetExpanded) setSheetExpanded(true, 0, true);
+      else if (curDy > 36 && state.sheetExpanded) setSheetExpanded(false, 0, true);
+      else setSheetExpanded(state.sheetExpanded, 0, false);
     };
     trackSheet.addEventListener('pointerdown', onDown);
     trackSheet.addEventListener('pointermove', onMove);
     trackSheet.addEventListener('pointerup', onUp);
     trackSheet.addEventListener('pointercancel', onUp);
-    document.getElementById('btn-sheet-toggle').addEventListener('click', () => setSheetExpanded(!state.sheetExpanded));
+    document.getElementById('btn-sheet-toggle').addEventListener('click', () => setSheetExpanded(!state.sheetExpanded, 0, true));
   }
 
   // ---------- M6 Offer: Shrinking Route Line Perimeter + Swipe-to-Accept Road ----------
@@ -418,34 +581,88 @@ function boot() {
 
   // ---------- M1..M7 Motion Choreographers (Both Live & Deterministic Scrub) ----------
 
-  // M1 Sending (1.4s): object + written request shrink into open box -> lid closes -> box flies to waiting place
+  // M1 Sending (1.4s) — A1 continuous shot from pressed button:
+  // 0.00..0.24: old controls exit downward & fade; yellow header expands smoothly into 46% stage.
+  //             NOTHING of the old screen remains after 0.25!
+  // 0.14..0.42: closed delivery box rises into the grown stage and opens its lid.
+  // 0.36..0.66: chosen 3D object & request note fly in and drop into the box.
+  // 0.66..0.84: lid closes with settle squash.
+  // 0.78..1.00: box lifts to resting spot while "بنراجع طلبك" rises cleanly underneath.
   function applyM1Frame(u) {
     const t = Math.max(0, Math.min(1, u));
-    // Smooth sheet handoff: budget form below 46% transitions cleanly into "بنراجع طلبك" with ZERO text overlap!
-    const sheetSwap = t > 0.70 ? easeOutCubic((t - 0.70) / 0.30) : 0;
     const waitBody = screens.waiting.querySelector('.wait-body');
-    if (sheetSwap < 0.45) {
+    const phoneH = document.getElementById('phone-frame').getBoundingClientRect().height || 844;
+    const startBandH = 158;
+    const targetStageH = Math.max(310, Math.round(phoneH * 0.46));
+
+    // Grow yellow stage smoothly from exact .step-band height (158px) -> 46% stage height across 0.00..0.26
+    const growP = easeOutCubic(Math.min(1, t / 0.26));
+    const curStageH = Math.round(startBandH + (targetStageH - startBandH) * growP);
+    const curRadius = Math.round(24 + 8 * growP);
+
+    if (t < 0.18) {
       activateScreenDom('req-budget');
-      screens['req-budget'].style.opacity = String(1 - sheetSwap * 0.45);
-      if (waitBody) waitBody.style.transform = '';
+      screens['req-budget'].style.opacity = '1';
+      // Press feedback on send button at t=0, then old controls exit cleanly by 0.16 (zero remnants well before 25%!)
+      const sendBtn = document.getElementById('btn-send-order');
+      if (sendBtn) sendBtn.style.transform = t <= 0.04 ? 'scale(0.97)' : '';
+      const exitP = easeOutCubic(Math.min(1, t / 0.15));
+      if (reqBudgetBody) {
+        reqBudgetBody.style.opacity = String(Math.max(0, 1 - exitP));
+        reqBudgetBody.style.transform = `translateY(${(exitP * 38).toFixed(1)}px)`;
+      }
+      if (reqBudgetBand) {
+        const hdrFade = Math.max(0, 1 - Math.min(1, t / 0.12));
+        reqBudgetBand.style.opacity = String(hdrFade);
+      }
+      if (waitBody) {
+        waitBody.style.opacity = '0';
+        waitBody.style.transform = 'translateY(28px)';
+      }
     } else {
+      // Strictly >= 0.18: ZERO remnants of req-budget ("إنستاباي", "ابعت الطلب")!
       activateScreenDom('waiting');
+      const sendBtn = document.getElementById('btn-send-order');
+      if (sendBtn) sendBtn.style.transform = '';
+      if (reqBudgetBody) {
+        reqBudgetBody.style.opacity = '';
+        reqBudgetBody.style.transform = '';
+      }
+      if (reqBudgetBand) reqBudgetBand.style.opacity = '';
       screens.waiting.style.opacity = '1';
       waitSlot.style.visibility = t >= 0.99 ? 'visible' : 'hidden';
-      const bodyP = Math.min(1, (sheetSwap - 0.45) / 0.55);
+
       if (waitBody) {
-        waitBody.style.opacity = String(bodyP);
-        waitBody.style.transform = `translateY(${((1 - bodyP) * 24).toFixed(1)}px)`;
+        if (t < 0.78) {
+          waitBody.style.opacity = '0';
+          waitBody.style.transform = 'translateY(28px)';
+        } else {
+          const bodyP = easeOutCubic(Math.min(1, (t - 0.78) / 0.20));
+          waitBody.style.opacity = String(bodyP);
+          waitBody.style.transform = `translateY(${((1 - bodyP) * 28).toFixed(1)}px)`;
+        }
       }
     }
 
     if (t < 0.99) {
-      m1Overlay.classList.add('is-active');
-      m1Overlay.style.background = 'none';
-      mount3DInto(m1Slot);
-      stage3d.renderM1(t);
+      if (t <= 0.005) {
+        // At exact 0%: pure req-budget with pressed button, zero hard cut!
+        m1Overlay.classList.remove('is-active');
+        mount3DInto(null);
+      } else {
+        m1Overlay.classList.add('is-active');
+        m1Overlay.style.background = 'none';
+        m1Slot.style.height = `${curStageH}px`;
+        m1Slot.style.minHeight = `${curStageH}px`;
+        m1Slot.style.borderRadius = `0 0 ${curRadius}px ${curRadius}px`;
+        mount3DInto(m1Slot);
+        stage3d.renderM1(t);
+      }
     } else {
       m1Overlay.classList.remove('is-active');
+      m1Slot.style.height = '';
+      m1Slot.style.minHeight = '';
+      m1Slot.style.borderRadius = '';
       screens['req-budget'].style.opacity = '';
       screens.waiting.style.opacity = '';
       if (waitBody) {
@@ -466,23 +683,27 @@ function boot() {
     });
   }
 
-  // M2 Courier Accepted (2.0s): bike rides in with box -> turns -> drops onto map while camera pulls out & draws route
+  // M2 Courier Accepted (2.0s) — A2 zero transparency, exact 1-frame 3D-to-sprite swap + A4 safe padding:
   function applyM2Frame(u) {
     const t = Math.max(0, Math.min(1, u));
     activateScreenDom('track-collapsed');
     setSheetExpanded(false);
     setEtaMinutes(5);
     document.getElementById('track-status-title').textContent = t < 0.65 ? 'كريم وافق على الطلب' : 'كريم في الطريق للمحل';
-    appMap.mountInto(document.getElementById('track-map-slot'), 'm2');
-    const pinNorm = appMap.setM2Progress(t);
+    const safePad = getSheetSafePadding(trackSheet, 82, 24);
+    appMap.mountInto(document.getElementById('track-map-slot'), 'm2', safePad);
+    const targetInfo = appMap.setM2Progress(t, safePad);
 
-    if (t < 0.86) {
+    if (t < 0.90) {
+      // Strictly opaque 3D bike shrinking & turning onto exact map marker pixel/heading/pitch/size
       trackM2Layer.classList.add('is-active');
-      trackM2Layer.style.opacity = t > 0.72 ? String(Math.max(0, 1 - (t - 0.72) / 0.14)) : '1';
+      trackM2Layer.style.opacity = '1';
       mount3DInto(trackM2Layer);
-      stage3d.renderM2(t, pinNorm);
+      stage3d.renderM2(t, targetInfo);
     } else {
+      // Single-frame swap onto pixel-identical map sprite (zero cross-fade, zero ghost!)
       trackM2Layer.classList.remove('is-active');
+      trackM2Layer.style.opacity = '';
       mount3DInto(null);
     }
   }
@@ -490,41 +711,81 @@ function boot() {
   function playM2() {
     runTimedAnimation(2000, applyM2Frame, () => {
       state.screen = 'track-collapsed';
-      appMap.mountInto(document.getElementById('track-map-slot'), 'tracking');
+      const safePad = getSheetSafePadding(trackSheet, 82, 24);
+      appMap.mountInto(document.getElementById('track-map-slot'), 'tracking', safePad);
       appMap.ctrl.seekTo(5.0, true);
+      inFollowMode = false;
+      btnTrackCam.textContent = 'اقترب للمندوب';
       syncControlBar();
     });
   }
 
   // M3 Flight to the Courier (1.6s): overview down to tilted follow view in one arc looking ahead along road
-  function applyM3Frame(u, snap = true) {
-    const t = Math.max(0, Math.min(1, u));
+  function setupM3Stage() {
     activateScreenDom('track-collapsed');
     setSheetExpanded(false);
     setEtaMinutes(4);
     document.getElementById('track-status-title').textContent = 'كريم في الطريق';
     trackM2Layer.classList.remove('is-active');
     mount3DInto(null);
-    appMap.mountInto(document.getElementById('track-map-slot'), 'tracking');
-    // Kit's choreographed flight arc runs across simTime 8.0s .. 14.0s (already eased), then glides into live follow!
+    const safePad = getSheetSafePadding(trackSheet, 82, 24);
+    appMap.mountInto(document.getElementById('track-map-slot'), 'tracking', safePad);
+  }
+
+  function applyM3Frame(u, snap = true) {
+    const t = Math.max(0, Math.min(1, u));
+    setupM3Stage();
     const simSec = 8.0 + t * 7.2;
     appMap.ctrl.seekTo(simSec, snap || t < 0.02);
     btnTrackCam.textContent = t > 0.65 ? 'نظرة عامة' : 'اقترب للمندوب';
   }
 
   function playM3() {
-    runTimedAnimation(1600, (u) => applyM3Frame(u, false), () => {
+    // Prepare DOM & prewarm M3 pitch/heading cache ONCE before the RAF loop (zero per-frame reflows!)
+    setupM3Stage();
+    appMap.ctrl.prewarmM3(state.paletteId, state.mode);
+    appMap.ctrl.seekTo(8.0, true);
+    let labelFlipped = false;
+    btnTrackCam.textContent = 'اقترب للمندوب';
+    runTimedAnimation(1600, (u) => {
+      const simSec = 8.0 + u * 7.2;
+      appMap.ctrl.seekTo(simSec, false);
+      if (!labelFlipped && u > 0.65) {
+        labelFlipped = true;
+        btnTrackCam.textContent = 'نظرة عامة';
+      }
+    }, () => {
       appMap.ctrl.setPlaying(!state.reducedMotion);
     });
   }
 
-  // M4 Live Ride (follow mode + digit-by-digit ETA + spring sheet drag)
+  // M4 Live Ride (follow mode + digit-by-digit ETA + spring sheet drag with A4 dynamic safe padding)
   function applyM4Frame(u) {
     const t = Math.max(0, Math.min(1, u));
     activateScreenDom('track-collapsed');
     trackM2Layer.classList.remove('is-active');
     mount3DInto(null);
-    appMap.mountInto(document.getElementById('track-map-slot'), 'tracking');
+
+    // Show spring sheet expanding smoothly via animated max-height across frames #9..#16
+    let extraH = 0;
+    if (t > 0.50) {
+      const sp = Math.min(1, easeOutCubic((t - 0.50) / 0.45));
+      extraH = Math.round(sp * 195);
+      trackDetails.classList.remove('is-collapsed');
+      trackDetails.style.transition = 'none';
+      trackDetails.style.maxHeight = `${extraH}px`;
+      trackDetails.style.opacity = String(Math.min(1, sp * 1.4));
+      trackDetails.style.paddingTop = `${Math.round(sp * 10)}px`;
+    } else {
+      trackDetails.classList.add('is-collapsed');
+      trackDetails.style.transition = '';
+      trackDetails.style.maxHeight = '';
+      trackDetails.style.opacity = '';
+      trackDetails.style.paddingTop = '';
+    }
+
+    const safePad = { top: 82, bottom: 216 + extraH + 24, left: 24, right: 24 };
+    appMap.mountInto(document.getElementById('track-map-slot'), 'tracking', safePad);
 
     const simSec = 15.5 + t * 18.0; // live follow ride through Minya turns
     appMap.ctrl.seekTo(simSec, true);
@@ -535,25 +796,10 @@ function boot() {
     etaDrum.style.transition = 'none';
     etaDrum.style.transform = `translateY(-${(drumIdx * 48).toFixed(1)}px)`;
     trackProgressFill.style.width = `${Math.round(52 + t * 34)}%`;
-
-    // Show spring sheet expanding smoothly via animated max-height across frames #6..#10
-    if (t > 0.50) {
-      const sp = Math.min(1, easeOutCubic((t - 0.50) / 0.45));
-      trackDetails.classList.remove('is-collapsed');
-      trackDetails.style.transition = 'none';
-      trackDetails.style.maxHeight = `${Math.round(sp * 195)}px`;
-      trackDetails.style.opacity = String(Math.min(1, sp * 1.4));
-      trackDetails.style.paddingTop = `${Math.round(sp * 10)}px`;
-    } else {
-      trackDetails.classList.add('is-collapsed');
-      trackDetails.style.transition = '';
-      trackDetails.style.maxHeight = '';
-      trackDetails.style.opacity = '';
-      trackDetails.style.paddingTop = '';
-    }
   }
 
-  // M5 Arrival (1.8s): bike brakes with suspension dip -> camera orbits to rear 3/4 -> lid opens -> 145 ج.م rises largest on screen
+  // M5 Arrival (1.8s) — A5: bike enters moving, brakes, front suspension dips & settles;
+  // "كريم وصل" appears ONLY AFTER bike has stopped (u >= 0.38); then lid opens & 190 ج.م rises!
   function applyM5Frame(u) {
     const t = Math.max(0, Math.min(1, u));
     activateScreenDom('arrived');
@@ -561,12 +807,24 @@ function boot() {
     mount3DInto(arrivedSlot);
     stage3d.renderM5(t);
 
-    // Amount rises cleanly into the open brand sky above the open box lid (ZERO overlap with helmet/lid!)
-    if (t < 0.64) {
+    // Arrival text ("كريم وصل عند باب العمارة") stays hidden while bike is still moving/braking (t < 0.38)
+    if (arrivedStatusCopy) {
+      if (t < 0.38) {
+        arrivedStatusCopy.style.opacity = '0';
+        arrivedStatusCopy.style.transform = 'translateY(16px)';
+      } else {
+        const sp = easeOutCubic(Math.min(1, (t - 0.38) / 0.16));
+        arrivedStatusCopy.style.opacity = String(sp);
+        arrivedStatusCopy.style.transform = `translateY(${((1 - sp) * 16).toFixed(1)}px)`;
+      }
+    }
+
+    // Amount (190 ج.م) rises cleanly into open brand sky above the open box lid (t >= 0.70)
+    if (t < 0.70) {
       arrivedAmountEl.style.opacity = '0';
       arrivedAmountEl.style.transform = 'translateY(44px) scale(0.76)';
     } else {
-      const rp = (t - 0.64) / 0.36;
+      const rp = (t - 0.70) / 0.30;
       const eased = easeOutBack(rp, 1.05);
       arrivedAmountEl.style.opacity = String(Math.min(1, rp * 2.4));
       arrivedAmountEl.style.transform = `translateY(${((1 - eased) * 44).toFixed(1)}px) scale(${(0.78 + eased * 0.22).toFixed(3)})`;
@@ -577,12 +835,12 @@ function boot() {
     runTimedAnimation(1800, applyM5Frame);
   }
 
-  // M6 Offer (shrinking route-line countdown + swipe-to-accept road with 3D bike following thumb & riding off)
+  // M6 Offer (shrinking route-line countdown + live trip map + swipe-to-accept road with 3D bike)
   function applyM6Frame(u) {
     const t = Math.max(0, Math.min(1, u));
     activateScreenDom('courier-offer');
-    appMap.park();
     mount3DInto(null);
+    appMap.mountInto(document.getElementById('offer-map-slot'), 'offer');
     // Countdown route line shrinks continuously
     updateOfferRouteCountdown(0.92 - t * 0.58);
     // Demonstrate thumb swipe: 0..0.28 partial pull -> 0.28..0.46 early release rollback -> 0.46..1.0 full swipe & bike ride-off!
@@ -667,7 +925,7 @@ function boot() {
     if (state.assignedOrders[selOrder.id]) {
       assignBtn.textContent = `مستني رد ${state.assignedOrders[selOrder.id].courierName}`;
     } else {
-      assignBtn.textContent = `تعيين ${activeCourier.name}`;
+      assignBtn.textContent = `ابعت الطلب ل${activeCourier.name}`;
     }
   }
 
@@ -756,11 +1014,14 @@ function boot() {
       stage3d.renderWaitingBox();
     } else if (screenId === 'track-collapsed' || screenId === 'track-expanded') {
       mount3DInto(null);
-      appMap.mountInto(document.getElementById('track-map-slot'), 'tracking');
-      appMap.ctrl.seekTo(22.5, true);
+      setSheetExpanded(screenId === 'track-expanded', 0, false);
+      const safePad = getSheetSafePadding(trackSheet, 82, 24);
+      appMap.mountInto(document.getElementById('track-map-slot'), 'tracking', safePad);
+      appMap.ctrl.seekTo(23.8, true);
       appMap.ctrl.setPlaying(!state.reducedMotion && autoAnimate);
+      inFollowMode = true;
+      btnTrackCam.textContent = 'نظرة عامة';
       setEtaMinutes(4);
-      setSheetExpanded(screenId === 'track-expanded');
     } else if (screenId === 'arrived') {
       appMap.park();
       if (autoAnimate && !state.reducedMotion) {
@@ -769,13 +1030,15 @@ function boot() {
         applyM5Frame(1.0);
       }
     } else if (screenId === 'courier-offer') {
-      appMap.park();
       mount3DInto(null);
+      appMap.mountInto(document.getElementById('offer-map-slot'), 'offer');
       setSwipeVisual(0, false);
       updateOfferRouteCountdown(38 / 45);
     } else if (screenId === 'courier-riding') {
       mount3DInto(null);
-      appMap.mountInto(document.getElementById('courier-map-slot'), 'courier');
+      const safePad = getSheetSafePadding(courierRideSheet, 82, 24);
+      appMap.mountInto(document.getElementById('courier-map-slot'), 'courier', safePad);
+      appMap.ctrl.seekTo(23.8, true);
       appMap.ctrl.setPlaying(!state.reducedMotion && autoAnimate);
     } else if (screenId === 'dashboard') {
       mount3DInto(null);
@@ -787,38 +1050,245 @@ function boot() {
     }
   }
 
+  function stateIconSvg(kind) {
+    if (kind === 'offline') {
+      return `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="2" x2="22" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>`;
+    }
+    if (kind === 'error') {
+      return `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+    }
+    return `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>`;
+  }
+
   function applyUiStateOverlay() {
-    if (state.uiState === 'normal' || state.screen === 'dashboard') {
-      stateOverlay.classList.remove('is-active');
+    const isDash = state.screen === 'dashboard';
+    const isCourier = state.screen === 'courier-offer' || state.screen === 'courier-riding' || state.screen === 'courier-purchase';
+
+    if (state.uiState === 'normal') {
+      stateOverlay.classList.remove('is-active', 'screen-courier');
+      dashStateOverlay.classList.remove('is-active');
+      dashStateOverlay.innerHTML = '';
       return;
     }
+
+    if (isDash) {
+      stateOverlay.classList.remove('is-active', 'screen-courier');
+      dashStateOverlay.classList.add('is-active');
+      if (state.uiState === 'loading') {
+        dashStateOverlay.innerHTML = `
+          <div class="dash-state-panel-cover">
+            <div class="dash-col-head">
+              <span class="t-title">الطلبات</span>
+              <span class="t-body t-muted">بنحمّل</span>
+            </div>
+            <div class="skel-bar" style="height:64px;"></div>
+            <div class="skel-bar" style="height:64px;"></div>
+            <div class="skel-bar" style="height:64px;"></div>
+            <div class="skel-bar" style="height:64px;width:86%;"></div>
+          </div>
+          <div class="dash-state-map-cover is-dimmed">
+            <div class="dash-state-banner">
+              <div class="state-glyph">${stateIconSvg('empty')}</div>
+              <div>
+                <div class="t-title">بنحمّل الخريطة والمناديب</div>
+                <div class="t-body t-muted">لحظة واحدة وهتظهر المواقع المباشرة</div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.uiState === 'empty') {
+        dashStateOverlay.innerHTML = `
+          <div class="dash-state-panel-cover">
+            <div class="dash-col-head">
+              <span class="t-title">الطلبات</span>
+              <span class="t-body t-muted num">0</span>
+            </div>
+            <div class="state-overlay-center">
+              <div class="state-glyph">${stateIconSvg('empty')}</div>
+              <h2 class="t-title">مفيش طلبات مستنية</h2>
+              <p class="t-body t-muted">أي طلب جديد من منيا القمح هيظهر هنا على طول وتقدر تبعته لأقرب مندوب</p>
+            </div>
+            <button type="button" class="btn-primary btn-bottom" id="btn-dash-state-reset">تحديث الطلبات</button>
+          </div>
+          <div class="dash-state-map-cover"></div>
+        `;
+      } else if (state.uiState === 'error') {
+        dashStateOverlay.innerHTML = `
+          <div class="dash-state-panel-cover">
+            <div class="state-overlay-center">
+              <div class="state-glyph is-error">${stateIconSvg('error')}</div>
+              <h2 class="t-title">تعذّر تحميل الطلبات</h2>
+              <p class="t-body t-muted">مفيش أي طلب اتغير أو اتمسح · جرّب التحديث بعد ثواني</p>
+            </div>
+            <button type="button" class="btn-primary btn-bottom" id="btn-dash-state-reset">حاول تاني</button>
+          </div>
+          <div class="dash-state-map-cover is-dimmed">
+            <div class="dash-state-banner is-error">
+              <div class="state-glyph is-error">${stateIconSvg('error')}</div>
+              <div>
+                <div class="t-title">تحديث المواقع متوقف</div>
+                <div class="t-body">اضغط «حاول تاني» لإعادة تحميل بيانات التشغيل</div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.uiState === 'offline') {
+        dashStateOverlay.innerHTML = `
+          <div class="dash-state-panel-cover">
+            <div class="state-overlay-center">
+              <div class="state-glyph">${stateIconSvg('offline')}</div>
+              <h2 class="t-title">مفيش اتصال بالإنترنت</h2>
+              <p class="t-body t-muted">آخر حالة للطلبات محفوظة · مش هيتبعت أي تعيين غير لما النت يرجع</p>
+            </div>
+            <button type="button" class="btn-primary btn-bottom" id="btn-dash-state-reset">إعادة المحاولة</button>
+          </div>
+          <div class="dash-state-map-cover is-dimmed">
+            <div class="dash-state-banner">
+              <div class="state-glyph">${stateIconSvg('offline')}</div>
+              <div>
+                <div class="t-title">انقطع الاتصال بالخادم</div>
+                <div class="t-body t-muted">المواقع الظاهرة آخر تحديث قبل انقطاع النت</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      const dashReset = document.getElementById('btn-dash-state-reset');
+      if (dashReset) {
+        dashReset.addEventListener('click', () => {
+          state.uiState = 'normal';
+          syncControlBar();
+          applyUiStateOverlay();
+        });
+      }
+      return;
+    }
+
+    // Phone screens: screen-aware, full-layout states (B7)
+    dashStateOverlay.classList.remove('is-active');
     stateOverlay.classList.add('is-active');
+    stateOverlay.classList.toggle('screen-courier', isCourier);
+
+    const isTrack = state.screen === 'track-collapsed' || state.screen === 'track-expanded';
+    const isOffer = state.screen === 'courier-offer';
+    const bandTitle = isOffer
+      ? 'عروض المشاوير'
+      : isTrack
+        ? 'متابعة الطلب'
+        : isCourier
+          ? 'تطبيق المندوب'
+          : 'البيت · شارع سعد زغلول';
+
     if (state.uiState === 'loading') {
-      stateOverlayContent.innerHTML = `
-        <div class="skel-bar skel-bar-lg"></div>
-        <div class="skel-bar" style="width:72%;"></div>
-        <div class="skel-bar" style="width:54%;"></div>
-        <p class="t-body t-muted">بنحمّل البيانات</p>
-      `;
+      if (isTrack) {
+        stateOverlay.innerHTML = `
+          <div class="state-overlay-body" style="padding:16px 16px 0;gap:14px;">
+            <div class="skel-map-box"></div>
+            <div class="skel-sheet-box">
+              <div class="skel-bar" style="width:52%;height:26px;"></div>
+              <div class="skel-bar" style="width:100%;height:8px;"></div>
+              <div class="skel-bar" style="width:100%;height:54px;border-radius:14px;"></div>
+              <p class="t-body t-muted" style="text-align:center;">بنحدّث موقع المندوب</p>
+            </div>
+          </div>
+        `;
+      } else if (isOffer) {
+        stateOverlay.innerHTML = `
+          <div class="state-overlay-body">
+            <div class="state-overlay-band" style="border-radius:22px;min-height:190px;justify-content:space-between;">
+              <span class="t-body">بنجهّز تفاصيل المشوار</span>
+              <div class="skel-bar" style="width:46%;height:42px;opacity:0.35;"></div>
+              <div class="skel-bar" style="width:76%;height:20px;opacity:0.30;"></div>
+            </div>
+            <div class="skel-map-box"></div>
+            <div class="skel-bar" style="width:100%;height:74px;border-radius:18px;"></div>
+          </div>
+        `;
+      } else {
+        stateOverlay.innerHTML = `
+          <div class="state-overlay-band" style="min-height:196px;justify-content:space-between;">
+            <span class="t-body">${bandTitle}</span>
+            <div class="skel-bar-on-brand" style="width:68%;height:36px;"></div>
+            <div class="skel-bar-on-brand" style="width:42%;height:18px;"></div>
+          </div>
+          <div class="state-overlay-body">
+            <div class="skel-bar" style="width:100%;height:54px;border-radius:14px;"></div>
+            <div class="state-skeleton-grid">
+              <div class="skel-tile-wide"></div>
+              <div class="skel-tile"></div>
+              <div class="skel-tile"></div>
+              <div class="skel-tile"></div>
+              <div class="skel-tile"></div>
+            </div>
+            <p class="t-body t-muted" style="margin-top:auto;text-align:center;">بنحمّل البيانات</p>
+          </div>
+        `;
+      }
     } else if (state.uiState === 'empty') {
-      stateOverlayContent.innerHTML = `
-        <h2 class="t-hero">مفيش طلبات دلوقتي</h2>
-        <p class="t-body t-muted">ابدأ أول طلب وهنوصله لحد باب البيت</p>
-        <button type="button" class="btn-primary" id="btn-state-reset">طلب جديد</button>
+      const title = isOffer ? 'مفيش عروض دلوقتي' : isTrack ? 'مفيش طلب شغال دلوقتي' : 'مفيش طلبات لسه';
+      const subhead = isOffer ? 'أنت متاح لاستقبال المشاوير' : isTrack ? 'أول ما تطلب هتظهر الخريطة هنا' : 'جاهزين نوصّلك من أي محل';
+      const desc = isOffer
+        ? 'خليك متاح وأول ما ييجي مشوار قريب منك هيظهر هنا على طول'
+        : isTrack
+          ? 'لما تبعت طلب هتقدر تتابع المندوب هنا خطوة بخطوة على الخريطة'
+          : 'اطلب أي حاجة من منيا القمح وهنوصلها لحد باب البيت';
+      const cta = isOffer ? 'تحديث الحالة' : 'طلب جديد';
+      stateOverlay.innerHTML = `
+        <div class="state-overlay-band">
+          <span class="t-body">${bandTitle}</span>
+          <h1 class="t-hero">${title}</h1>
+        </div>
+        <div class="state-overlay-body">
+          <div class="state-overlay-center">
+            <div class="state-glyph">${stateIconSvg('empty')}</div>
+            <p class="t-title">${subhead}</p>
+            <p class="t-body t-muted">${desc}</p>
+          </div>
+          <button type="button" class="btn-primary btn-bottom" id="btn-state-reset">${cta}</button>
+        </div>
       `;
     } else if (state.uiState === 'error') {
-      stateOverlayContent.innerHTML = `
-        <h2 class="t-hero">حصلت مشكلة في التحميل</h2>
-        <p class="t-body t-muted">مفيش فلوس اتخصمت · جرّب تاني بعد ثواني</p>
-        <button type="button" class="btn-primary" id="btn-state-reset">حاول تاني</button>
+      const title = isOffer ? 'تعذّر تحميل العرض' : isTrack ? 'تعذّر تحديث المتابعة' : 'حصلت مشكلة في التحميل';
+      const subhead = isOffer ? 'رصيدك وطلباتك بأمان' : 'مفيش أي فلوس اتخصمت';
+      const desc = isOffer
+        ? 'جرّب التحديث بعد ثواني وهترجع العروض تظهر تاني'
+        : 'ممكن تكون الشبكة ضعيفة · جرّب تاني بعد ثواني';
+      stateOverlay.innerHTML = `
+        <div class="state-overlay-band">
+          <span class="t-body">${bandTitle}</span>
+          <h1 class="t-hero">${title}</h1>
+        </div>
+        <div class="state-overlay-body">
+          <div class="state-overlay-center">
+            <div class="state-glyph is-error">${stateIconSvg('error')}</div>
+            <p class="t-title">${subhead}</p>
+            <p class="t-body t-muted">${desc}</p>
+          </div>
+          <button type="button" class="btn-primary btn-bottom" id="btn-state-reset">حاول تاني</button>
+        </div>
       `;
     } else if (state.uiState === 'offline') {
-      stateOverlayContent.innerHTML = `
-        <h2 class="t-hero">مفيش اتصال بالإنترنت</h2>
-        <p class="t-body t-muted">آخر بياناتك محفوظة وهنكمل أول ما النت يرجع</p>
-        <button type="button" class="btn-primary" id="btn-state-reset">إعادة المحاولة</button>
+      const desc = isOffer
+        ? 'العروض الجديدة مش هتوصل غير لما الاتصال يرجع · آخر بياناتك محفوظة'
+        : isTrack
+          ? 'آخر موقع للمندوب محفوظ وهنرجّع التتبع المباشر أول ما النت يرجع'
+          : 'آخر بياناتك محفوظة وهنكمل أول ما النت يرجع';
+      stateOverlay.innerHTML = `
+        <div class="state-overlay-band">
+          <span class="t-body">${bandTitle}</span>
+          <h1 class="t-hero">مفيش اتصال بالإنترنت</h1>
+        </div>
+        <div class="state-overlay-body">
+          <div class="state-overlay-center">
+            <div class="state-glyph">${stateIconSvg('offline')}</div>
+            <p class="t-title">انقطع الاتصال بالشبكة</p>
+            <p class="t-body t-muted">${desc}</p>
+          </div>
+          <button type="button" class="btn-primary btn-bottom" id="btn-state-reset">إعادة المحاولة</button>
+        </div>
       `;
     }
+
     const resetBtn = document.getElementById('btn-state-reset');
     if (resetBtn) {
       resetBtn.addEventListener('click', () => {
@@ -892,6 +1362,8 @@ function boot() {
 
   let inFollowMode = true;
   btnTrackCam.addEventListener('click', () => {
+    const safePad = getSheetSafePadding(trackSheet, 82, 24);
+    appMap.ctrl.setSafePadding(safePad);
     if (inFollowMode) {
       inFollowMode = false;
       appMap.ctrl.setPlaying(false);
@@ -904,13 +1376,13 @@ function boot() {
     }
   });
 
-  document.getElementById('btn-arrived-done').addEventListener('click', () => navigateTo('home'));
   document.getElementById('btn-decline-offer').addEventListener('click', () => navigateTo('home'));
 
   // Screen 9: Courier actual price & honest server-driven CTA
   const updateActualPriceUi = () => {
     document.getElementById('val-actual-price').textContent = `${state.actualPrice} ج.م`;
-    document.getElementById('receipt-total').textContent = `${state.actualPrice} ج.م`;
+    const receiptImg = document.getElementById('receipt-photo-img');
+    if (receiptImg) receiptImg.src = renderReceiptPhotoUrl(state.paletteId, state.mode, state.actualPrice);
     const diff = state.actualPrice - state.budget;
     const statusEl = document.getElementById('actual-price-status');
     const submitBtn = document.getElementById('btn-purchase-submit');
@@ -935,6 +1407,8 @@ function boot() {
   document.getElementById('btn-toggle-receipt').addEventListener('click', () => {
     state.hasReceipt = !state.hasReceipt;
     document.getElementById('receipt-preview').style.display = state.hasReceipt ? 'flex' : 'none';
+    const emptyEl = document.getElementById('receipt-empty');
+    if (emptyEl) emptyEl.style.display = state.hasReceipt ? 'none' : 'flex';
     document.getElementById('btn-toggle-receipt').textContent = state.hasReceipt ? 'إعادة التصوير' : 'صوّر الفاتورة';
     updateActualPriceUi();
   });
@@ -1049,6 +1523,18 @@ function boot() {
     },
     async waitMapReady() {
       await appMap.waitReady();
+    },
+    getMapDebug() {
+      return appMap.ctrl.getDebugMetrics();
+    },
+    checkSpritePitchRange() {
+      const mismatches = [];
+      for (let p = 0; p <= 60; p++) {
+        const sp = getSpriteSpec(p);
+        const delta = Math.abs(sp.spritePitch - p);
+        if (delta > 2.5) mismatches.push({ mapPitch: p, spritePitch: sp.spritePitch, delta });
+      }
+      return { checked: 61, maxDelta: 2.5, mismatches };
     },
     getPaletteOrder: () => PALETTE_ORDER,
     getState: () => ({ ...state }),

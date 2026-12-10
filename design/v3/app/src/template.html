@@ -136,9 +136,9 @@
 
       <!-- SCREEN 2c: REQUEST — BUDGET & PAYMENT
            Single job: Set approximate budget and payment method, then send request (M1).
-           Info blocks (4): (1) Step header + title, (2) Large budget stepper + delivery fee, (3) Payment options, (4) Send primary CTA. -->
+           Info blocks (4): (1) Step header + item continuity cue, (2) Large budget stepper + delivery fee, (3) Large payment choices, (4) Bottom send primary CTA. -->
       <section id="screen-req-budget" class="screen" data-screen="req-budget">
-        <div class="step-band">
+        <div id="req-budget-band" class="step-band">
           <div class="step-bar-row">
             <button type="button" class="btn-icon btn-icon-on-brand" data-nav="req-where" aria-label="رجوع">→</button>
             <div class="step-bars" aria-hidden="true">
@@ -148,35 +148,41 @@
             </div>
             <span class="step-count num ltr-inline">3 / 3</span>
           </div>
-          <h1 class="t-title">الميزانية والدفع</h1>
+          <div class="step-head-row">
+            <div>
+              <h1 class="t-title">الميزانية والدفع</h1>
+              <span id="budget-item-cue" class="t-body">فلتر زيت موتور + بوجيهين</span>
+            </div>
+            <img id="budget-cat-img" class="step-obj-img step-obj-img-sm" alt="الطلب المختار" />
+          </div>
         </div>
 
-        <div class="step-body">
-          <div class="budget-field">
+        <div id="req-budget-body" class="step-body step-body-budget">
+          <div class="budget-field budget-field-lg">
             <div class="budget-stepper">
-              <button id="btn-budget-minus" type="button" class="stepper-btn" aria-label="تقليل الميزانية">−</button>
+              <button id="btn-budget-minus" type="button" class="stepper-btn stepper-btn-lg" aria-label="تقليل الميزانية">−</button>
               <span id="val-budget" class="t-hero-num num">120 ج.م</span>
-              <button id="btn-budget-plus" type="button" class="stepper-btn" aria-label="زيادة الميزانية">+</button>
+              <button id="btn-budget-plus" type="button" class="stepper-btn stepper-btn-lg" aria-label="زيادة الميزانية">+</button>
             </div>
-            <span class="t-body t-muted">التوصيل <span class="num">25 ج.م</span></span>
+            <span class="t-body t-muted">رسوم التوصيل <span class="num">25 ج.م</span></span>
           </div>
 
-          <div class="choice-stack" role="radiogroup" aria-label="طريقة الدفع">
-            <button type="button" class="choice-row is-selected" data-pay="cash">
+          <div class="choice-stack choice-stack-lg" role="radiogroup" aria-label="طريقة الدفع">
+            <button type="button" class="choice-row choice-row-lg is-selected" data-pay="cash">
               <span>كاش عند الاستلام</span>
               <span aria-hidden="true">✓</span>
             </button>
-            <button type="button" class="choice-row" data-pay="vodafone">
+            <button type="button" class="choice-row choice-row-lg" data-pay="vodafone">
               <span>فودافون كاش</span>
               <span aria-hidden="true"></span>
             </button>
-            <button type="button" class="choice-row" data-pay="instapay">
+            <button type="button" class="choice-row choice-row-lg" data-pay="instapay">
               <span>إنستاباي</span>
               <span aria-hidden="true"></span>
             </button>
           </div>
 
-          <button id="btn-send-order" type="button" class="btn-primary">ابعت الطلب</button>
+          <button id="btn-send-order" type="button" class="btn-primary btn-bottom">ابعت الطلب</button>
         </div>
       </section>
 
@@ -299,7 +305,7 @@
             </div>
             <div class="detail-row">
               <span class="t-muted">الإجمالي</span>
-              <span class="detail-val num">145 ج.م · كاش</span>
+              <span class="detail-val num">190 ج.م · كاش</span>
             </div>
             <div class="detail-row">
               <span class="t-muted">المندوب</span>
@@ -311,37 +317,36 @@
 
       <!-- SCREEN 6: ARRIVAL AND HANDOVER (M5)
            Single job: Show the courier arrived and the exact amount to pay.
-           Info blocks (4): (1) Brand stage with 3D bike braking/orbiting/opening lid, (2) Huge rising amount due, (3) Arrival status, (4) Call / Confirm actions. -->
+           Info blocks (4): (1) Tall 3D arrival stage, (2) Huge rising amount due (190 ج.م), (3) Arrival status, (4) Single call button. -->
       <section id="screen-arrived" class="screen" data-screen="arrived">
         <div id="arrived-3d-slot" class="arrived-stage">
           <div id="arrived-amount-rise" class="arrived-amount-rise">
             <span class="t-body">المبلغ المطلوب</span>
-            <h1 class="t-hero-num num">145 ج.م</h1>
+            <h1 class="t-hero-num num">190 ج.م</h1>
           </div>
         </div>
 
         <div class="arrived-body">
-          <div>
+          <div id="arrived-status-copy" class="arrived-status-copy">
             <h2 class="t-title">كريم وصل عند باب العمارة</h2>
             <p class="t-body t-muted">كاش عند الاستلام · الفاتورة جوه الصندوق</p>
           </div>
 
           <div class="arrived-actions">
             <button id="btn-arrived-call" type="button" class="btn-primary">اتصل بكريم</button>
-            <button id="btn-arrived-done" type="button" class="btn-secondary">استلمت الطلب</button>
           </div>
         </div>
       </section>
 
       <!-- SCREEN 7: COURIER — INCOMING OFFER (M6; strict 7:1 contrast)
            Single job: Accept or decline an incoming delivery offer before the route timer runs out.
-           Info blocks (4): (1) High-contrast offer card with shrinking route-line countdown, (2) Item + 3D object preview, (3) Swipe-to-accept road track with 3D bike, (4) Decline button. -->
+           Info blocks (5): (1) High-contrast offer card with shrinking route-line countdown + distance + delivery fee, (2) Live trip map (courier -> shop -> customer), (3) Item + 3D object strip, (4) Swipe-to-accept road track with 3D bike, (5) Decline button. -->
       <section id="screen-courier-offer" class="screen screen-courier" data-screen="courier-offer">
         <div class="offer-wrap">
           <div id="offer-hero-card" class="offer-hero-card">
-            <svg id="offer-route-svg" class="offer-route-svg" viewBox="0 0 362 300" preserveAspectRatio="none" aria-hidden="true">
-              <rect id="offer-route-track" x="5" y="5" width="352" height="290" rx="28" fill="none" stroke-width="8" />
-              <rect id="offer-route-line" x="5" y="5" width="352" height="290" rx="28" fill="none" stroke-width="6" stroke-linecap="round" />
+            <svg id="offer-route-svg" class="offer-route-svg" viewBox="0 0 362 210" preserveAspectRatio="none" aria-hidden="true">
+              <rect id="offer-route-track" x="5" y="5" width="352" height="200" rx="24" fill="none" stroke-width="8" />
+              <rect id="offer-route-line" x="5" y="5" width="352" height="200" rx="24" fill="none" stroke-width="6" stroke-linecap="round" />
               <circle id="offer-route-head" cx="181" cy="5" r="7" />
             </svg>
 
@@ -350,21 +355,23 @@
               <span id="offer-timer-text" class="offer-timer-text num">38 ث</span>
             </div>
 
-            <div>
-              <h1 class="t-hero-num num">1.2 كم</h1>
-              <p class="t-title">محل قطع غيار الترعة</p>
+            <div class="offer-dist-block">
+              <h1 class="t-hero-num offer-dist-hero num">1.2 كم</h1>
+              <div class="offer-fee-line t-title">رسوم التوصيل <span class="num">25 ج.م</span></div>
             </div>
 
             <div class="offer-top-meta">
-              <span>التوصيل لشارع سعد زغلول</span>
-              <span class="num">الميزانية 120 ج.م</span>
+              <span>محل قطع غيار الترعة ← شارع سعد زغلول</span>
+              <span class="num">120 ج.م</span>
             </div>
           </div>
+
+          <div id="offer-map-slot" class="offer-map-slot" aria-label="خريطة المشوار"></div>
 
           <div class="offer-item-strip">
             <div>
               <div class="t-title">فلتر زيت موتور + بوجيهين</div>
-              <div class="t-body t-muted">كاش عند الاستلام · 25 ج.م توصيل</div>
+              <div class="t-body t-muted">كاش عند الاستلام · الميزانية <span class="num">120 ج.م</span></div>
             </div>
             <img id="offer-cat-img" class="offer-item-img" alt="قطع غيار" />
           </div>
@@ -431,20 +438,21 @@
             <span id="actual-price-status" class="price-alert-line">فوق الميزانية بـ 45 ج.م · محتاج موافقة الزبون</span>
           </div>
 
-          <div class="receipt-slot">
+          <div class="receipt-slot receipt-slot-lg">
             <div class="quote-row">
               <span class="t-title">صورة الفاتورة</span>
               <button id="btn-toggle-receipt" type="button" class="home-reorder-btn">إعادة التصوير</button>
             </div>
-            <div id="receipt-preview" class="receipt-preview">
-              <div class="quote-row"><span>فلتر زيت موتور</span><span class="num">95 ج.م</span></div>
-              <div class="quote-row"><span>بوجيهين موتور</span><span class="num">70 ج.م</span></div>
-              <div class="quote-divider"></div>
-              <div class="quote-row"><span>الإجمالي</span><span id="receipt-total" class="num">165 ج.م</span></div>
+            <div id="receipt-preview" class="receipt-photo-frame">
+              <img id="receipt-photo-img" class="receipt-photo-img" alt="صورة فاتورة محل قطع غيار الترعة بإجمالي 165 ج.م" />
+            </div>
+            <div id="receipt-empty" class="receipt-empty-box" style="display:none;">
+              <span class="t-title">مفيش صورة فاتورة</span>
+              <span class="t-body t-muted">صوّر الفاتورة بوضوح عشان نكمل</span>
             </div>
           </div>
 
-          <button id="btn-purchase-submit" type="button" class="btn-primary">ابعت السعر للزبون</button>
+          <button id="btn-purchase-submit" type="button" class="btn-primary btn-bottom">ابعت السعر للزبون</button>
         </div>
       </section>
 
@@ -481,12 +489,14 @@
             <span class="t-body t-muted">أفضل 3 مناديب</span>
             <div id="dash-courier-list" class="choice-stack"></div>
 
-            <button id="btn-dash-assign" type="button" class="btn-primary" style="margin-top:auto;">تعيين كريم</button>
+            <button id="btn-dash-assign" type="button" class="btn-primary" style="margin-top:auto;">ابعت الطلب لكريم</button>
           </div>
         </aside>
 
         <div id="dash-map-slot" class="dash-map-slot"></div>
       </div>
+      <!-- Dashboard State Overlay (Loading / Empty / Error / Offline per B7) -->
+      <div id="dash-state-overlay" class="dash-state-overlay" aria-live="polite"></div>
     </section>
 
     <!-- Slim Control Bar (wide windows only: screen, palette, day/night, replay motion, reduced motion, state) -->
