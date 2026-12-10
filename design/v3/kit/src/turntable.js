@@ -12,10 +12,10 @@ export function createTurntable({ container, paletteId = 'nile', mode = 'day', o
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.VSMShadowMap;
   renderer.setClearColor(0x000000, 0);
 
   renderer.domElement.style.width = '100%';
@@ -25,7 +25,7 @@ export function createTurntable({ container, paletteId = 'nile', mode = 'day', o
   container.appendChild(renderer.domElement);
 
   const studio = createStudioScene(mode, renderer);
-  studio.shadowPlane.visible = false; // silky ContactAOPlane handles ground contact shadow cleanly
+  studio.shadowPlane.visible = true; // weak longer directional shadow paired with tight ContactAOPlane
   const rig = createRiderRig(paletteId, mode);
   studio.scene.add(rig.root);
 

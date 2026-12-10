@@ -92,10 +92,10 @@ async function createRenderPage(context, bundleJs) {
     });
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.VSMShadowMap;
     renderer.setClearColor(0x000000, 0);
 
     const gl = renderer.getContext();
@@ -113,24 +113,97 @@ async function createRenderPage(context, bundleJs) {
     });
 
     function setShadowOnly(shadowOnly) {
-      // Use pure silky-smooth procedural studio AO shadow (zero shadow-map striping & ultra-compact WebP!)
-      studio.shadowPlane.visible = false;
+      // Camera layer 1 sees ContactAOPlane + ShadowPlane while rider meshes stay visible on layer 0 to cast real shadows!
+      studio.shadowPlane.visible = shadowOnly;
       rig.aoPlane.visible = shadowOnly;
-      renderer.shadowMap.enabled = !shadowOnly;
+      renderer.shadowMap.enabled = true;
       for (const m of riderMeshes) {
-        m.visible = !shadowOnly;
+        m.visible = true;
       }
-      rig.aoMat.opacity = shadowOnly ? 0.94 : 0.86;
+      camera.layers.set(shadowOnly ? 1 : 0);
+      rig.aoMat.opacity = shadowOnly ? 0.94 : 0.90;
     }
 
     function setIncludeContactShadow(showShadow, enableSelfShadow = true) {
-      studio.shadowPlane.visible = false; // silky AO plane handles ground contact shadow with zero stripes
+      studio.shadowPlane.visible = showShadow;
       rig.aoPlane.visible = showShadow;
       renderer.shadowMap.enabled = enableSelfShadow;
       for (const m of riderMeshes) {
         m.visible = true;
       }
+      camera.layers.set(0);
     }
+
+    // Measure lit-side delivery box rendered hex colour for each palette (R2 verification)
+    window.__measureBoxColors = function () {
+      const results = {};
+      const size = 512;
+      renderer.setSize(size, size, false);
+      camera.fov = 30;
+      camera.aspect = 1;
+      camera.updateProjectionMatrix();
+      studio.setLightingMode('day');
+      setIncludeContactShadow(true, true);
+
+      const gl = renderer.getContext();
+      const px = new Uint8Array(size * size * 4);
+      const { resolveTheme } = window.__RIDER_KIT__;
+
+      for (const pal of ['nile', 'orange', 'field']) {
+        rig.setPose({
+          paletteId: pal,
+          mode: 'day',
+          leanDeg: 0,
+          steerDeg: 0,
+          lidOpen: 0,
+          suspension: 0,
+          headlightOn: false,
+          signalLost: false,
+        });
+        // Rotate so key light (2.6, 4.4, 2.8) directly illuminates the visible box side face toward camera
+        rig.root.rotation.y = (-45 * Math.PI) / 180;
+        positionMapCamera(camera, { pitchDeg: 66, distance: 3.4, targetY: 0.92 });
+        renderer.render(studio.scene, camera);
+        gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, px);
+
+        // Project a 3D point on the lit right-rear side of the box body & top lid into screen coordinates
+        const targetHex = resolveTheme(pal, 'day').tokens.brand;
+        const samplePatch = (wx, wy, wz) => {
+          const v = new THREE.Vector3(wx, wy, wz);
+          rig.root.updateWorldMatrix(true, true);
+          v.applyMatrix4(rig.root.matrixWorld);
+          v.project(camera);
+          const sx = Math.round((v.x * 0.5 + 0.5) * size);
+          const sy = Math.round((v.y * 0.5 + 0.5) * size); // WebGL bottom-up matches readPixels!
+          let r = 0, g = 0, b = 0, n = 0;
+          for (let dy = -6; dy <= 6; dy++) {
+            for (let dx = -6; dx <= 6; dx++) {
+              const x = sx + dx, y = sy + dy;
+              if (x < 0 || x >= size || y < 0 || y >= size) continue;
+              const off = (y * size + x) * 4;
+              if (px[off + 3] > 240) {
+                r += px[off];
+                g += px[off + 1];
+                b += px[off + 2];
+                n++;
+              }
+            }
+          }
+          if (!n) return null;
+          r = Math.round(r / n);
+          g = Math.round(g / n);
+          b = Math.round(b / n);
+          const hex = '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1).toUpperCase();
+          return { hex, r, g, b, sx, sy, n };
+        };
+
+        // Lit top of lid and lit side wall (+X face faces key light when yaw = -45 deg -> +X goes toward +X/+Z)
+        const lidSample = samplePatch(0.08, 1.15, -0.64);
+        const sideSample = samplePatch(0.226, 0.97, -0.58);
+        results[pal] = { targetHex, litSide: sideSample, litTop: lidSample };
+      }
+      return results;
+    };
 
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 30);
 
@@ -220,7 +293,7 @@ async function createRenderPage(context, bundleJs) {
       let idx = 0;
       for (let li = 0; li < leans.length; li++) {
         const leanDeg = leans[li];
-        const steerDeg = -leanDeg * 0.35; // subtle realistic counter-lean steering
+        const steerDeg = leanDeg * 0.35; // lean right (+16) steers gently right (+5.6)
         for (let hi = 0; hi < 72; hi++) {
           const headingDeg = hi * 5;
           rig.setPose({
@@ -262,9 +335,12 @@ function dataUrlToBuffer(dataUrl) {
 
 async function renderContactSheet(page, roundNum) {
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
+  const boxColors = await page.evaluate(() => window.__measureBoxColors());
+  console.log('BOX_COLORS_MEASURED:', JSON.stringify(boxColors, null, 2));
+
   const cell = 340;
   const cols = 4;
-  const rows = 4; // 12 angles (rows 0-2) + 4 detail/size checks (row 3)
+  const rows = 5; // 12 angles (rows 0-2) + 4 states/scale (row 3) + 4 steering/palette checks (row 4)
   const W = cols * cell;
   const H = rows * cell + 54;
 
@@ -401,6 +477,31 @@ async function renderContactSheet(page, roundNum) {
     .resize(44, 44, { kernel: 'lanczos3' })
     .png()
     .toBuffer();
+
+  // Row 4: R1 Steering Lock Verification (Full Left -28°, Centre 0°, Full Right +28°) + R2 Palette 3 Field Box Check
+  const steerLeftPng = await page.evaluate(
+    (o) => window.__renderFrame(o),
+    { size: cell, palette: 'nile', mode: 'day', yawDeg: 155, pitchDeg: 58, distance: 3.35, targetY: 0.84, steerDeg: -28, leanDeg: -14, showShadow: true, fov: 30 }
+  );
+  tiles.push({ buf: dataUrlToBuffer(steerLeftPng), left: 0, top: 54 + 4 * cell, label: 'Steer Full Left (-28° + Lean)' });
+
+  const steerCenterPng = await page.evaluate(
+    (o) => window.__renderFrame(o),
+    { size: cell, palette: 'nile', mode: 'day', yawDeg: 180, pitchDeg: 58, distance: 3.35, targetY: 0.84, steerDeg: 0, leanDeg: 0, showShadow: true, fov: 30 }
+  );
+  tiles.push({ buf: dataUrlToBuffer(steerCenterPng), left: cell, top: 54 + 4 * cell, label: 'Steer Centre (0°)' });
+
+  const steerRightPng = await page.evaluate(
+    (o) => window.__renderFrame(o),
+    { size: cell, palette: 'nile', mode: 'day', yawDeg: 205, pitchDeg: 58, distance: 3.35, targetY: 0.84, steerDeg: 28, leanDeg: 14, showShadow: true, fov: 30 }
+  );
+  tiles.push({ buf: dataUrlToBuffer(steerRightPng), left: 2 * cell, top: 54 + 4 * cell, label: 'Steer Full Right (+28° + Lean)' });
+
+  const p3DayPng = await page.evaluate(
+    (o) => window.__renderFrame(o),
+    { size: cell, palette: 'field', mode: 'day', yawDeg: 45, pitchDeg: 66, distance: 3.65, targetY: 0.78, steerDeg: 0, leanDeg: 0, showShadow: true, fov: 31 }
+  );
+  tiles.push({ buf: dataUrlToBuffer(p3DayPng), left: 3 * cell, top: 54 + 4 * cell, label: 'P3 Field Day (#1FB56B Box)' });
 
   // Build SVG background grid + headers + mock map swatch for tile [3]
   const thDay = resolveTheme('nile', 'day');

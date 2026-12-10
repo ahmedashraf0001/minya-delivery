@@ -8,7 +8,15 @@ export function buildMapStyle(paletteId, mode, osmData) {
   const th = resolveTheme(paletteId, mode);
   const m = th.map;
 
-  // Normalize POI icons (reclassify pharmacy if name mentions pharmacy)
+  // Normalize POI icons (reclassify pharmacy if name mentions pharmacy) & keep only clean Arabic labels
+  const hasArabic = (s) => /[\u0600-\u06FF]/.test(s);
+  const cleanPoiLabel = (raw) => {
+    const s = String(raw || '').trim();
+    if (!s || !hasArabic(s)) return '';
+    // Keep concise Arabic landmark names (avoid overly long clinic subtitles cluttering the map)
+    const words = s.split(/\s+/);
+    return words.length > 4 ? words.slice(0, 4).join(' ') : s;
+  };
   const poisFc = {
     type: 'FeatureCollection',
     features: (osmData.layers.pois?.features || []).map((f) => {
@@ -20,6 +28,7 @@ export function buildMapStyle(paletteId, mode, osmData) {
         properties: {
           ...f.properties,
           cat,
+          label: cleanPoiLabel(name),
           icon: `poi-${cat}-${paletteId}-${mode}`,
         },
       };
@@ -162,9 +171,9 @@ export function buildMapStyle(paletteId, mode, osmData) {
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
           'line-color': m.canalShimmer,
-          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 1.4, 17, 4.2],
-          'line-dasharray': [2.2, 4.8],
-          'line-opacity': 0.55,
+          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 1.0, 17, 2.5],
+          'line-dasharray': [3.5, 6.5],
+          'line-opacity': 0.38,
         },
       },
 
@@ -194,13 +203,13 @@ export function buildMapStyle(paletteId, mode, osmData) {
       },
 
       // 7. ROADS: 3 clear tiers (lanes, streets, main roads) with round joins, soft casings, zoom fade & smooth scaling
-      // Tier 1: Small lanes (service + residential) — fade in smoothly by zoom!
+      // Tier 1: Small lanes (service + residential) — quiet, narrow, fade in smoothly by zoom!
       {
         id: 'road-lane-casing',
         type: 'line',
         source: 'roads',
         filter: ['in', ['get', 'cls'], ['literal', ['service', 'residential']]],
-        minzoom: 12.2,
+        minzoom: 12.8,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
           'line-color': m.laneCasing,
@@ -208,12 +217,12 @@ export function buildMapStyle(paletteId, mode, osmData) {
             'interpolate',
             ['exponential', 1.65],
             ['zoom'],
-            12.5, 1.8,
-            14, 4.2,
-            16, 8.8,
-            18, 17.5,
+            13.0, 1.5,
+            14.2, 3.4,
+            16, 7.6,
+            18, 15.5,
           ],
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.4, 0.0, 13.8, 0.75, 15.2, 1.0],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.9, 0.0, 14.2, 0.55, 15.6, 0.92],
         },
       },
       {
@@ -221,7 +230,7 @@ export function buildMapStyle(paletteId, mode, osmData) {
         type: 'line',
         source: 'roads',
         filter: ['in', ['get', 'cls'], ['literal', ['service', 'residential']]],
-        minzoom: 12.2,
+        minzoom: 12.8,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
           'line-color': m.laneFill,
@@ -229,12 +238,12 @@ export function buildMapStyle(paletteId, mode, osmData) {
             'interpolate',
             ['exponential', 1.65],
             ['zoom'],
-            12.5, 1.0,
-            14, 2.8,
-            16, 6.8,
-            18, 14.5,
+            13.0, 0.9,
+            14.2, 2.2,
+            16, 5.8,
+            18, 12.8,
           ],
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.4, 0.0, 13.8, 0.85, 15.2, 1.0],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.9, 0.0, 14.2, 0.68, 15.6, 1.0],
         },
       },
 
@@ -252,8 +261,8 @@ export function buildMapStyle(paletteId, mode, osmData) {
             ['exponential', 1.65],
             ['zoom'],
             12, 3.2,
-            14, 7.6,
-            16, 14.5,
+            14, 7.8,
+            16, 14.8,
             18, 27,
           ],
         },
@@ -271,14 +280,14 @@ export function buildMapStyle(paletteId, mode, osmData) {
             ['exponential', 1.65],
             ['zoom'],
             12, 2.0,
-            14, 5.4,
-            16, 11.4,
-            18, 22.5,
+            14, 5.6,
+            16, 11.8,
+            18, 22.8,
           ],
         },
       },
 
-      // Tier 3: Main roads (primary) — pale tint of brand + soft casing
+      // Tier 3: Main roads (primary) — pale tint of brand + strong clean casing
       {
         id: 'road-main-casing',
         type: 'line',
@@ -291,10 +300,10 @@ export function buildMapStyle(paletteId, mode, osmData) {
             'interpolate',
             ['exponential', 1.65],
             ['zoom'],
-            12, 5.2,
-            14, 10.6,
-            16, 19.5,
-            18, 35,
+            12, 5.8,
+            14, 12.2,
+            16, 21.5,
+            18, 38,
           ],
         },
       },
@@ -310,56 +319,83 @@ export function buildMapStyle(paletteId, mode, osmData) {
             'interpolate',
             ['exponential', 1.65],
             ['zoom'],
-            12, 3.4,
-            14, 7.8,
-            16, 15.6,
-            18, 29.5,
+            12, 3.8,
+            14, 9.0,
+            16, 17.2,
+            18, 32,
           ],
         },
       },
 
-      // 8. BRIDGES (drawn ABOVE canal & railway so bridges cleanly pass over the canal!)
+      // 8. BRIDGES (drawn ABOVE canal & railway, split per road tier so tiny rural culverts never float as blobs!)
       {
-        id: 'bridges-casing',
+        id: 'bridges-street-casing',
         type: 'line',
         source: 'bridges',
+        filter: ['in', ['get', 'cls'], ['literal', ['secondary', 'tertiary']]],
         layout: { 'line-join': 'round', 'line-cap': 'butt' },
         paint: {
           'line-color': m.bridgeCasing,
-          'line-width': [
-            'interpolate',
-            ['exponential', 1.65],
-            ['zoom'],
-            12, 5.8,
-            14, 11.6,
-            16, 21.5,
-            18, 37,
-          ],
+          'line-width': ['interpolate', ['exponential', 1.65], ['zoom'], 12, 3.6, 14, 8.4, 16, 15.8, 18, 28],
         },
       },
       {
-        id: 'bridges-fill',
+        id: 'bridges-street-fill',
         type: 'line',
         source: 'bridges',
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        filter: ['in', ['get', 'cls'], ['literal', ['secondary', 'tertiary']]],
+        layout: { 'line-join': 'round', 'line-cap': 'butt' },
         paint: {
-          'line-color': [
-            'match',
-            ['get', 'cls'],
-            'primary', m.mainFill,
-            'secondary', m.streetFill,
-            'tertiary', m.streetFill,
-            m.laneFill,
-          ],
-          'line-width': [
-            'interpolate',
-            ['exponential', 1.65],
-            ['zoom'],
-            12, 3.6,
-            14, 8.2,
-            16, 16.2,
-            18, 30,
-          ],
+          'line-color': m.streetFill,
+          'line-width': ['interpolate', ['exponential', 1.65], ['zoom'], 12, 2.0, 14, 5.6, 16, 11.8, 18, 22.8],
+        },
+      },
+      {
+        id: 'bridges-main-casing',
+        type: 'line',
+        source: 'bridges',
+        filter: ['==', ['get', 'cls'], 'primary'],
+        layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        paint: {
+          'line-color': m.bridgeCasing,
+          'line-width': ['interpolate', ['exponential', 1.65], ['zoom'], 12, 6.2, 14, 12.8, 16, 22.5, 18, 39],
+        },
+      },
+      {
+        id: 'bridges-main-fill',
+        type: 'line',
+        source: 'bridges',
+        filter: ['==', ['get', 'cls'], 'primary'],
+        layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        paint: {
+          'line-color': m.mainFill,
+          'line-width': ['interpolate', ['exponential', 1.65], ['zoom'], 12, 3.8, 14, 9.0, 16, 17.2, 18, 32],
+        },
+      },
+      {
+        id: 'bridges-lane-casing',
+        type: 'line',
+        source: 'bridges',
+        filter: ['==', ['get', 'cls'], 'residential'],
+        minzoom: 14.5,
+        layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        paint: {
+          'line-color': m.laneCasing,
+          'line-width': ['interpolate', ['exponential', 1.65], ['zoom'], 14.5, 3.8, 16, 8.0, 18, 16],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0.0, 15.5, 0.92],
+        },
+      },
+      {
+        id: 'bridges-lane-fill',
+        type: 'line',
+        source: 'bridges',
+        filter: ['==', ['get', 'cls'], 'residential'],
+        minzoom: 14.5,
+        layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        paint: {
+          'line-color': m.laneFill,
+          'line-width': ['interpolate', ['exponential', 1.65], ['zoom'], 14.5, 2.4, 16, 5.8, 18, 12.8],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0.0, 15.5, 1.0],
         },
       },
 
@@ -414,21 +450,21 @@ export function buildMapStyle(paletteId, mode, osmData) {
         type: 'symbol',
         source: 'roads',
         filter: ['all', ['!=', ['get', 'name'], ''], ['in', ['get', 'cls'], ['literal', ['primary', 'secondary', 'tertiary']]]],
-        minzoom: 12.6,
+        minzoom: 12.8,
         layout: {
           'symbol-placement': 'line',
-          'symbol-spacing': 260,
+          'symbol-spacing': 300,
           'text-field': ['get', 'name'],
           'text-font': ['Alexandria Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11.5, 16, 13.5, 18, 15],
-          'text-max-angle': 32,
-          'text-padding': 6,
+          'text-max-angle': 12,
+          'text-padding': 10,
           'text-pitch-alignment': 'viewport',
         },
         paint: {
           'text-color': m.labelMajor,
           'text-halo-color': m.labelHalo,
-          'text-halo-width': 2.0,
+          'text-halo-width': 2.2,
           'text-halo-blur': 0.4,
         },
       },
@@ -437,22 +473,23 @@ export function buildMapStyle(paletteId, mode, osmData) {
         type: 'symbol',
         source: 'roads',
         filter: ['all', ['!=', ['get', 'name'], ''], ['==', ['get', 'cls'], 'residential']],
-        minzoom: 14.6,
+        minzoom: 15.4,
         layout: {
           'symbol-placement': 'line',
-          'symbol-spacing': 220,
+          'symbol-spacing': 290,
           'text-field': ['get', 'name'],
           'text-font': ['Alexandria Regular'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 14.6, 10.5, 17, 12.5],
-          'text-max-angle': 30,
-          'text-padding': 8,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 15.4, 10.5, 17.5, 12],
+          'text-max-angle': 18,
+          'text-padding': 14,
+          'text-pitch-alignment': 'viewport',
         },
         paint: {
           'text-color': m.labelText,
           'text-halo-color': m.labelHalo,
-          'text-halo-width': 1.8,
+          'text-halo-width': 2.0,
           'text-halo-blur': 0.35,
-          'text-opacity': ['interpolate', ['linear'], ['zoom'], 14.6, 0.0, 15.3, 1.0],
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 15.4, 0.0, 16.0, 0.92],
         },
       },
 
@@ -461,25 +498,25 @@ export function buildMapStyle(paletteId, mode, osmData) {
         id: 'poi-landmarks',
         type: 'symbol',
         source: 'pois',
-        minzoom: 15.1,
+        minzoom: 15.5,
         layout: {
           'icon-image': ['get', 'icon'],
-          'icon-size': 0.5, // 2x retina canvas icon
+          'icon-size': 0.44, // crisp small raised badge
           'icon-allow-overlap': false,
-          'icon-padding': 8,
-          'text-field': ['get', 'name'],
+          'icon-padding': 12,
+          'text-field': ['get', 'label'],
           'text-font': ['Alexandria Regular'],
-          'text-size': 11,
-          'text-offset': [0, 1.45],
+          'text-size': 10.5,
+          'text-offset': [0, 1.4],
           'text-anchor': 'top',
           'text-optional': true,
         },
         paint: {
-          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 15.1, 0.0, 15.6, 1.0],
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 15.5, 0.0, 16.1, 1.0],
           'text-color': m.labelText,
           'text-halo-color': m.labelHalo,
-          'text-halo-width': 1.6,
-          'text-opacity': ['interpolate', ['linear'], ['zoom'], 15.3, 0.0, 15.9, 0.9],
+          'text-halo-width': 1.8,
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 15.8, 0.0, 16.3, 0.9],
         },
       },
 

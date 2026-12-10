@@ -9,9 +9,17 @@ import { PALETTE_ORDER } from './palettes.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const EXPORT_DIR = path.resolve(__dirname, '../export');
 
+function safeWriteFile(filePath, buf) {
+  const tmpPath = `${filePath}.tmp`;
+  fs.writeFileSync(tmpPath, buf);
+  fs.renameSync(tmpPath, filePath);
+}
+
 async function recompressShadow(filePath) {
-  // Soft blurred contact shadow needs no >96px frequency detail -> 96px/frame (1152x1728) saves ~230 KB per palette!
-  const { data, info } = await sharp(filePath)
+  const srcBuf = fs.readFileSync(filePath);
+  if (srcBuf.length < 60 * 1024) return srcBuf.length;
+  // Soft blurred contact shadow needs no >96px frequency detail -> 96px/frame (1152x1728)
+  const { data, info } = await sharp(srcBuf)
     .resize(12 * 96, 18 * 96, { kernel: 'lanczos3' })
     .ensureAlpha()
     .raw()
@@ -27,12 +35,14 @@ async function recompressShadow(filePath) {
   const webpBuf = await sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } })
     .webp({ quality: 28, alphaQuality: 36, effort: 6 })
     .toBuffer();
-  fs.writeFileSync(filePath, webpBuf);
+  safeWriteFile(filePath, webpBuf);
   return webpBuf.length;
 }
 
-async function recompressRider(filePath, quality, alphaQuality) {
-  const { data, info } = await sharp(filePath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+async function recompressRider(filePath, quality, alphaQuality, maxAlreadyOkBytes) {
+  const srcBuf = fs.readFileSync(filePath);
+  if (srcBuf.length <= maxAlreadyOkBytes) return srcBuf.length;
+  const { data, info } = await sharp(srcBuf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   // Zero RGB in fully transparent pixels so WebP compressor doesn't waste bits on invisible pixels
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] < 3) {
@@ -45,7 +55,7 @@ async function recompressRider(filePath, quality, alphaQuality) {
   const webpBuf = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
     .webp({ quality, alphaQuality, smartSubsample: true, effort: 6 })
     .toBuffer();
-  fs.writeFileSync(filePath, webpBuf);
+  safeWriteFile(filePath, webpBuf);
   return webpBuf.length;
 }
 
@@ -69,7 +79,8 @@ async function main() {
       for (const pitch of index.pitches) {
         const entry = index.sheets[pal][mode][`p${pitch}`];
         const fp = path.join(EXPORT_DIR, entry.file);
-        entry.bytes = await recompressRider(fp, 30, 34);
+        const targetMax = pitch === 0 ? 550 * 1024 : 620 * 1024;
+        entry.bytes = await recompressRider(fp, 28, 32, targetMax);
         palBytes += entry.bytes;
         console.log(`Optimized ${entry.file}: ${(entry.bytes / 1024).toFixed(1)} KB`);
       }

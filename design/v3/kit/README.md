@@ -16,9 +16,9 @@ cd E:\minya-delivery\design\v3\kit
 npm install
 npm run fetch-osm       # Reuses design/explore/src/data/minya-osm.json + Overpass delta -> data/minya-geojson.json
 npm run build-glyphs    # Generates offline Alexandria Regular/Bold SDF PBFs -> data/glyphs-pbf.json
-npm run render-rider    # Or: node src/render-rider.mjs --round 4 --export
+npm run render-rider    # Or: node src/render-rider.mjs --round 7 --export
 node src/optimize-atlases.mjs
-npm run build           # Produces self-contained design/v3/kit/index.html (zero network requests)
+npm run build           # Produces self-contained design/v3/kit/index.html (<8 MB, zero network requests; embeds compact web-sized sheets while export/ retains full 192px Android atlases)
 npm run verify          # Captures all map screenshots & 20s follow frame-time metrics
 ```
 

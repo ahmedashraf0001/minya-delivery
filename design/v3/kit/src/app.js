@@ -151,8 +151,8 @@ function boot() {
     mapReadyPromise = Promise.all([
       atlasStore.preloadAll(),
       new Promise((resolve) => {
-        if (mapCtrl.map.isStyleLoaded()) resolve();
-        else mapCtrl.map.once('load', resolve);
+        if (mapCtrl.state.styleReady) return resolve();
+        mapCtrl.map.once('style.load', resolve);
       }),
     ]).then(() => {
       mapCtrl.seekTo(mapCtrl.state.simTime, true);
@@ -278,10 +278,15 @@ function boot() {
     setMode,
     async waitMapReady() {
       await ensureMap();
-      await new Promise((r) => {
-        if (mapCtrl.state.styleReady && mapCtrl.map.loaded()) return r();
-        mapCtrl.map.once('idle', r);
-        setTimeout(r, 2500);
+      await new Promise((resolve) => {
+        const deadline = Date.now() + 4000;
+        const check = () => {
+          if ((mapCtrl.state.styleReady && mapCtrl.map.areTilesLoaded()) || Date.now() > deadline) {
+            return resolve();
+          }
+          setTimeout(check, 60);
+        };
+        check();
       });
     },
     seekMap(sec, playing = false) {

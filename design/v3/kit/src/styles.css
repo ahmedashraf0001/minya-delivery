@@ -257,7 +257,7 @@ input[type="range"] {
 .osm-attr {
   position: absolute;
   left: 10px;
-  bottom: 92px;
+  top: 10px;
   z-index: 12;
   background: var(--attr-bg);
   color: var(--attr-text);
@@ -372,12 +372,24 @@ input[type="range"] {
     gap: 10px;
   }
   .osm-attr {
-    bottom: 108px;
+    top: 8px;
+    left: 8px;
   }
   .map-hud {
     left: 8px;
     right: 8px;
     bottom: 8px;
     padding: 8px 10px;
+  }
+  .map-hud-actions {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .hud-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+    flex: 1 1 auto;
+    text-align: center;
+    white-space: nowrap;
   }
 }

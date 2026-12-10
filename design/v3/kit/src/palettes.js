@@ -210,7 +210,7 @@ export function resolveTheme(paletteId, mode = 'day') {
   // 3D Rider material palette roles (box: brand, jacket: support, frame/helmet: deep & white, tail: error)
   const rider = {
     box: p.brand,
-    boxLid: mixHex(p.brand, p.surface, 0.12),
+    boxLid: p.brand,
     boxLatch: MAT_NEUTRALS.gunmetal,
     boxReflector: p.surface,
     boxReflectorRear: p.error,

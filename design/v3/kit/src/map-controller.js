@@ -413,6 +413,7 @@ export function createMapController({
     attributionControl: false,
     antialias: true,
     interactive: true,
+    fadeDuration: 120,
   });
 
   function registerPoiIcons(palId, md) {
@@ -717,7 +718,7 @@ export function createMapController({
       ctx.fillRect(-7.5, -7.5, 15, 15);
       ctx.strokeRect(-7.5, -7.5, 15, 15);
       ctx.restore();
-      drawCallout(ctx, pStart.x, pStart.y, 'محل الشراء', th, -24);
+      drawCallout(ctx, pStart.x, pStart.y, 'محل الشراء', th, 24);
     }
 
     // 2. Customer — CIRCLE (per VISUAL_RULES.md)
@@ -753,12 +754,12 @@ export function createMapController({
     // 4. Night headlight cone lying on the 3D road plane ahead of the rider (soft falloff!)
     if (th.isNight && !info.signalLost) {
       const originGeo = offsetLonLat(lastRiderSample.pt, state.smoothHeading, 2.2);
-      const farDistM = 36 + pitchFrac * 22;
+      const farDistM = 40 + pitchFrac * 26;
       const farCenterGeo = offsetLonLat(lastRiderSample.pt, state.smoothHeading, farDistM);
-      const farLeftGeo = offsetLonLat(farCenterGeo, state.smoothHeading - 90, 12.5);
-      const farRightGeo = offsetLonLat(farCenterGeo, state.smoothHeading + 90, 12.5);
-      const nearLeftGeo = offsetLonLat(originGeo, state.smoothHeading - 90, 1.3);
-      const nearRightGeo = offsetLonLat(originGeo, state.smoothHeading + 90, 1.3);
+      const farLeftGeo = offsetLonLat(farCenterGeo, state.smoothHeading - 90, 15.5);
+      const farRightGeo = offsetLonLat(farCenterGeo, state.smoothHeading + 90, 15.5);
+      const nearLeftGeo = offsetLonLat(originGeo, state.smoothHeading - 90, 1.5);
+      const nearRightGeo = offsetLonLat(originGeo, state.smoothHeading + 90, 1.5);
 
       const pO = map.project(originGeo);
       const pFC = map.project(farCenterGeo);
@@ -768,8 +769,8 @@ export function createMapController({
       const pNR = map.project(nearRightGeo);
 
       const coneGrad = ctx.createLinearGradient(pO.x, pO.y, pFC.x, pFC.y);
-      coneGrad.addColorStop(0.0, hexAlpha(m.headlightCone, 0.44));
-      coneGrad.addColorStop(0.45, hexAlpha(m.headlightCone, 0.20));
+      coneGrad.addColorStop(0.0, hexAlpha(m.headlightCone, 0.52));
+      coneGrad.addColorStop(0.45, hexAlpha(m.headlightCone, 0.24));
       coneGrad.addColorStop(1.0, hexAlpha(m.headlightCone, 0.0));
 
       ctx.save();
@@ -815,18 +816,23 @@ export function createMapController({
     const blend50 = Math.max(0, Math.min(1, (pitch - 16) / 20));
     const shadowAlpha = th.isNight ? 0.85 : 0.72;
 
-    const shFs = atlasStore.index.shadowFrameSize || atlasStore.index.frameSize;
+    const fsMap = atlasStore.index.frameSizes || {};
+    const sh0Fs = fsMap.shadowP0 || atlasStore.index.shadowFrameSize || atlasStore.index.frameSize;
+    const sh50Fs = fsMap.shadowP50 || atlasStore.index.shadowFrameSize || atlasStore.index.frameSize;
+    const sp0Fs = fsMap.p0 || atlasStore.index.frameSize;
+    const sp50Fs = fsMap.p50 || atlasStore.index.frameSize;
+
     if (blend50 < 0.99) {
-      drawAtlasFrame(ctx, sh0, frameIndex, pRider.x, pRider.y, riderPx, (1 - blend50) * shadowAlpha, false, shFs);
+      drawAtlasFrame(ctx, sh0, frameIndex, pRider.x, pRider.y, riderPx, (1 - blend50) * shadowAlpha, false, sh0Fs);
     }
     if (blend50 > 0.01) {
-      drawAtlasFrame(ctx, sh50, frameIndex, pRider.x, pRider.y, riderPx, blend50 * shadowAlpha, false, shFs);
+      drawAtlasFrame(ctx, sh50, frameIndex, pRider.x, pRider.y, riderPx, blend50 * shadowAlpha, false, sh50Fs);
     }
     if (blend50 < 0.99) {
-      drawAtlasFrame(ctx, sp0, frameIndex, pRider.x, pRider.y, riderPx, 1 - blend50, info.signalLost);
+      drawAtlasFrame(ctx, sp0, frameIndex, pRider.x, pRider.y, riderPx, 1 - blend50, info.signalLost, sp0Fs);
     }
     if (blend50 > 0.01) {
-      drawAtlasFrame(ctx, sp50, frameIndex, pRider.x, pRider.y, riderPx, blend50, info.signalLost);
+      drawAtlasFrame(ctx, sp50, frameIndex, pRider.x, pRider.y, riderPx, blend50, info.signalLost, sp50Fs);
     }
 
     // Signal lost badge with last-seen time (never fake movement!)
@@ -838,6 +844,7 @@ export function createMapController({
 
   // ---------- Main 60fps RAF Loop (with canal shimmer & frame-time telemetry hook!) ----------
   let lastFrameMs = performance.now();
+  let lastShimmerUpdateMs = 0;
   let rafId = 0;
 
   function tick(now) {
@@ -845,15 +852,15 @@ export function createMapController({
     const dtMs = Math.min(100, Math.max(1, now - lastFrameMs));
     lastFrameMs = now;
     const dtSec = dtMs / 1000;
-    state.shimmerClock += dtSec;
-
-    // Gentle canal shimmer opacity pulse
-    if (state.styleReady && map.getLayer('canal-shimmer')) {
-      const op = 0.28 + 0.26 * (0.5 + 0.5 * Math.sin(state.shimmerClock * 1.15));
-      map.setPaintProperty('canal-shimmer', 'line-opacity', op);
-    }
 
     if (state.playing) {
+      state.shimmerClock += dtSec;
+      // Gentle canal shimmer opacity pulse (throttled to ~10Hz during playback only so pause settles cleanly)
+      if (state.styleReady && now - lastShimmerUpdateMs > 100 && map.getLayer('canal-shimmer')) {
+        lastShimmerUpdateMs = now;
+        const op = 0.22 + 0.22 * (0.5 + 0.5 * Math.sin(state.shimmerClock * 1.15));
+        map.setPaintProperty('canal-shimmer', 'line-opacity', op);
+      }
       evaluateAt(state.simTime + dtSec, dtSec, false);
     } else {
       renderOverlay(getPhaseInfo(state.simTime));

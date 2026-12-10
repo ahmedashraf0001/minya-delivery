@@ -336,15 +336,19 @@ function createContactShadowTexture() {
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, size, size);
 
-  // Soft layered oval under wheelbase + darker tight ellipses under front and rear tire patches
-  const drawSoftOval = (cx, cy, rx, ry, alpha) => {
+  // PlaneGeometry(1.05, 2.00) rotated -PI/2 around X at (0, 0.002, 0):
+  //   worldZ = (cy / size - 0.5) * 2.00  =>  cy / size = 0.5 + worldZ / 2.00
+  //   Rear axle z = -0.65 -> cy = 0.175 * size
+  //   Engine    z = -0.02 -> cy = 0.490 * size
+  //   Front axle z = +0.65 -> cy = 0.825 * size
+  const drawSoftOval = (cx, cy, rx, ry, alpha, midStop = 0.48) => {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(rx, ry);
-    const g = ctx.createRadialGradient(0, 0, 0.05, 0, 0, 1);
-    g.addColorStop(0, `rgba(4, 14, 18, ${alpha})`);
-    g.addColorStop(0.55, `rgba(4, 14, 18, ${alpha * 0.48})`);
-    g.addColorStop(1, 'rgba(4, 14, 18, 0)');
+    const g = ctx.createRadialGradient(0, 0, 0.0, 0, 0, 1);
+    g.addColorStop(0, `rgba(6, 14, 18, ${alpha})`);
+    g.addColorStop(midStop, `rgba(6, 14, 18, ${alpha * 0.42})`);
+    g.addColorStop(1, 'rgba(6, 14, 18, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, 1, 0, Math.PI * 2);
@@ -352,12 +356,16 @@ function createContactShadowTexture() {
     ctx.restore();
   };
 
-  // Broad ambient occlusion pool under chassis (bike runs along Y in UV = Z in world)
-  drawSoftOval(size * 0.5, size * 0.52, size * 0.24, size * 0.44, 0.34);
-  // Tighter dark contact shadow directly under rear tire & box
-  drawSoftOval(size * 0.5, size * 0.72, size * 0.14, size * 0.18, 0.36);
-  // Tighter dark contact shadow directly under front tire
-  drawSoftOval(size * 0.5, size * 0.27, size * 0.11, size * 0.16, 0.32);
+  // Gentle grounded outer ambient occlusion tightly hugging wheelbase (no wide sideways smear)
+  drawSoftOval(size * 0.5, size * 0.49, size * 0.21, size * 0.38, 0.16, 0.52);
+  // Soft engine & crankcase contact shadow directly underneath center chassis
+  drawSoftOval(size * 0.5, size * 0.49, size * 0.145, size * 0.25, 0.40, 0.46);
+  // Tight crisp-soft contact shadow directly under rear tire patch (z = -0.65)
+  drawSoftOval(size * 0.5, size * 0.175, size * 0.12, size * 0.15, 0.24, 0.5);
+  drawSoftOval(size * 0.5, size * 0.175, size * 0.072, size * 0.11, 0.58, 0.42);
+  // Tight crisp-soft contact shadow directly under front tire patch (z = +0.65)
+  drawSoftOval(size * 0.5, size * 0.825, size * 0.11, size * 0.145, 0.22, 0.5);
+  drawSoftOval(size * 0.5, size * 0.825, size * 0.065, size * 0.105, 0.54, 0.42);
 
   const tex = new THREE.CanvasTexture(c);
   tex.needsUpdate = true;
@@ -369,7 +377,8 @@ function createContactShadowTexture() {
 function createStudioEnvMap(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x28343c);
+  // Clean neutral studio cyclorama so glossy/clearcoat surfaces never pick up dark blue-grey muddiness
+  envScene.background = new THREE.Color(0xaeb5ba);
 
   // Overhead studio softbox
   const topBox = new THREE.Mesh(
@@ -380,28 +389,28 @@ function createStudioEnvMap(renderer) {
   topBox.rotation.x = Math.PI / 2;
   envScene.add(topBox);
 
-  // Warm key softbox (front-right)
+  // Neutral-warm key softbox (front-right)
   const keyBox = new THREE.Mesh(
     new THREE.PlaneGeometry(5, 3.5),
-    new THREE.MeshBasicMaterial({ color: 0xfff5e0, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0xfffaf0, side: THREE.DoubleSide })
   );
-  keyBox.position.set(4.5, 2.5, 3.5);
+  keyBox.position.set(4.5, 2.8, 3.8);
   keyBox.lookAt(0, 0, 0);
   envScene.add(keyBox);
 
-  // Cool fill strip (left)
+  // Clean soft fill strip (left)
   const fillBox = new THREE.Mesh(
     new THREE.PlaneGeometry(4, 3),
-    new THREE.MeshBasicMaterial({ color: 0xcbe4ff, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0xe6f0fa, side: THREE.DoubleSide })
   );
-  fillBox.position.set(-5, 2, 1);
+  fillBox.position.set(-5, 2.2, 1.2);
   fillBox.lookAt(0, 0, 0);
   envScene.add(fillBox);
 
   // Crisp rim light strip (rear)
   const rimBox = new THREE.Mesh(
     new THREE.PlaneGeometry(6, 2),
-    new THREE.MeshBasicMaterial({ color: 0xffeed2, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0xfff7e8, side: THREE.DoubleSide })
   );
   rimBox.position.set(0, 3, -5);
   rimBox.lookAt(0, 0, 0);
@@ -504,8 +513,8 @@ function createMaterials(theme) {
     });
 
   return {
-    box: mat(r.box, { roughness: 0.30, metalness: 0.04, clearcoat: 0.48, clearcoatRoughness: 0.22 }),
-    boxLid: mat(r.boxLid, { roughness: 0.28, metalness: 0.04, clearcoat: 0.52, clearcoatRoughness: 0.20 }),
+    box: mat(r.box, { roughness: 0.54, metalness: 0.0, specularIntensity: 0.22, clearcoat: 0.0, envMapIntensity: 0.16 }),
+    boxLid: mat(r.boxLid, { roughness: 0.50, metalness: 0.0, specularIntensity: 0.24, clearcoat: 0.0, envMapIntensity: 0.16 }),
     boxInterior: mat(r.frame, { roughness: 0.85, metalness: 0.02, envMapIntensity: 0.2 }),
     boxSeam: mat(r.tire, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.25 }),
     boxLatch: mat(r.boxLatch, { roughness: 0.32, metalness: 0.72, envMapIntensity: 1.0 }),
@@ -569,18 +578,19 @@ export function createRiderRig(paletteId = 'nile', mode = 'day') {
   const root = new THREE.Group();
   root.name = 'RiderRoot';
 
-  // Soft studio contact AO shadow attached to root (rotates with bike heading, stays flat on y = 0.002)
+  // Tight soft contact shadow under wheels and engine (rotates with bike heading, stays flat on y = 0.002)
   const aoTex = createContactShadowTexture();
   const aoMat = new THREE.MeshBasicMaterial({
     map: aoTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.88,
+    opacity: 0.90,
   });
-  const aoPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 2.25), aoMat);
+  const aoPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 2.00), aoMat);
   aoPlane.rotation.x = -Math.PI / 2;
-  aoPlane.position.set(0, 0.002, -0.05);
+  aoPlane.position.set(0, 0.002, 0.0);
   aoPlane.name = 'ContactAOPlane';
+  aoPlane.layers.enable(1);
   root.add(aoPlane);
 
   // Whole bike leans around ground contact line (y = 0, axis = Z)
@@ -1441,30 +1451,36 @@ export function createRiderRig(paletteId = 'nile', mode = 'day') {
   };
 
   function updateLimbsIK() {
-    chassis.updateMatrixWorld(true);
+    // Update full hierarchy world matrices (root -> leanGroup -> chassis -> torso/steer/grips)
+    // so shoulderLocal and gripLocal share the exact same post-lean, post-steer transform!
+    root.updateWorldMatrix(true, true);
     const invChassis = chassis.matrixWorld.clone().invert();
 
     for (const side of ['left', 'right']) {
       const s = side === 'left' ? 1 : -1;
       const L = limbs[side];
 
-      // 1. Arm IK: natural relaxed bend (upper arm 0.31m, forearm 0.29m)
-      const shoulderWorld = shoulderOffsets[side].clone().applyMatrix4(torsoBase.matrixWorld);
-      const shoulderLocal = shoulderWorld.applyMatrix4(invChassis);
+      // 1. Arm IK: natural relaxed bend from shoulder to exact handlebar grip center
+      const shoulderLocal = shoulderOffsets[side]
+        .clone()
+        .applyMatrix4(torsoBase.matrixWorld)
+        .applyMatrix4(invChassis);
 
-      const gripWorld = new THREE.Vector3();
-      gripAnchors[side].getWorldPosition(gripWorld);
-      const gripLocal = gripWorld.applyMatrix4(invChassis);
+      const gripLocal = new THREE.Vector3()
+        .setFromMatrixPosition(gripAnchors[side].matrixWorld)
+        .applyMatrix4(invChassis);
 
-      const elbowPole = new THREE.Vector3(s * 0.52, -0.82, -0.22).normalize();
-      const elbow = solveTwoBoneIK(shoulderLocal, gripLocal, 0.31, 0.29, elbowPole);
+      const elbowPole = new THREE.Vector3(s * 0.54, -0.80, -0.24).normalize();
+      const elbow = solveTwoBoneIK(shoulderLocal, gripLocal, 0.315, 0.295, elbowPole);
+
+      const wristDir = new THREE.Vector3().subVectors(gripLocal, elbow).normalize();
+      const wristLocal = gripLocal.clone().addScaledVector(wristDir, -0.026);
 
       orientMeshBetween(L.upperArm, shoulderLocal, elbow);
       L.elbowJoint.position.copy(elbow);
-      orientMeshBetween(L.forearm, elbow, gripLocal);
+      orientMeshBetween(L.forearm, elbow, wristLocal);
 
       L.handGroup.position.copy(gripLocal);
-      const wristDir = new THREE.Vector3().subVectors(gripLocal, elbow).normalize();
       L.handGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), wristDir);
 
       // 2. Leg IK: knees tucked snugly into the sculpted fuel tank knee dents, ankles over rearset pegs!
@@ -1524,23 +1540,29 @@ export function createRiderRig(paletteId = 'nile', mode = 'day') {
   function setPose(patch = {}) {
     Object.assign(state, patch);
 
-    leanGroup.rotation.z = -(state.leanDeg * Math.PI) / 180;
-    // Shift contact AO plane subtly toward lean direction
-    aoPlane.position.x = -(state.leanDeg * Math.PI / 180) * 0.24;
+    // Positive leanDeg leans right (-X); negative leans left (+X)
+    const leanRad = (state.leanDeg * Math.PI) / 180;
+    leanGroup.rotation.z = leanRad;
+    // Keep tire contact shadow anchored under wheels, shifting subtly for engine/chassis mass
+    aoPlane.position.x = -leanRad * 0.07;
 
     const compMeters = Math.max(0, Math.min(1, state.suspension)) * 0.045;
     chassis.position.y = -compMeters;
     forkLowerGroup.position.y = compMeters / Math.cos(RAKE);
     swingarmGroup.rotation.x = Math.atan2(compMeters, swingLen);
 
-    steerGroup.rotation.y = (state.steerDeg * Math.PI) / 180;
+    // Positive steerDeg steers right (-X); negative steers left (+X)
+    const steerRad = (state.steerDeg * Math.PI) / 180;
+    steerGroup.rotation.y = -steerRad;
     rearWheel.rotation.x = state.wheelSpin;
     frontWheel.rotation.x = state.wheelSpin;
 
     const lidRad = Math.max(0, Math.min(1, state.lidOpen)) * (68 * Math.PI / 180);
     lidPivot.rotation.x = lidRad;
 
-    headGroup.rotation.y = (state.steerDeg * Math.PI) / 180 * 0.45;
+    // Rider torso twists subtly and head looks into the turn
+    torsoBase.rotation.y = -steerRad * 0.16;
+    headGroup.rotation.y = -steerRad * 0.34;
 
     updateLimbsIK();
     applyPalette(state.paletteId, state.mode, state.signalLost);
@@ -1568,53 +1590,57 @@ export function createStudioScene(mode = 'day', renderer = null) {
     scene.environment = createStudioEnvMap(renderer);
   }
 
-  const hemi = new THREE.HemisphereLight(0xf8fcff, 0x45525c, mode === 'night' ? 0.78 : 1.15);
+  // Clean neutral studio hemisphere bounce so brand yellows/oranges/greens stay vibrant, never muddy
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x9ca3a8, mode === 'night' ? 0.65 : 0.82);
   scene.add(hemi);
 
-  // High soft studio key light (gentle shadow right underneath, never harsh!)
-  const key = new THREE.DirectionalLight(0xfffaf0, mode === 'night' ? 1.55 : 2.15);
-  key.position.set(1.2, 6.8, 1.5);
+  // Studio 3/4 key light: illuminates box top & sides cleanly + casts a compact weak longer ground shadow
+  const key = new THREE.DirectionalLight(0xffffff, mode === 'night' ? 1.50 : 2.20);
+  key.position.set(1.4, 6.2, 1.6);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.camera.near = 0.5;
   key.shadow.camera.far = 16;
-  key.shadow.camera.left = -1.6;
-  key.shadow.camera.right = 1.6;
-  key.shadow.camera.top = 1.6;
-  key.shadow.camera.bottom = -1.6;
+  key.shadow.camera.left = -2.0;
+  key.shadow.camera.right = 2.0;
+  key.shadow.camera.top = 2.0;
+  key.shadow.camera.bottom = -2.0;
   key.shadow.bias = -0.0005;
-  key.shadow.radius = 10.0;
+  key.shadow.normalBias = 0.02;
+  key.shadow.radius = 6.5;
+  key.shadow.blurSamples = 14;
   scene.add(key);
 
-  const fill = new THREE.DirectionalLight(0xd8ecff, mode === 'night' ? 0.90 : 0.95);
-  fill.position.set(-3.6, 2.6, 1.5);
+  const fill = new THREE.DirectionalLight(0xf5f8ff, mode === 'night' ? 0.78 : 0.80);
+  fill.position.set(-3.4, 2.8, 1.8);
   scene.add(fill);
 
-  const rim = new THREE.DirectionalLight(0xfff2d6, mode === 'night' ? 1.55 : 1.15);
-  rim.position.set(-1.4, 3.2, -3.8);
+  const rim = new THREE.DirectionalLight(0xfffaf0, mode === 'night' ? 1.40 : 0.90);
+  rim.position.set(-1.6, 3.0, -3.6);
   scene.add(rim);
 
-  // Subtle soft directional shadow plane (paired with contact AO plane on rig!)
+  // Weak soft longer directional cast shadow plane (paired with tight ContactAOPlane on rig!)
   const shadowMat = new THREE.ShadowMaterial({
-    color: 0x051014,
-    opacity: mode === 'night' ? 0.14 : 0.09,
+    color: 0x061014,
+    opacity: mode === 'night' ? 0.12 : 0.09,
   });
-  const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), shadowMat);
+  const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 5.5), shadowMat);
   shadowPlane.rotation.x = -Math.PI / 2;
-  shadowPlane.position.y = 0.0005;
+  shadowPlane.position.y = 0.0006;
   shadowPlane.receiveShadow = true;
+  shadowPlane.layers.enable(1);
   scene.add(shadowPlane);
 
   function setLightingMode(newMode) {
     const isNight = newMode === 'night';
-    hemi.intensity = isNight ? 0.80 : 1.15;
-    hemi.color.setHex(isNight ? 0xb4d0f5 : 0xf8fcff);
-    hemi.groundColor.setHex(isNight ? 0x1a2630 : 0x45525c);
-    key.intensity = isNight ? 1.55 : 2.15;
-    key.color.setHex(isNight ? 0xdfeaff : 0xfffaf0);
-    fill.intensity = isNight ? 0.92 : 0.95;
-    rim.intensity = isNight ? 1.60 : 1.15;
-    shadowMat.opacity = isNight ? 0.14 : 0.09;
+    hemi.intensity = isNight ? 0.65 : 0.82;
+    hemi.color.setHex(isNight ? 0xc4daf8 : 0xffffff);
+    hemi.groundColor.setHex(isNight ? 0x24313c : 0x9ca3a8);
+    key.intensity = isNight ? 1.50 : 2.20;
+    key.color.setHex(isNight ? 0xe4efff : 0xffffff);
+    fill.intensity = isNight ? 0.78 : 0.80;
+    rim.intensity = isNight ? 1.40 : 0.90;
+    shadowMat.opacity = isNight ? 0.12 : 0.09;
   }
 
   return { scene, lights: { hemi, key, fill, rim }, shadowPlane, shadowMat, setLightingMode };

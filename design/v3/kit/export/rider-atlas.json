@@ -34,21 +34,21 @@
       "day": {
         "p0": {
           "file": "rider-nile-day-p0.webp",
-          "bytes": 610728
+          "bytes": 519508
         },
         "p50": {
           "file": "rider-nile-day-p50.webp",
-          "bytes": 705442
+          "bytes": 605574
         }
       },
       "night": {
         "p0": {
           "file": "rider-nile-night-p0.webp",
-          "bytes": 606880
+          "bytes": 515976
         },
         "p50": {
           "file": "rider-nile-night-p50.webp",
-          "bytes": 702832
+          "bytes": 599804
         }
       }
     },
@@ -56,21 +56,21 @@
       "day": {
         "p0": {
           "file": "rider-orange-day-p0.webp",
-          "bytes": 623606
+          "bytes": 537624
         },
         "p50": {
           "file": "rider-orange-day-p50.webp",
-          "bytes": 720436
+          "bytes": 614672
         }
       },
       "night": {
         "p0": {
           "file": "rider-orange-night-p0.webp",
-          "bytes": 621300
+          "bytes": 535508
         },
         "p50": {
           "file": "rider-orange-night-p50.webp",
-          "bytes": 714706
+          "bytes": 613046
         }
       }
     },
@@ -78,21 +78,21 @@
       "day": {
         "p0": {
           "file": "rider-field-day-p0.webp",
-          "bytes": 596198
+          "bytes": 535374
         },
         "p50": {
           "file": "rider-field-day-p50.webp",
-          "bytes": 692688
+          "bytes": 604086
         }
       },
       "night": {
         "p0": {
           "file": "rider-field-night-p0.webp",
-          "bytes": 595796
+          "bytes": 532704
         },
         "p50": {
           "file": "rider-field-night-p50.webp",
-          "bytes": 689928
+          "bytes": 598468
         }
       }
     }
@@ -100,16 +100,17 @@
   "shadows": {
     "p0": {
       "file": "rider-shadow-p0.webp",
-      "bytes": 170786
+      "bytes": 49102
     },
     "p50": {
       "file": "rider-shadow-p50.webp",
-      "bytes": 128744
+      "bytes": 37198
     }
   },
   "bytesByPalette": {
-    "nile": 2925412,
-    "orange": 2979578,
-    "field": 2874140
-  }
+    "nile": 2327162,
+    "orange": 2387150,
+    "field": 2356932
+  },
+  "shadowFrameSize": 96
 }

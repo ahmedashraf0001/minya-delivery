@@ -44,8 +44,12 @@ async function launchContext() {
 }
 
 async function waitMapIdle(page) {
-  await page.evaluate(() => window.__KIT_API__.waitMapReady());
-  await sleep(450);
+  await page.evaluate(async () => {
+    await window.__KIT_API__.waitMapReady();
+    const mc = window.__KIT_API__.getMapController();
+    if (mc) mc.setPlaying(false);
+  });
+  await sleep(350);
 }
 
 async function main() {
@@ -132,14 +136,14 @@ async function main() {
 
         // Overview (t = 5.0s, pitch 0, rider 44px)
         await page.evaluate(() => window.__KIT_API__.seekMap(5.0, false));
-        await sleep(450);
+        await sleep(600);
         const ovName = `map-${pal.tag}-${mode}-overview.png`;
         await page.screenshot({ path: path.join(SHOTS_DIR, ovName) });
         console.log(`Captured ${ovName}`);
 
         // Follow (t = 23.5s, pitch 58, rider 72px near a real turn)
         await page.evaluate(() => window.__KIT_API__.seekMap(23.5, false));
-        await sleep(450);
+        await sleep(600);
         const flName = `map-${pal.tag}-${mode}-follow.png`;
         await page.screenshot({ path: path.join(SHOTS_DIR, flName) });
         console.log(`Captured ${flName}`);
