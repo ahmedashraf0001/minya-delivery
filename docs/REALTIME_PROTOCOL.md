@@ -15,9 +15,9 @@ Contract between the `CityHub` Durable Object and its clients. Locations never t
 | Field | Type | Meaning |
 |---|---|---|
 | `role` | `"courier" \| "admin" \| "customer"` | |
-| `sub` | string | user id |
-| `city` | string | must equal `:cityId` |
-| `courierId` | string, customer only | the one courier this customer may see |
+| `sub` | string, 1 to 128 characters | user id |
+| `city` | string, 1 to 64 characters | must equal `:cityId` |
+| `courierId` | string, 1 to 128 characters, customer only | the one courier this customer may see |
 | `orderId` | string, customer only | |
 | `exp` | unix seconds | latest moment to connect (issued with 60 s) |
 | `sessionExp` | unix seconds | latest moment the socket may stay open |
@@ -59,11 +59,13 @@ JSON text frames. Coordinates are integers: degrees × 1e6. Timestamps are unix 
 6. Rate limit per courier socket: token bucket, capacity 10 frames, refill 1 per second. Excess frames are dropped. 50 drops within 60 s closes the socket with 4008.
 7. An invalid frame is dropped and counted. 10 invalid frames on one socket close it with 4002.
 8. Admin fan-out is serialized once per flush and the same string is sent to every admin.
-9. The hub uses the WebSocket Hibernation API. The last state is kept in the socket attachment, so a woken hub rebuilds its map from `getWebSockets()`.
+9. The hub uses the WebSocket Hibernation API. The last state is kept in the socket attachment, so a woken hub rebuilds its map from `getWebSockets()`. The attachment also holds the rate limit state.
+10. A courier whose socket has been closed for 10 s without reconnecting is saved to Durable Object storage, and the row is deleted on reconnect or removal. Saves and deletes are collected and written in one transaction, at most once per second. A short drop, or every client dropping at once and returning, therefore writes nothing. A woken hub loads these rows, so a courier who lost signal still goes stale, sends `lost` and appears in `gone`. Rows older than 15 min, or for a courier with a live socket, are ignored and deleted. If the hub is evicted inside the 10 s, that courier disappears from the live map until they reconnect; their order is unaffected. There is no storage write per location frame.
+11. After a rebuild every courier counts as changed, so admins get a full delta.
 
 ## Client rules
 
-- Reconnect with full jitter: `random(0, min(30 s, 1 s * 2^attempt))`. Reset `attempt` after 30 s of stable connection.
+- Reconnect with full jitter: `random(0, min(30 s, 4 s * 2^attempt))`. Reset `attempt` after 30 s of stable connection; a failed handshake never resets it. The 4 s base spreads the first wave when every client drops at once.
 - Codes 4001, 4002, 4003 and 4008 are not blind-retry codes. 4003: get a new ticket. 4001: stop. 4002 and 4008: wait at least 60 s.
 - A courier keeps at most 20 unsent points while offline and sends the newest ones.
 

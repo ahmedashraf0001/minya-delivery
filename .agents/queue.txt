@@ -1,9 +1,12 @@
 # <task-id> <status: (model) | running | done <sha> | failed: reason>
 # Implementation runs through the agy-relay MCP (agy_dispatch). Haiku reviews; Sonnet for auth, security and money.
 P0-mockup done 8a4fb35 (owner approved 2026-12-10)
-P05-cityhub running: fix round 1
-P0-mockup2 running (gemini-4-neon-high, ui-craft): courier app, sign-in, prepay
-P1-db ready (gemini-4-neon-high; Sonnet review): needs Docker running, starts when P05-cityhub lands
+P05-cityhub code reviewed and committed; load gate OPEN: local recovery 18.8 / 30.6 / 31.4 s against a 30 s target, limited by wrangler dev on a full C: drive. Decide on a Cloudflare test deploy (needs owner approval)
+P0-mockup2 done 230395b (flows accepted; look replaced by v3)
+P0-explore done a053686 (owner wants a better palette, map, courier figure and motion)
+P0-v3-kit running (gemini-4-neon-high): 3D rider and map
+P0-v3-app next: screens and motion on top of the kit
+P1-db ready (gemini-4-neon-high; Sonnet review): needs Docker, which needs free space on C:
 P1-worker-auth next: ticket endpoint, commands, outbox relay, phone sign-in
 P0-maps-check waiting: owner supplies 20 real addresses
-P2-android blocked: JDK 17 and the Android SDK are not installed; owner approval of P0-mockup2
+P2-android blocked: JDK 17 is in E:/Android/jdk; Android Studio not installed (UAC prompt was cancelled); needs the approved v3 design

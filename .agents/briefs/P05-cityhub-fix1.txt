@@ -1,0 +1,15 @@
+FIX ROUND 1 for P05-cityhub. Same rules, allowed path edge/** only. docs/REALTIME_PROTOCOL.md CHANGED: re-read it in full (rules 9, 10, 11, reconnect base 4 s, id length). The reviewer edited edge/sim/run.ts: re-read files from disk.
+
+F1 [rules 6, 9] Rate limit state (tokens, last refill, drop timestamps within the 60 s window, invalid count) survives hibernation through the socket attachment. Keep the attachment under 2048 bytes: assert it in a test with 49 drops. Test: exhaust the bucket, evict the object, send one more frame at once, it is dropped.
+F2 [rule 10] Store the last state on courier socket close, delete on reconnect and on removal, load on wake. Tests: courier disconnects, object evicted, then a new admin sees it with online 0 after 90 s, the customer gets `lost`, after 15 min it is in `gone` and its row is deleted. Also assert that 20 location frames cause zero storage writes.
+F3 [rule 11] After a rebuild every courier is dirty. Test it.
+F4 Ticket ids: 1 to 128 characters, otherwise 401. Test 129.
+F5 Reconnect base 4 s in domain/reconnect.ts and its test. The simulator uses that function.
+F6 sim/run.ts: deliveryRatio is null when nothing was expected, and the run exits non-zero. The reconnect exclusion window is capped at 45 s after the drop. Report excludedFrames.
+F7 sim/run.ts: admin latency is measured from the loc frame's send time `ts`. Report sampleAgeMs separately.
+F8 sim/run.ts: split closes into connectionsDropped (established sockets) and handshakeFailures (by error code or HTTP status).
+F9 `lost.at` is the moment the courier became stale (last seen + 90 s) on both paths.
+F10 Remove dead code: unused exports (HubToClientFrame, CourierStatus, ConsumeResult, RATE_* constants, *TicketPayload role types where unused outside their file). onAlarm makes one pass over the sockets.
+F11 Tests for sessionExp on customer and admin sockets: closed with 4003, nothing forwarded after.
+
+GATES in edge/: typecheck, test, depcruise, then the 1000-courier run with --drop-all-at 60 THREE times (sim/results/fix1-a.json, -b, -c). Report all three recovery numbers, not the best one. Target: below 30 s in all three. If missed, report it and the cause.

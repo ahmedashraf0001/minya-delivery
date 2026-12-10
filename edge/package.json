@@ -1,0 +1,29 @@
+{
+  "name": "minya-delivery-edge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.sim.json --noEmit",
+    "test": "vitest run",
+    "depcruise": "depcruise src --config .dependency-cruiser.cjs",
+    "sim": "tsx sim/run.ts",
+    "sim:local": "node sim/run-local.mjs"
+  },
+  "dependencies": {
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "0.23.0",
+    "@cloudflare/workers-types": "5.20261208.1",
+    "@types/node": "26.6.11",
+    "@types/ws": "8.18.2",
+    "dependency-cruiser": "18.9.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.172.1",
+    "ws": "8.23.2"
+  }
+}
