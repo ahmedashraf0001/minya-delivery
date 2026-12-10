@@ -1,10 +1,10 @@
 # <task-id> <status: (model) | running | done <sha> | failed: reason>
 # Implementation runs through the agy-relay MCP (agy_dispatch). Haiku reviews; Sonnet for auth, security and money.
 P0-mockup done 8a4fb35 (owner approved 2026-12-10)
-P05-cityhub code reviewed and committed; load gate OPEN: local recovery 18.8 / 30.6 / 31.4 s against a 30 s target, limited by wrangler dev on a full C: drive. Decide on a Cloudflare test deploy (needs owner approval)
+P05-cityhub done 197544d; results and open points in docs/LOAD_TEST.md
 P0-mockup2 done 230395b (flows accepted; look replaced by v3)
 P0-explore done a053686 (owner wants a better palette, map, courier figure and motion)
-P0-v3-kit running (gemini-4-neon-high): 3D rider and map
+P0-v3-kit stopped at 03:13 (drive C: full); rider good, map unreviewed; see HANDOFF
 P0-v3-app next: screens and motion on top of the kit
 P1-db ready (gemini-4-neon-high; Sonnet review): needs Docker, which needs free space on C:
 P1-worker-auth next: ticket endpoint, commands, outbox relay, phone sign-in

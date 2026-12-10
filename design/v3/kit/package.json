@@ -1,0 +1,27 @@
+{
+  "name": "minya-delivery-v3-kit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch-osm": "node src/fetch-osm.mjs",
+    "build-glyphs": "node src/build-glyphs.mjs",
+    "render-rider": "node src/render-rider.mjs",
+    "build": "node src/build.mjs",
+    "verify": "node src/verify.mjs"
+  },
+  "devDependencies": {
+    "@mapbox/mapbox-gl-rtl-text": "1.0.0",
+    "@mapbox/tiny-sdf": "2.3.0",
+    "@turf/buffer": "7.5.1",
+    "@turf/helpers": "7.5.1",
+    "@turf/simplify": "7.5.1",
+    "@turf/union": "7.5.1",
+    "esbuild": "0.28.2",
+    "maplibre-gl": "6.21.0",
+    "pbf": "5.2.1",
+    "playwright-core": "1.65.2",
+    "sharp": "0.35.6",
+    "three": "0.187.0"
+  }
+}

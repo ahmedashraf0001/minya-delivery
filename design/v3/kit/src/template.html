@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>عدة منيا القمح v3 — المندوب والخريطة</title>
+  <style>/*__FONTS_CSS__*/</style>
+  <style>/*__MAPLIBRE_CSS__*/</style>
+  <style>/*__STYLES_CSS__*/</style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-group">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab-btn is-active" data-tab="rider" role="tab">المندوب</button>
+          <button type="button" class="tab-btn" data-tab="map" role="tab">الخريطة</button>
+        </div>
+      </div>
+
+      <div class="topbar-group">
+        <div class="pill-group" aria-label="الألوان">
+          <button type="button" class="pill-btn is-active" data-palette-btn="nile">
+            <span class="swatch" style="background:/*__SWATCH_NILE__*/"></span>شمس ونيل
+          </button>
+          <button type="button" class="pill-btn" data-palette-btn="orange">
+            <span class="swatch" style="background:/*__SWATCH_ORANGE__*/"></span>برتقان
+          </button>
+          <button type="button" class="pill-btn" data-palette-btn="field">
+            <span class="swatch" style="background:/*__SWATCH_FIELD__*/"></span>غيط
+          </button>
+        </div>
+
+        <div class="pill-group" aria-label="الإضاءة">
+          <button type="button" class="pill-btn is-active" data-mode-btn="day">نهار</button>
+          <button type="button" class="pill-btn" data-mode-btn="night">ليل</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage-main">
+      <!-- Tab 1: المندوب (3D Interactive Turntable) -->
+      <section id="panel-rider" class="panel">
+        <div class="rider-layout">
+          <div id="rider-stage" class="rider-viewport">
+            <div class="rider-hint">اسحب للتدوير أو حرّك المؤشرات</div>
+          </div>
+
+          <aside class="controls-pane">
+            <h2 class="controls-title">تحكم المجسّم ثلاثي الأبعاد</h2>
+
+            <label class="slider-row">
+              <span class="slider-head"><span>الزاوية</span><span id="val-angle" class="slider-val">142°</span></span>
+              <input id="sl-angle" type="range" min="0" max="360" step="1" value="142" />
+            </label>
+
+            <label class="slider-row">
+              <span class="slider-head"><span>ميل الكاميرا</span><span id="val-tilt" class="slider-val">68°</span></span>
+              <input id="sl-tilt" type="range" min="0" max="82" step="1" value="68" />
+            </label>
+
+            <label class="slider-row">
+              <span class="slider-head"><span>ميل الموتوسيكل</span><span id="val-lean" class="slider-val">0°</span></span>
+              <input id="sl-lean" type="range" min="-22" max="22" step="1" value="0" />
+            </label>
+
+            <label class="slider-row">
+              <span class="slider-head"><span>فتح الصندوق</span><span id="val-lid" class="slider-val">0%</span></span>
+              <input id="sl-lid" type="range" min="0" max="100" step="1" value="0" />
+            </label>
+
+            <label class="slider-row">
+              <span class="slider-head"><span>توجيه الجادون</span><span id="val-steer" class="slider-val">0°</span></span>
+              <input id="sl-steer" type="range" min="-28" max="28" step="1" value="0" />
+            </label>
+
+            <label class="slider-row">
+              <span class="slider-head"><span>ضغط المساعدين</span><span id="val-susp" class="slider-val">0%</span></span>
+              <input id="sl-susp" type="range" min="0" max="100" step="1" value="0" />
+            </label>
+
+            <div class="toggle-grid">
+              <label class="toggle-item">
+                <span>الكشاف الأمامي</span>
+                <input id="chk-headlight" type="checkbox" checked />
+              </label>
+              <label class="toggle-item">
+                <span>انقطع الاتصال</span>
+                <input id="chk-lost" type="checkbox" />
+              </label>
+              <label class="toggle-item">
+                <span>دوران تلقائي والعجل يدور</span>
+                <input id="chk-spin" type="checkbox" />
+              </label>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Tab 2: الخريطة (MapLibre GL JS 60s Loop) -->
+      <section id="panel-map" class="panel" hidden>
+        <div class="map-layout">
+          <div id="map-gl"></div>
+          <canvas id="map-overlay"></canvas>
+          <div class="osm-attr">© OpenStreetMap contributors</div>
+
+          <div class="map-hud">
+            <div class="map-hud-top">
+              <span class="phase-badge">
+                <span class="phase-dot"></span>
+                <span id="map-phase-label">نظرة عامة على المسار</span>
+              </span>
+              <span id="map-time-label" class="map-time">0 / 60 ث</span>
+            </div>
+
+            <input id="sl-map-time" type="range" min="0" max="60" step="0.2" value="0" aria-label="شريط زمن العرض" />
+
+            <div class="map-hud-actions">
+              <button id="btn-play-pause" type="button" class="hud-btn hud-btn-primary">إيقاف</button>
+              <button type="button" class="hud-btn" data-jump-sec="4">نظرة عامة</button>
+              <button type="button" class="hud-btn" data-jump-sec="22">متابعة</button>
+              <button type="button" class="hud-btn" data-jump-sec="39">انقطع الاتصال</button>
+              <button type="button" class="hud-btn" data-jump-sec="56">وصول</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Embedded offline MapLibre WebWorker source (loaded via Blob URL, zero network requests) -->
+  <script id="maplibre-worker-src" type="text/plain">/*__MAPLIBRE_WORKER__*/</script>
+  <!-- Embedded offline GeoJSON, Alexandria SDF glyphs, and Rider WebP Atlases -->
+  <script>
+    window.__KIT_OSM__ = /*__OSM_GEOJSON__*/;
+    window.__KIT_GLYPHS__ = /*__GLYPHS_PBF__*/;
+    window.__KIT_ATLAS_INDEX__ = /*__ATLAS_INDEX__*/;
+    window.__KIT_ATLAS_URLS__ = /*__ATLAS_URLS__*/;
+  </script>
+  <script>/*__APP_BUNDLE__*/</script>
+</body>
+</html>

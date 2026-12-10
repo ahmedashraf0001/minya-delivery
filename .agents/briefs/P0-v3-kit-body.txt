@@ -1,0 +1,39 @@
+TASK P0-v3-kit
+
+GOAL
+The owner wants a better map and a much better courier figure. Build the two hero assets alone, before any screen: (1) a 3D delivery rider on a motorcycle, (2) a map worth looking at. A later task builds the screens on top of them.
+
+READ FIRST
+design/v3/PALETTE.md (binding colours). design/explore/shots/a-03a-track-collapsed.png, b-03a-track-collapsed.png and a-01-home.png: the current figure is a flat top-down icon and the map is pale lines. Both must be clearly beaten. docs/VISUAL_RULES.md section Map for behaviour rules (heading, signal lost, purchase diamond, customer circle).
+
+ALLOWED PATHS: design/v3/kit/** only. Build tools are dev dependencies with exact versions. The final page makes zero network requests.
+
+PART 1: THE RIDER (three.js at build time)
+- Model it in code from smooth geometry (lathe, extrude along curves, rounded boxes, capsules), not from raw cubes and spheres. No downloaded models.
+- Subject: the small 150 cc utility motorcycle common in Egyptian towns: long flat seat, round headlight, slim fuel tank with a knee dent, spoked wheels with mudguards, exposed engine with fins, exhaust on one side, rear rack. A rider in helmet with visor, jacket, trousers, gloves, shoes, leaning slightly forward with both hands on the bars and feet on the pegs. A delivery box on the rack with rounded edges, a lid seam, a latch and reflective strips.
+- Believable proportions: wheelbase about 1.3 m, wheel diameter about 0.6 m, rider seated height right for it. For small sizes exaggerate slightly: box, helmet and headlight about 15% larger. The silhouette must read as a motorcycle with a rider at 44 px.
+- Look: premium product miniature. Soft studio light with a key, a fill and a rim light, gentle ambient occlusion, subtle gloss on helmet and tank, matte jacket, antialiased edges, soft contact shadow. No outlines, no pixelated shadow. Colours by palette role: box `brand`, jacket `support`, frame and helmet `deep` and white, tail light red.
+- Parts that move: wheels spin, steering turns, the whole bike leans, suspension compresses, the box lid opens, headlight on and off.
+- Deliver: a turntable page with sliders for angle, tilt, lean, lid, palette and day or night.
+- Export map sprites the Android app can use: transparent WebP atlases, 72 headings (5 degree steps), camera pitch 0 and 50, lean left, none and right, day and night, 192 px per frame, with a JSON index and a separate shadow layer. Report total bytes for one palette; target under 2.5 MB.
+- Export three large renders, transparent, 1200 px: three-quarter front, side, and three-quarter rear with the box open.
+- State "signal lost": desaturated, headlight off.
+
+PART 2: THE MAP (MapLibre GL JS, the web sibling of MapLibre Native for Android)
+- Real OpenStreetMap data of Minya al-Qamh. Reuse design/explore/src/data/minya-osm.json and fetch once more from Overpass what is missing: waterway areas, railway and station, parks, places of worship, schools, hospitals, pharmacies, markets, bridges. Store as GeoJSON. Generic User-Agent. "© OpenStreetMap contributors" stays visible.
+- Never draw invented geography. The old decorative field grid is out. The town footprint comes from buffering the real road network, so town and countryside get different tones honestly.
+- Style by PALETTE.md for three palettes, day and night. Roads have clear hierarchy with round joins and soft casings, bridges pass over the canal, widths grow smoothly with zoom, small lanes fade in by zoom. The canal has an edge and a slow shimmer. Landmarks are small custom raised icons, few, only at close zoom.
+- Arabic street names in Alexandria, correctly shaped, along the street, with collisions handled by the engine. MapLibre needs glyph files or images for text: solve it offline and check shaping and order in screenshots.
+- Camera: real pitch to 60 and bearing. Follow mode looks ahead of the rider and turns slowly and smoothly, never nervously. Overview and follow blend in one flight.
+- Route: brand colour with casing, drawn on along its length, the passed part fades, round corners. A soft light pulse travels along the part ahead.
+- The rider on the map: the atlas frame for (heading minus map bearing), current pitch and lean from road curvature. Constant screen size, about 72 px in follow mode, 44 px in overview. Movement interpolates position samples 5 s apart along the road, with easing at corners. At night a headlight cone lies on the road and falls off softly.
+
+DELIVERABLE
+design/v3/kit/index.html, self-contained: tab "المندوب" with the turntable, tab "الخريطة" with a 60-second loop through overview, flight in, follow with two real turns, signal lost, back, arrival. Switches for palette and day or night. The exports in design/v3/kit/export. A short README with how to rebuild and how Android would use the atlas.
+
+VERIFY, in this order
+1. Render the model at 12 angles, large, and at 44 and 72 px on the real map. Open the images. Compare with what a real motorcycle looks like: floating parts, intersecting limbs, hands off the bars, wheels not touching the ground, toy-like blocks. Fix and repeat at least three rounds; keep one contact sheet per round in design/v3/kit/shots (rider-round-1.png and so on).
+2. Screenshots of the map for every palette, day and night, overview and follow at 390x844, and one overview at 1440x900.
+3. Zero console errors and network requests, frame time over 20 s in follow mode: average and p95. WebGL in headless Chrome may be software rendered: say which renderer you measured.
+
+REPORT ALSO: what still looks weak in the model, honestly. Screenshot paths, atlas bytes, page size, OSM feature counts per layer.
