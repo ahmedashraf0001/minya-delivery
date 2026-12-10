@@ -1,0 +1,31 @@
+P1-db, FIX ROUND. The schema in supabase/ works and its gates pass, but a review broke rules the tests did not notice. Nothing is deployed or committed, so edit the existing five migrations in place. Read docs/ORDER_STATES.md, .agents/briefs/P1-db-body.txt and the current supabase/ code first. For every item write the test first and see it fail (RED), then fix (GREEN). Allowed paths: supabase/** and the root package.json.
+
+MUST FIX
+B1 approve_price overwrites budget_piastres with the quoted price, and an invented formula for prepaid orders then gives amount_due 0 although money is owed.
+   - budget_piastres never changes after the admin's approve. Store the customer's approval as approved_price_piastres (replaces price_approved; entering a new price clears it). mark_purchased needs quoted <= budget or approved_price_piastres = quoted.
+   - Remove the prepaid amount formula. Prepaid money belongs to phase 4: for a payment method other than cash, `offer` keeps the contract's confirmed-payment guard and then raises guard_failed:prepaid_not_available. The seed enables cash only.
+B2 Lock order. Everywhere: order, then offer, then courier, then shift. app.expire_offers must pick candidate order ids without locking, lock each order (SKIP LOCKED), then the offer, and check again that it is still pending and expired. Add a concurrency test with real committed sessions: accept_offer against expire_offers on the same expired-or-about-to-expire offer, at least 50 rounds, no 40P01, exactly one outcome each round.
+B3 Tests must fail when a rule is removed. Add:
+   - courier2 sending every courier action on courier1's active order gets not_found, and the same for customer2 on customer1's order.
+   - a literal list of the 43 expected transition rows (from, action, to, role, reason_required) written in the test and compared both ways with app.order_transitions. The success loop and the negative matrix use this literal list, not the table. A cell that expects transition_not_allowed does not accept not_found, except where the caller cannot see the order.
+   - courier_id and offer status after reassign, decline_offer, expire_offers and cancel.
+   - collected amount both below and above the due amount.
+   - the same idempotency key used by two different users.
+   - wrong JSON types in payloads.
+
+ALSO FIX
+S1 end_shift and offer race: both lock app.couriers for that courier first (after the order, for offer). Concurrency test: never an offered order for a courier without an open shift.
+S2 Limits per order: at creation store the effective maximum for this order in settings_snapshot (max_order_piastres, or first_order_max_piastres when it applies), with the delivery fee and the offer timeout. approve with a changed budget, and enter_price, refuse an amount above it with guard_failed:above_order_limit. Commands read the snapshot, not live settings, after creation.
+S3 RLS on app tables for a courier with only an offered order: no address row, no order_events, no attachments, matching what the views hide. A customer must not see the offered courier's id in events before accepted.
+S4 Phone: when auth.users.phone changes and is confirmed, profiles.phone follows by trigger. Test it.
+S5 Bound every price by the order limit so no raw "bigint out of range" can appear, and limit text: request 1000 characters, question, answer and reason 500, storage path 300. Attachment paths must start with "orders/" followed by the order id and a slash. Violations use invalid_payload:<key>.
+S6 claim_outbox: backoff base, cap and maximum attempts become arguments with defaults; after the maximum a row gets failed_at and is not claimed again. Test it.
+S7 allowed_actions leaves out accept_offer once the offer has expired. Other guards may still refuse a listed action: say so in README.md.
+S8 One definition for "active order state" and "courier may see the customer" (an immutable function or a column on a states table) used by policies, views, the index and commands. Remove the guard that can never fire, the two duplicate indexes (order_events on order_id, order_attachments on order_id) and the hardcoded NULL customer_phone if the contract allows dropping the column.
+S9 npm run db:test installs tests/concurrency dependencies with npm ci when they are missing, and each concurrency test creates its own rows.
+
+PROVE IT: after GREEN, apply each of these mutations one at a time to the local database, run db:test, confirm it fails, and undo it: remove the courier ownership check; keep courier_id on reassign; keep courier_id on expiry; change the collected comparison from <> to <; make idempotency ignore the user; flip one reason_required; approve_price writes the budget again. List each mutation with the test that caught it. Finish with a clean db:reset.
+
+GATES (all exit 0): npm run db:reset ; npm run db:test ; npx supabase db lint --level warning --schema api,app
+
+Never stop, remove or prune containers or volumes of other projects. Never link, log in or push. Keep temp files and npm cache under E:\minya-delivery\.agents\runs\tmp-db. Leave the local stack running.

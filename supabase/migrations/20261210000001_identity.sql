@@ -1,0 +1,182 @@
+-- Module 1: identity
+-- Extensions, schemas, default privilege hardening, cities, profiles, auth trigger.
+
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA extensions;
+
+CREATE SCHEMA IF NOT EXISTS app;
+CREATE SCHEMA IF NOT EXISTS api;
+
+-- Revoke default privileges so new objects are private until explicitly granted.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM PUBLIC, anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA app REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA app REVOKE ALL ON FUNCTIONS FROM PUBLIC, anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA app REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA api REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA api REVOKE ALL ON FUNCTIONS FROM PUBLIC, anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA api REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL ON SCHEMA public FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON SCHEMA app FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON SCHEMA api FROM PUBLIC, anon, authenticated;
+
+-- anon gets nothing on api, app, or public.
+-- authenticated gets USAGE on api (PostgREST exposed) and app/extensions (for security_invoker views).
+GRANT USAGE ON SCHEMA api TO authenticated, service_role;
+GRANT USAGE ON SCHEMA app TO authenticated, service_role;
+GRANT USAGE ON SCHEMA extensions TO authenticated, service_role;
+
+-- Cities
+CREATE TABLE app.cities (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL CONSTRAINT cities_name_non_empty CHECK (length(trim(name)) > 0),
+  slug text NOT NULL CONSTRAINT cities_slug_unique UNIQUE,
+  bounds extensions.geometry(Polygon, 4326),
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ix_cities_active ON app.cities (active);
+
+-- Profiles (1:1 with auth.users)
+CREATE TABLE app.profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  city_id uuid REFERENCES app.cities(id),
+  role text NOT NULL DEFAULT 'customer'
+    CONSTRAINT profiles_role_valid CHECK (role IN ('customer', 'admin', 'partner_manager', 'courier')),
+  name text NOT NULL DEFAULT '',
+  phone text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ix_profiles_city_id ON app.profiles (city_id);
+CREATE INDEX ix_profiles_role ON app.profiles (role);
+
+-- Role and city helpers (SECURITY DEFINER to avoid RLS recursion on app.profiles)
+CREATE FUNCTION app.current_user_role()
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT p.role
+  FROM app.profiles p
+  WHERE p.id = auth.uid();
+$$;
+
+REVOKE ALL ON FUNCTION app.current_user_role() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION app.current_user_role() TO authenticated, service_role;
+
+CREATE FUNCTION app.current_user_city_id()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT p.city_id
+  FROM app.profiles p
+  WHERE p.id = auth.uid();
+$$;
+
+REVOKE ALL ON FUNCTION app.current_user_city_id() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION app.current_user_city_id() TO authenticated, service_role;
+
+-- Trigger: every new auth.users row gets a profile with role = 'customer'.
+-- Role is never read from user metadata.
+CREATE FUNCTION app.handle_new_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  INSERT INTO app.profiles (id, role, name, phone)
+  VALUES (
+    NEW.id,
+    'customer',
+    COALESCE(NULLIF(trim(NEW.raw_user_meta_data ->> 'name'), ''), ''),
+    NEW.phone
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION app.handle_new_user() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER trg_auth_users_create_profile
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION app.handle_new_user();
+
+-- Trigger: sync auth.users.phone to app.profiles.phone when phone changes and is confirmed.
+CREATE FUNCTION app.handle_user_phone_sync()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.phone_confirmed_at IS NOT NULL
+     AND (
+       NEW.phone IS DISTINCT FROM OLD.phone
+       OR NEW.phone_confirmed_at IS DISTINCT FROM OLD.phone_confirmed_at
+     )
+  THEN
+    UPDATE app.profiles
+    SET phone = NEW.phone,
+        updated_at = now()
+    WHERE id = NEW.id
+      AND phone IS DISTINCT FROM NEW.phone;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION app.handle_user_phone_sync() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER trg_auth_users_sync_phone
+  AFTER UPDATE OF phone, phone_confirmed_at ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION app.handle_user_phone_sync();
+
+-- RLS on identity tables
+ALTER TABLE app.cities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.cities FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY cities_select_authenticated
+  ON app.cities
+  FOR SELECT
+  TO authenticated
+  USING (active = true OR app.current_user_role() = 'admin');
+
+ALTER TABLE app.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.profiles FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY profiles_select_self
+  ON app.profiles
+  FOR SELECT
+  TO authenticated
+  USING (id = (SELECT auth.uid()));
+
+CREATE POLICY profiles_select_admin
+  ON app.profiles
+  FOR SELECT
+  TO authenticated
+  USING (
+    app.current_user_role() = 'admin'
+    AND (app.current_user_city_id() IS NULL OR city_id = app.current_user_city_id() OR city_id IS NULL)
+  );
+
+-- Read-only SELECT privileges for authenticated (needed by security_invoker views; RLS filters rows)
+GRANT SELECT ON app.cities, app.profiles TO authenticated;
+GRANT ALL ON app.cities, app.profiles TO service_role;
