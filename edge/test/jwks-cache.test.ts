@@ -121,7 +121,7 @@ describe("F3 JWKS cache cannot be used against us", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("forced refreshes for a legitimately rotated key are at least 60 s apart", async () => {
+  it("K3: forced refreshes for a legitimately rotated key are at least 10 s apart", async () => {
     const oldKey = await makeKey("kid-old");
     const newKey = await makeKey("kid-new");
     let keys = [oldKey.jwk];
@@ -138,10 +138,10 @@ describe("F3 JWKS cache cannot be used against us", () => {
 
     const unknown = await makeKey("kid-unknown");
     const probe = await sign(unknown.privateKey, "kid-unknown", {});
-    vi.setSystemTime(START_MS + 40_000);
+    vi.setSystemTime(START_MS + 15_000);
     expect((await verify(provider, probe)).ok).toBe(false);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-    vi.setSystemTime(START_MS + 71_000);
+    vi.setSystemTime(START_MS + 21_000);
     expect((await verify(provider, probe)).ok).toBe(false);
     expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
@@ -174,9 +174,9 @@ describe("F3 JWKS cache cannot be used against us", () => {
     expect(fetchSpy.mock.calls.length).toBe(afterFirstFailure + 1);
   });
 
-  it("stops trusting cached keys after 24 h of upstream outage", async () => {
-    const trusted = await makeKey("kid-24h");
-    const token = await sign(trusted.privateKey, "kid-24h", { exp: Math.floor(START_MS / 1000) + 3 * 86_400 });
+  it("K3: stops trusting cached keys after default 1 h of upstream outage and honors configurable maxStaleMs", async () => {
+    const trusted = await makeKey("kid-1h");
+    const token = await sign(trusted.privateKey, "kid-1h", { exp: Math.floor(START_MS / 1000) + 3 * 86_400 });
     let up = true;
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       up ? jwksResponse([trusted.jwk]) : new Response("down", { status: 503 }),
@@ -185,11 +185,22 @@ describe("F3 JWKS cache cannot be used against us", () => {
     expect((await verify(provider, token)).ok).toBe(true);
 
     up = false;
-    vi.setSystemTime(START_MS + 23 * 3_600_000);
+    vi.setSystemTime(START_MS + 55 * 60_000);
     expect((await verify(provider, token)).ok).toBe(true);
-    vi.setSystemTime(START_MS + 25 * 3_600_000);
+    vi.setSystemTime(START_MS + 61 * 60_000);
     const res = await verify(provider, token);
     expect(res).toEqual({ ok: false, reason: "jwks_unavailable" });
+
+    // Custom maxStaleMs (10 minutes)
+    up = true;
+    vi.setSystemTime(START_MS);
+    const customProvider = new CachedJwksProvider(JWKS_URL, { maxStaleMs: 10 * 60_000 });
+    expect((await verify(customProvider, token)).ok).toBe(true);
+    up = false;
+    vi.setSystemTime(START_MS + 9 * 60_000);
+    expect((await verify(customProvider, token)).ok).toBe(true);
+    vi.setSystemTime(START_MS + 11 * 60_000);
+    expect(await verify(customProvider, token)).toEqual({ ok: false, reason: "jwks_unavailable" });
   });
 });
 

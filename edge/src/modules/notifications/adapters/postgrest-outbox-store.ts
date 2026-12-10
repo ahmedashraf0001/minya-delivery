@@ -53,6 +53,11 @@ export class PostgrestOutboxStore implements OutboxStore, DeviceTokenStore {
     return typeof res === "number" ? res : 0;
   }
 
+  async pruneDisabledTokens(): Promise<number> {
+    const res = await this.rpc("prune_disabled_device_tokens", {});
+    return typeof res === "number" ? res : 0;
+  }
+
   private async rpc(
     fnName: string,
     body: Record<string, unknown>,

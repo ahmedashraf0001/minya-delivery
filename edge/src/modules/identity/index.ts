@@ -1,6 +1,7 @@
 export {
   CachedJwksProvider,
   WebCryptoJwtSignatureVerifier,
+  type CachedJwksProviderOptions,
 } from "./adapters/jwks-verifier.js";
 export { SmsRateLimiter } from "./adapters/sms-rate-limiter-do.js";
 export { ConfiguredSmsSender } from "./adapters/sms-sender-configured.js";
@@ -8,6 +9,7 @@ export { LocalSmsSender } from "./adapters/sms-sender-local.js";
 export { StandardWebhookVerifier } from "./adapters/webhook-verifier.js";
 export { handleSendSmsHook } from "./application/handle-send-sms.js";
 export { issueRealtimeTicket } from "./application/issue-ticket.js";
+export { SmsNotSentError } from "./application/ports.js";
 export type {
   JwkKey,
   JwksProvider,

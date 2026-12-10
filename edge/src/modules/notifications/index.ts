@@ -75,8 +75,10 @@ export async function runOutboxRelayForEnv(env: Env): Promise<RelaySummary> {
   return coalescedRelay();
 }
 
-export async function runScheduledForEnv(
-  env: Env,
-): Promise<{ expiredOffers: number; relay: RelaySummary }> {
+export async function runScheduledForEnv(env: Env): Promise<{
+  expiredOffers: number;
+  prunedDeviceTokens: number;
+  relay: RelaySummary;
+}> {
   return runScheduledMaintenanceUseCase(buildRelayDeps(env));
 }

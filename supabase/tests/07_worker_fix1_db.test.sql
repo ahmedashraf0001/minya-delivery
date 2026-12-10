@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(39);
+SELECT plan(46);
 
 CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
 RETURNS void LANGUAGE plpgsql AS $$
@@ -111,6 +111,37 @@ SELECT is(
   (SELECT phone FROM app.profiles WHERE id = '99990000-0000-4000-8000-000000000071'),
   '+201077770004',
   'F2: app.profiles trigger canonicalizes direct phone write to +20...'
+);
+
+-- K2: strange phone in auth.users never aborts sign-up trigger; CHECK uses ^\+[1-9][0-9]{6,14}$
+INSERT INTO auth.users (
+  id, instance_id, aud, role, email, phone, phone_confirmed_at,
+  confirmation_token, recovery_token, email_change, email_change_token_new,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+)
+VALUES (
+  '99990000-0000-4000-8000-000000000072',
+  '00000000-0000-4000-8000-000000000000',
+  'authenticated', 'authenticated', 'strangephone@dev.local',
+  'not-a-phone-!!!', NULL, '', '', '', '',
+  '{}', '{"name":"Strange Phone"}', now(), now()
+);
+
+SELECT is(
+  (SELECT phone FROM app.profiles WHERE id = '99990000-0000-4000-8000-000000000072'),
+  NULL::text,
+  'K2: strange phone in auth.users does not abort sign-up trigger and stores NULL'
+);
+
+SELECT ok(
+  (
+    SELECT position('^\+[1-9][0-9]{6,14}$' in pg_get_constraintdef(c.oid)) > 0
+    FROM pg_constraint c
+    JOIN pg_class r ON r.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = r.relnamespace
+    WHERE n.nspname = 'app' AND r.relname = 'profiles' AND c.conname = 'profiles_phone_canonical'
+  ),
+  'K2: profiles_phone_canonical CHECK uses ^\+[1-9][0-9]{6,14}$'
 );
 
 -- ============================================================
@@ -257,6 +288,12 @@ SELECT is(
   'H1: register_device_token keeps at most 5 active tokens per user'
 );
 
+SELECT is(
+  (SELECT count(*)::int FROM app.device_tokens WHERE user_id = '30000000-0000-4000-8000-000000000011'),
+  5,
+  'K7: register_device_token deletes surplus rows over 5 instead of disabling them'
+);
+
 -- Move token to another user who registers it
 SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000012');
 SELECT ok(
@@ -336,6 +373,42 @@ SELECT is(
   'H1: service_role lists active tokens and disables unregistered tokens'
 );
 
+-- K7: prune_disabled_device_tokens deletes disabled rows older than 30 days, keeps newer disabled & active rows
+UPDATE app.device_tokens
+SET disabled_at = now() - interval '31 days'
+WHERE token = 'tok-c1-2';
+
+UPDATE app.device_tokens
+SET disabled_at = now() - interval '29 days'
+WHERE token = 'tok-c1-3';
+
+SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000001');
+SELECT throws_ok($$SELECT api.prune_disabled_device_tokens()$$, '42501', NULL, 'K7: authenticated denied on api.prune_disabled_device_tokens');
+SELECT pg_temp.reset_actor();
+
+SELECT pg_temp.act_as_anon();
+SELECT throws_ok($$SELECT api.prune_disabled_device_tokens()$$, '42501', NULL, 'K7: anon denied on api.prune_disabled_device_tokens');
+SELECT pg_temp.reset_actor();
+
+DO $$
+DECLARE
+  v_pruned int;
+BEGIN
+  EXECUTE 'SET LOCAL ROLE service_role';
+  v_pruned := api.prune_disabled_device_tokens();
+  INSERT INTO pg_temp.ctx VALUES ('k7_pruned', v_pruned::text);
+  EXECUTE 'RESET ROLE';
+END $$;
+
+SELECT is(
+  (SELECT v FROM pg_temp.ctx WHERE k = 'k7_pruned') || '|' ||
+  (SELECT count(*)::int FROM app.device_tokens WHERE token = 'tok-c1-2')::text || '|' ||
+  (SELECT count(*)::int FROM app.device_tokens WHERE token = 'tok-c1-3')::text || '|' ||
+  (SELECT count(*)::int FROM app.device_tokens WHERE token = 'tok-c1-4')::text,
+  '1|0|1|1',
+  'K7: prune_disabled_device_tokens deletes disabled rows older than 30 days and keeps newer disabled and active rows'
+);
+
 -- ============================================================
 -- H2: api.order_detail(p_order_id) visibility across roles & states
 -- ============================================================
@@ -370,6 +443,53 @@ SELECT is(
   ),
   true,
   'H2: courier sees offered order with zone/street only, no customer phone/landmark/point'
+);
+
+-- K6: for courier with an offered order, api.order_detail returns exact fields of api.courier_current_offer, others NULL
+SELECT is(
+  (
+    SELECT (
+      d.id = c.id
+      AND d.city_id = c.city_id
+      AND d.state = c.state
+      AND d.version = c.version
+      AND d.offer_id = c.offer_id
+      AND d.offer_expires_at = c.offer_expires_at
+      AND d.zone_id = c.zone_id
+      AND d.zone_name = c.zone_name
+      AND d.address_street = c.address_street
+      AND d.request_text = c.request_text
+      AND d.purchase_place_text IS NOT DISTINCT FROM c.purchase_place_text
+      AND d.budget_piastres = c.budget_piastres
+      AND d.delivery_fee_piastres = c.delivery_fee_piastres
+      AND d.payment_method = c.payment_method
+      AND d.allowed_actions = c.allowed_actions
+      AND d.created_at = c.created_at
+      AND d.updated_at = c.updated_at
+      AND d.customer_id IS NULL
+      AND d.customer_name IS NULL
+      AND d.customer_phone IS NULL
+      AND d.courier_id IS NULL
+      AND d.courier_name IS NULL
+      AND d.courier_phone IS NULL
+      AND d.address_id IS NULL
+      AND d.address_landmark IS NULL
+      AND d.address_point IS NULL
+      AND d.purchase_point IS NULL
+      AND d.quoted_price_piastres IS NULL
+      AND d.approved_price_piastres IS NULL
+      AND d.payment_state IS NULL
+      AND d.needs_clarification IS NULL
+      AND d.question IS NULL
+      AND d.answer IS NULL
+      AND d.amount_due_piastres IS NULL
+      AND d.collected_piastres IS NULL
+    )
+    FROM api.order_detail((SELECT v::uuid FROM pg_temp.ctx WHERE k = 'h2_o')) d
+    JOIN api.courier_current_offer c ON c.id = d.id
+  ),
+  true,
+  'K6: courier offered order_detail returns exact courier_current_offer fields and NULL for all other columns'
 );
 SELECT pg_temp.reset_actor();
 

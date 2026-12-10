@@ -1341,6 +1341,9 @@ CREATE INDEX ix_device_tokens_user_id ON app.device_tokens (user_id, updated_at 
 CREATE INDEX ix_device_tokens_user_active
   ON app.device_tokens (user_id, updated_at DESC)
   WHERE disabled_at IS NULL;
+CREATE INDEX ix_device_tokens_disabled_at
+  ON app.device_tokens (disabled_at)
+  WHERE disabled_at IS NOT NULL;
 
 ALTER TABLE app.device_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.device_tokens FORCE ROW LEVEL SECURITY;
@@ -1392,10 +1395,8 @@ BEGIN
       disabled_at = NULL
   RETURNING * INTO v_row;
 
-  -- Keep at most 5 active tokens per user (disable oldest beyond 5)
-  UPDATE app.device_tokens
-  SET disabled_at = now(),
-      updated_at = now()
+  -- Keep at most 5 active tokens per user (delete surplus rows over 5)
+  DELETE FROM app.device_tokens
   WHERE id IN (
     SELECT dt.id
     FROM app.device_tokens dt
@@ -1500,6 +1501,39 @@ $$;
 
 REVOKE ALL ON FUNCTION api.disable_device_tokens(text[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION api.disable_device_tokens(text[]) TO service_role;
+
+CREATE FUNCTION app.prune_disabled_device_tokens(p_now timestamptz DEFAULT now())
+RETURNS int
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_deleted int;
+BEGIN
+  DELETE FROM app.device_tokens
+  WHERE disabled_at IS NOT NULL
+    AND disabled_at <= p_now - interval '30 days';
+
+  GET DIAGNOSTICS v_deleted = ROW_COUNT;
+  RETURN v_deleted;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION app.prune_disabled_device_tokens(timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION app.prune_disabled_device_tokens(timestamptz) TO service_role;
+
+CREATE FUNCTION api.prune_disabled_device_tokens()
+RETURNS int
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT app.prune_disabled_device_tokens(now());
+$$;
+
+REVOKE ALL ON FUNCTION api.prune_disabled_device_tokens() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.prune_disabled_device_tokens() TO service_role;
 
 -- ============================================================
 -- H2: api.order_detail(p_order_id) — single-call role-scoped order detail
@@ -1681,7 +1715,7 @@ BEGIN
       CASE WHEN app.courier_can_see_customer(o.state) THEN o.customer_id ELSE NULL::uuid END AS customer_id,
       CASE WHEN app.courier_can_see_customer(o.state) THEN cust.name ELSE NULL::text END AS customer_name,
       CASE WHEN app.courier_can_see_customer(o.state) THEN cust.phone ELSE NULL::text END AS customer_phone,
-      o.courier_id,
+      CASE WHEN o.state = 'offered' THEN NULL::uuid ELSE o.courier_id END AS courier_id,
       NULL::text AS courier_name,
       NULL::text AS courier_phone,
       CASE WHEN o.state = 'offered' THEN dof.id ELSE NULL::uuid END AS offer_id,
@@ -1709,15 +1743,15 @@ BEGIN
       END AS purchase_point,
       o.budget_piastres,
       o.delivery_fee_piastres,
-      o.quoted_price_piastres,
-      o.approved_price_piastres,
+      CASE WHEN o.state = 'offered' THEN NULL::bigint ELSE o.quoted_price_piastres END AS quoted_price_piastres,
+      CASE WHEN o.state = 'offered' THEN NULL::bigint ELSE o.approved_price_piastres END AS approved_price_piastres,
       o.payment_method,
-      o.payment_state,
-      o.needs_clarification,
+      CASE WHEN o.state = 'offered' THEN NULL::text ELSE o.payment_state END AS payment_state,
+      CASE WHEN o.state = 'offered' THEN NULL::boolean ELSE o.needs_clarification END AS needs_clarification,
       NULL::text AS question,
       NULL::text AS answer,
-      o.amount_due_piastres,
-      o.collected_piastres,
+      CASE WHEN o.state = 'offered' THEN NULL::bigint ELSE o.amount_due_piastres END AS amount_due_piastres,
+      CASE WHEN o.state = 'offered' THEN NULL::bigint ELSE o.collected_piastres END AS collected_piastres,
       app.order_allowed_actions(
         o.id, o.state, o.customer_id, o.courier_id, o.city_id,
         o.needs_clarification, o.quoted_price_piastres, o.budget_piastres,

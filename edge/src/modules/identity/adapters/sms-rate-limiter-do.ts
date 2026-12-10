@@ -188,14 +188,9 @@ export class SmsRateLimiter extends DurableObject<Env> implements SmsGuard {
     return result;
   }
 
-  async releaseSmsQuotaAndWebhook(
-    webhookId: string,
-    rollback: SmsQuotaRollback,
-  ): Promise<void> {
+  async releaseSmsQuota(rollback: SmsQuotaRollback): Promise<void> {
     const sql = this.ctx.storage.sql;
     this.ctx.storage.transactionSync(() => {
-      sql.exec("DELETE FROM seen_webhooks WHERE webhook_id = ?", webhookId);
-
       const phoneRows = sql
         .exec<{ last_sent_ms: number; day_key: string; day_count: number }>(
           "SELECT last_sent_ms, day_key, day_count FROM phone_limits WHERE phone = ?",

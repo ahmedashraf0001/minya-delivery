@@ -1,3 +1,11 @@
+// LOCAL DEVELOPMENT & TESTING ONLY — NEVER run `supabase config push` with this file.
+// The hosted Supabase project MUST be configured separately with:
+//   - HTTPS Send-SMS hook address (https://<worker-host>/v1/hooks/send-sms)
+//   - Its own dedicated Send-SMS hook secret (never reused from local or any other service)
+//   - No Twilio block
+//   - CAPTCHA enabled (Turnstile or hCaptcha) before sign-up opens
+//   - Real production site_url and additional_redirect_urls
+//   - Default auth.email.max_frequency and auth.sms.max_frequency (not 1s)
 {
   "$schema": "https://supabase.com/schemas/config/v1.json",
   // For detailed configuration reference documentation, visit:
@@ -270,13 +278,14 @@
       // Controls the minimum amount of time that must pass before sending another sms otp.
       "max_frequency": "1s",
 
-      // Supabase CLI requires one SMS provider block enabled to set GOTRUE_EXTERNAL_PHONE_ENABLED=true;
-      // with auth.hook.send_sms.enabled=true, GoTrue routes all OTPs to the hook and never calls Twilio.
+      // Local-only workaround: Supabase CLI disables phone login ("no SMS provider is enabled")
+      // unless one SMS provider block is enabled. With auth.hook.send_sms.enabled=true, GoTrue
+      // routes all OTPs to the hook and never calls Twilio. Do NOT reuse SEND_SMS_HOOK_SECRET here.
       "twilio": {
         "enabled": true,
         "account_sid": "AC00000000000000000000000000000000",
         "message_service_sid": "MG00000000000000000000000000000000",
-        "auth_token": "env(SEND_SMS_HOOK_SECRET)"
+        "auth_token": "local-unused-twilio-token"
       }
     },
 

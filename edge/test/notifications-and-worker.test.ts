@@ -370,6 +370,57 @@ describe("W5 Notifications: outbox parsing, relay isolation, push adapters", () 
     expect(runs).toBeLessThanOrEqual(2);
   });
 
+  it("K5: trigger arriving in the microtask window right as active run finishes is never lost", async () => {
+    const { createCoalescedRelayRunner } = await import("../src/modules/notifications/index.js");
+    let runs = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const runner = createCoalescedRelayRunner(async () => {
+      runs += 1;
+      if (runs === 1) await gate;
+      return runs;
+    });
+
+    const p1 = runner();
+    let p2: Promise<number> | undefined;
+    // Queue a trigger right in the microtask window after run() resolves and execute() exits its loop,
+    // before any trailing .finally() handler could clear `active`.
+    gate.then(() => {
+      queueMicrotask(() => {
+        p2 = runner();
+      });
+    });
+
+    release();
+    await p1;
+    await p2;
+    expect(runs).toBe(2);
+  });
+
+  it("K7: scheduled maintenance prunes disabled device tokens older than 30 days", async () => {
+    const store: OutboxStore = {
+      claimOutbox: vi.fn(async () => []),
+      markDelivered: vi.fn(async () => 0),
+      failOutbox: vi.fn(async () => 0),
+      expireOffers: vi.fn(async () => 0),
+    };
+    const deviceTokenStore = {
+      getActiveTokensForUsers: vi.fn(async () => []),
+      disableTokens: vi.fn(async () => 0),
+      pruneDisabledTokens: vi.fn(async () => 3),
+    };
+    const res = await runScheduledMaintenanceUseCase({
+      store,
+      publisher: { publishEvent: vi.fn(async () => {}) },
+      pushSender: new NoopPushSender(),
+      deviceTokenStore,
+    });
+    expect(deviceTokenStore.pruneDisabledTokens).toHaveBeenCalledTimes(1);
+    expect((res as { prunedDeviceTokens?: number }).prunedDeviceTokens).toBe(3);
+  });
+
   it("NoopPushSender logs push_disabled once; FcmPushSender exchanges RS256 JWT and sends PII-free data message", async () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     const noop = new NoopPushSender();

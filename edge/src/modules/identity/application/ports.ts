@@ -27,6 +27,16 @@ export interface JwtSignatureVerifier {
   ): Promise<boolean>;
 }
 
+export class SmsNotSentError extends Error {
+  readonly code: string;
+
+  constructor(code: string) {
+    super(code);
+    this.name = "SmsNotSentError";
+    this.code = code;
+  }
+}
+
 export interface SmsSender {
   sendOtp(phone: string, otp: string): Promise<void>;
 }
@@ -59,10 +69,7 @@ export interface SmsGuard {
     nowMs: number,
     globalDailyLimit: number,
   ): Promise<SmsRateLimitResult>;
-  releaseSmsQuotaAndWebhook(
-    webhookId: string,
-    rollback: SmsQuotaRollback,
-  ): Promise<void>;
+  releaseSmsQuota(rollback: SmsQuotaRollback): Promise<void>;
 }
 
 export interface WebhookSignatureVerifier {

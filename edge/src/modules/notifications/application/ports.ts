@@ -18,6 +18,7 @@ export interface DeviceTokenRecord {
 export interface DeviceTokenStore {
   getActiveTokensForUsers(userIds: string[]): Promise<DeviceTokenRecord[]>;
   disableTokens(tokens: string[]): Promise<number>;
+  pruneDisabledTokens?(): Promise<number>;
 }
 
 export interface RealtimeEventPublisher {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
@@ -298,8 +298,20 @@ async function apiJson<T = Record<string, unknown>>(
 }
 
 function getSendSmsHookSecretFromStack(): string {
-  if (process.env.SEND_SMS_HOOK_SECRET) {
-    return process.env.SEND_SMS_HOOK_SECRET;
+  if (process.env.SEND_SMS_HOOK_SECRET?.trim()) {
+    return process.env.SEND_SMS_HOOK_SECRET.trim();
+  }
+  const envLocalPath = path.join(REPO_ROOT, "supabase", ".env.local");
+  if (existsSync(envLocalPath)) {
+    const content = readFileSync(envLocalPath, "utf8");
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      if (line.startsWith("SEND_SMS_HOOK_SECRET=")) {
+        const value = line.slice("SEND_SMS_HOOK_SECRET=".length).trim();
+        if (value) return value;
+      }
+    }
   }
   const envDump = execFileSync(
     "docker",
@@ -318,7 +330,7 @@ function getSendSmsHookSecretFromStack(): string {
     }
   }
   throw new Error(
-    "SEND_SMS_HOOK_SECRET not set and GOTRUE_HOOK_SEND_SMS_SECRETS not configured in supabase_auth_minya-delivery",
+    "SEND_SMS_HOOK_SECRET not set, not found in supabase/.env.local, and GOTRUE_HOOK_SEND_SMS_SECRETS not configured in supabase_auth_minya-delivery",
   );
 }
 

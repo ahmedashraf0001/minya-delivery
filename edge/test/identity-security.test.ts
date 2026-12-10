@@ -1,5 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import canonicalPhoneCases from "../../supabase/tests/canonical-phone-cases.json";
+import { ConfiguredSmsSender } from "../src/modules/identity/adapters/sms-sender-configured.js";
 import { StandardWebhookVerifier } from "../src/modules/identity/adapters/webhook-verifier.js";
 import { handleSendSmsHook } from "../src/modules/identity/application/handle-send-sms.js";
 import type {
@@ -9,7 +11,7 @@ import type {
   SmsSender,
 } from "../src/modules/identity/application/ports.js";
 import { verifySupabaseToken } from "../src/modules/identity/application/verify-token.js";
-import { isEgyptianMobile } from "../src/modules/identity/domain/phone.js";
+import { canonicalizePhone, isEgyptianMobile } from "../src/modules/identity/domain/phone.js";
 
 const enc = new TextEncoder();
 
@@ -463,38 +465,89 @@ describe("W7 Send-SMS Webhook Security, Egyptian phone validation, and limits", 
     expect(r2.status).toBe(429);
   });
 
-  it("G5: when SMS provider fails, gives back 60s window, daily counts, and webhook id", async () => {
-    const guard = makeRealSmsGuard();
-    let shouldFail = true;
-    const sender: SmsSender = {
-      sendOtp: vi.fn(async () => {
-        if (shouldFail) throw new Error("provider_down");
-      }),
-    };
+  it("K2: canonicalizePhone matches every case in the shared table", () => {
+    for (const c of canonicalPhoneCases) {
+      expect(canonicalizePhone(c.input), `input=${JSON.stringify(c.input)}`).toBe(c.expected);
+    }
+  });
+
+  it("K4: refunds SMS quota only on typed certainly-not-sent errors, keeps quota on timeouts/unknown errors, and keeps webhook id used in every case", async () => {
     const nowSec = 1_750_000_000;
     const body = JSON.stringify({
-      user: { id: "u-g5", phone: "+201066661234" },
+      user: { id: "u-k4", phone: "+201066661234" },
       sms: { otp: "777888" },
     });
-    const h1 = await signStandardWebhook(WEBHOOK_SECRET, "g5-retry-id", nowSec, body);
 
-    // Attempt 1 fails at provider -> 502
-    const rFail = await handleSendSmsHook(
-      { headers: h1, rawBody: body },
-      { webhookVerifier, guard, sender },
+    // Case 1: typed certainly-not-sent error (ConfiguredSmsSender -> not_configured)
+    // refunds quota so a NEW webhook-id immediately succeeds, while the old webhook-id stays used (401).
+    const guard1 = makeRealSmsGuard();
+    const hNotSent = await signStandardWebhook(WEBHOOK_SECRET, "k4-not-sent-1", nowSec, body);
+    const rNotSent = await handleSendSmsHook(
+      { headers: hNotSent, rawBody: body },
+      { webhookVerifier, guard: guard1, sender: new ConfiguredSmsSender("victorylink") },
       { secret: WEBHOOK_SECRET, globalDailyLimit: 1 },
       nowSec * 1000,
     );
-    expect(rFail.status).toBe(502);
+    expect(rNotSent.status).toBe(503);
 
-    // Attempt 2 immediately with SAME webhook-id succeeds (webhook id, 60s window, phone & global daily counts all refunded)
-    shouldFail = false;
-    const rRetry = await handleSendSmsHook(
-      { headers: h1, rawBody: body },
-      { webhookVerifier, guard, sender },
+    // Same webhook-id must stay used -> 401
+    const okSender: SmsSender = { sendOtp: vi.fn(async () => {}) };
+    const rReplayAfterNotSent = await handleSendSmsHook(
+      { headers: hNotSent, rawBody: body },
+      { webhookVerifier, guard: guard1, sender: okSender },
       { secret: WEBHOOK_SECRET, globalDailyLimit: 1 },
       (nowSec + 1) * 1000,
     );
-    expect(rRetry.status).toBe(200);
+    expect(rReplayAfterNotSent.status).toBe(401);
+
+    // New webhook-id succeeds immediately because quota was refunded
+    const hFreshAfterNotSent = await signStandardWebhook(WEBHOOK_SECRET, "k4-not-sent-2", nowSec + 1, body);
+    const rFreshAfterNotSent = await handleSendSmsHook(
+      { headers: hFreshAfterNotSent, rawBody: body },
+      { webhookVerifier, guard: guard1, sender: okSender },
+      { secret: WEBHOOK_SECRET, globalDailyLimit: 1 },
+      (nowSec + 1) * 1000,
+    );
+    expect(rFreshAfterNotSent.status).toBe(200);
+
+    // Case 2: unknown error / timeout keeps quota AND keeps webhook-id used
+    for (const [label, err] of [
+      ["timeout", new DOMException("The operation timed out", "TimeoutError")],
+      ["unknown", new Error("provider_down")],
+    ] as const) {
+      const guard = makeRealSmsGuard();
+      const failingSender: SmsSender = {
+        sendOtp: vi.fn(async () => {
+          throw err;
+        }),
+      };
+      const h1 = await signStandardWebhook(WEBHOOK_SECRET, `k4-${label}-1`, nowSec, body);
+      const rFail = await handleSendSmsHook(
+        { headers: h1, rawBody: body },
+        { webhookVerifier, guard, sender: failingSender },
+        { secret: WEBHOOK_SECRET, globalDailyLimit: 1 },
+        nowSec * 1000,
+      );
+      expect(rFail.status).toBe(502);
+
+      // Replaying same webhook-id -> 401
+      const rReplay = await handleSendSmsHook(
+        { headers: h1, rawBody: body },
+        { webhookVerifier, guard, sender: okSender },
+        { secret: WEBHOOK_SECRET, globalDailyLimit: 1 },
+        (nowSec + 1) * 1000,
+      );
+      expect(rReplay.status).toBe(401);
+
+      // New webhook-id -> 429 because quota was KEPT
+      const h2 = await signStandardWebhook(WEBHOOK_SECRET, `k4-${label}-2`, nowSec + 1, body);
+      const rKept = await handleSendSmsHook(
+        { headers: h2, rawBody: body },
+        { webhookVerifier, guard, sender: okSender },
+        { secret: WEBHOOK_SECRET, globalDailyLimit: 1 },
+        (nowSec + 1) * 1000,
+      );
+      expect(rKept.status).toBe(429);
+    }
   });
 });

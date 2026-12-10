@@ -54,10 +54,18 @@ function getJwksProvider(env: Env): CachedJwksProvider {
   const url =
     env.SUPABASE_JWKS_URL ||
     `${env.SUPABASE_URL.replace(/\/+$/, "")}/auth/v1/.well-known/jwks.json`;
-  let provider = jwksProviders.get(url);
+  const parsedStaleSec = env.JWKS_MAX_STALE_SECONDS
+    ? Number(env.JWKS_MAX_STALE_SECONDS)
+    : Number.NaN;
+  const maxStaleMs =
+    Number.isFinite(parsedStaleSec) && parsedStaleSec > 0
+      ? parsedStaleSec * 1000
+      : undefined;
+  const cacheKey = `${url}|${maxStaleMs ?? "default"}`;
+  let provider = jwksProviders.get(cacheKey);
   if (!provider) {
-    provider = new CachedJwksProvider(url);
-    jwksProviders.set(url, provider);
+    provider = new CachedJwksProvider(url, { maxStaleMs });
+    jwksProviders.set(cacheKey, provider);
   }
   return provider;
 }

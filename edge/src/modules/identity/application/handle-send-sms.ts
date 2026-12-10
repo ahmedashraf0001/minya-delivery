@@ -5,10 +5,11 @@ import {
   parseSendSmsPayload,
   parseWebhookHeaders,
 } from "../domain/sms-webhook.js";
-import type {
-  SmsGuard,
-  SmsSender,
-  WebhookSignatureVerifier,
+import {
+  SmsNotSentError,
+  type SmsGuard,
+  type SmsSender,
+  type WebhookSignatureVerifier,
 } from "./ports.js";
 
 export interface SendSmsHookConfig {
@@ -86,7 +87,7 @@ export async function handleSendSmsHook(
   }
 
   const phone = canonicalizePhone(payload.phone);
-  if (!isEgyptianMobile(phone)) {
+  if (!phone || !isEgyptianMobile(phone)) {
     return hookError(400, "invalid_egyptian_mobile");
   }
 
@@ -102,10 +103,11 @@ export async function handleSendSmsHook(
   try {
     await deps.sender.sendOtp(phone, payload.otp);
   } catch (err) {
-    await deps.guard.releaseSmsQuotaAndWebhook(webhookId, quota.rollback);
-    const code = err instanceof Error ? err.message : "sms_send_failed";
-    if (code === "not_configured" || code === "local_sms_forbidden") {
-      return hookError(503, code);
+    if (err instanceof SmsNotSentError) {
+      await deps.guard.releaseSmsQuota(quota.rollback);
+      if (err.code === "not_configured" || err.code === "local_sms_forbidden") {
+        return hookError(503, err.code);
+      }
     }
     return hookError(502, "sms_send_failed");
   }

@@ -51,7 +51,7 @@ CREATE TABLE app.profiles (
     CONSTRAINT profiles_role_valid CHECK (role IN ('customer', 'admin', 'partner_manager', 'courier')),
   name text NOT NULL DEFAULT '',
   phone text
-    CONSTRAINT profiles_phone_canonical CHECK (phone IS NULL OR phone ~ '^\+[0-9]+$'),
+    CONSTRAINT profiles_phone_canonical CHECK (phone IS NULL OR phone ~ '^\+[1-9][0-9]{6,14}$'),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -90,8 +90,9 @@ $$;
 REVOKE ALL ON FUNCTION app.current_user_city_id() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION app.current_user_city_id() TO authenticated, service_role;
 
--- Canonical phone helper: ensures app.profiles.phone always stores +<digits> (e.g. +20...),
--- whether GoTrue writes digits without '+' or with '+'.
+-- Canonical phone helper: strips spaces, dashes and brackets; leading 00 -> +;
+-- Egyptian local 01XXXXXXXXX -> +201XXXXXXXXX; digits-only E.164 -> +digits;
+-- returns NULL for anything that does not match ^\+[1-9][0-9]{6,14}$.
 CREATE FUNCTION app.canonical_phone(p_phone text)
 RETURNS text
 LANGUAGE plpgsql
@@ -101,17 +102,24 @@ AS $$
 DECLARE
   v_clean text;
 BEGIN
-  v_clean := NULLIF(trim(COALESCE(p_phone, '')), '');
-  IF v_clean IS NULL THEN
+  IF p_phone IS NULL THEN
     RETURN NULL;
   END IF;
-  IF left(v_clean, 1) = '+' THEN
+  v_clean := pg_catalog.regexp_replace(p_phone, '[\s\-\(\)\[\]]+', '', 'g');
+  IF v_clean = '' THEN
+    RETURN NULL;
+  END IF;
+  IF left(v_clean, 2) = '00' THEN
+    v_clean := '+' || substr(v_clean, 3);
+  ELSIF v_clean ~ '^01[0-9]{9}$' THEN
+    v_clean := '+20' || substr(v_clean, 2);
+  ELSIF left(v_clean, 1) <> '+' AND v_clean ~ '^[1-9][0-9]{6,14}$' THEN
+    v_clean := '+' || v_clean;
+  END IF;
+  IF v_clean ~ '^\+[1-9][0-9]{6,14}$' THEN
     RETURN v_clean;
   END IF;
-  IF v_clean ~ '^[0-9]+$' THEN
-    RETURN '+' || v_clean;
-  END IF;
-  RETURN v_clean;
+  RETURN NULL;
 END;
 $$;
 

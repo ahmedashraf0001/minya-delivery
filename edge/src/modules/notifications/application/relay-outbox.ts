@@ -161,12 +161,20 @@ export function createCoalescedRelayRunner<T>(
   let rerunRequested = false;
 
   const execute = async (): Promise<T> => {
-    let lastResult = await run();
-    while (rerunRequested) {
+    try {
+      while (true) {
+        const lastResult = await run();
+        if (!rerunRequested) {
+          active = null;
+          return lastResult;
+        }
+        rerunRequested = false;
+      }
+    } catch (err) {
       rerunRequested = false;
-      lastResult = await run();
+      active = null;
+      throw err;
     }
-    return lastResult;
   };
 
   return () => {
@@ -174,9 +182,7 @@ export function createCoalescedRelayRunner<T>(
       rerunRequested = true;
       return active;
     }
-    active = execute().finally(() => {
-      active = null;
-    });
+    active = execute();
     return active;
   };
 }
@@ -185,7 +191,11 @@ export async function runScheduledMaintenanceUseCase(
   deps: RelayDeps,
   batchLimit = 50,
   options: RelayOptions = {},
-): Promise<{ expiredOffers: number; relay: RelaySummary }> {
+): Promise<{
+  expiredOffers: number;
+  prunedDeviceTokens: number;
+  relay: RelaySummary;
+}> {
   let expiredOffers = 0;
   try {
     expiredOffers = await deps.store.expireOffers();
@@ -193,6 +203,15 @@ export async function runScheduledMaintenanceUseCase(
     // Still run outbox relay even if expire_offers fails transiently
   }
 
+  let prunedDeviceTokens = 0;
+  if (deps.deviceTokenStore?.pruneDisabledTokens) {
+    try {
+      prunedDeviceTokens = await deps.deviceTokenStore.pruneDisabledTokens();
+    } catch {
+      // Still run outbox relay even if token pruning fails transiently
+    }
+  }
+
   const relay = await relayOutboxUseCase(deps, batchLimit, options);
-  return { expiredOffers, relay };
+  return { expiredOffers, prunedDeviceTokens, relay };
 }

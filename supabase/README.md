@@ -75,12 +75,27 @@ Every multi-row lock follows the strict global order: `app.orders` → `app.disp
 - **Service-Role Worker Wrappers**: `api.claim_outbox(p_limit)`, `api.mark_outbox_delivered(p_ids)`, `api.fail_outbox(p_id, p_error)`, and `api.expire_offers()` are thin `SECURITY DEFINER` wrappers executable by `service_role` only (`authenticated` and `anon` receive permission denied). `fail_outbox` stores a short `last_error` (<= 500 chars) without modifying `available_at`.
 - **Realtime Access (`api.realtime_access`)**: Returns one row `(role, city_id, courier_id, order_id)` for the calling user: customer (must pass `p_order_id`, own it, and state in `accepted..arrived`), active courier with an open shift, or admin (their city); partner managers and ineligible callers receive `not_found`.
 
+## Local vs Hosted Configuration (`supabase/config.jsonc`)
+
+`supabase/config.jsonc` is for **local development and testing only**. **Never run `supabase config push`** with this file.
+
+The hosted Supabase project must be configured separately with:
+
+- **HTTPS Send-SMS hook address**: `https://<worker-host>/v1/hooks/send-sms` (not `http://host.docker.internal:...`).
+- **Dedicated Send-SMS hook secret**: its own random `v1,whsec_<base64>` secret (never reused from local or any other service).
+- **No Twilio block**: remove the local-only `auth.sms.twilio` workaround block (required locally only because Supabase CLI otherwise logs `no SMS provider is enabled. Disabling phone login`).
+- **CAPTCHA enabled before sign-up opens**: turn on Turnstile or hCaptcha under Auth CAPTCHA settings before opening public sign-up.
+- **Real `site_url` and `additional_redirect_urls`**: production origins instead of `http://127.0.0.1:3000`.
+- **Default `max_frequency`**: restore the default email/SMS `max_frequency` (not the local `1s` test override).
+
 ## Local Scripts
+
+The `db:*` scripts invoke `supabase/scripts/run-local-db.mjs`, which automatically creates a random local `SEND_SMS_HOOK_SECRET` once in the gitignored file `supabase/.env.local` and passes it to Supabase CLI (and `edge/e2e/run.ts` reads the same file):
 
 ```bash
 npm run db:start
 npm run db:reset
 npm run db:test
-npx supabase db lint --level warning
+node supabase/scripts/run-local-db.mjs db lint --level warning --schema api,app
 npm run db:stop
 ```

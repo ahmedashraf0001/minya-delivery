@@ -16,6 +16,7 @@ export interface Env {
   SUPABASE_JWT_ISSUER: string;
   SUPABASE_JWT_AUDIENCE?: string;
   SUPABASE_JWKS_URL?: string;
+  JWKS_MAX_STALE_SECONDS?: string;
 
   SEND_SMS_HOOK_SECRET?: string;
   SMS_PROVIDER?: string;

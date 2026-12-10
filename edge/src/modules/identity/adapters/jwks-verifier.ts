@@ -7,10 +7,14 @@ import type {
 
 const encoder = new TextEncoder();
 const JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
-const JWKS_MAX_STALE_MS = 24 * 60 * 60 * 1000;
-const JWKS_FORCED_REFRESH_MIN_GAP_MS = 60 * 1000;
+const DEFAULT_JWKS_MAX_STALE_MS = 60 * 60 * 1000;
+const JWKS_FORCED_REFRESH_MIN_GAP_MS = 10 * 1000;
 const JWKS_FAILURE_BACKOFF_MS = 60 * 1000;
 const JWKS_FETCH_TIMEOUT_MS = 5_000;
+
+export interface CachedJwksProviderOptions {
+  maxStaleMs?: number;
+}
 
 export class CachedJwksProvider implements JwksProvider {
   private cachedKeys: JwkKey[] = [];
@@ -18,12 +22,23 @@ export class CachedJwksProvider implements JwksProvider {
   private lastForcedRefreshAtMs = 0;
   private lastFailureAtMs = 0;
   private inFlight: Promise<JwkKey[]> | null = null;
+  private readonly maxStaleMs: number;
 
-  constructor(private readonly jwksUrl: string) {}
+  constructor(
+    private readonly jwksUrl: string,
+    options: CachedJwksProviderOptions = {},
+  ) {
+    this.maxStaleMs =
+      typeof options.maxStaleMs === "number" &&
+      Number.isFinite(options.maxStaleMs) &&
+      options.maxStaleMs > 0
+        ? options.maxStaleMs
+        : DEFAULT_JWKS_MAX_STALE_MS;
+  }
 
   private hasUsableStale(now: number): boolean {
     return (
-      this.cachedKeys.length > 0 && now - this.fetchedAtMs <= JWKS_MAX_STALE_MS
+      this.cachedKeys.length > 0 && now - this.fetchedAtMs <= this.maxStaleMs
     );
   }
 

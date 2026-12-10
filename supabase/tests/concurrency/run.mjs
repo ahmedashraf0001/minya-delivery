@@ -521,7 +521,23 @@ async function main() {
       }
     }
 
-    console.log(`Concurrency tests: ${passed}/6 passed`);
+    // 7. K2: app.canonical_phone matches every case in the shared table
+    {
+      const casesPath = path.resolve(__dirname, '..', 'canonical-phone-cases.json');
+      const cases = JSON.parse(fs.readFileSync(casesPath, 'utf8'));
+      for (const c of cases) {
+        const { rows } = await pool.query('SELECT app.canonical_phone($1) AS actual', [c.input]);
+        assert.equal(
+          rows[0].actual,
+          c.expected,
+          `K2 app.canonical_phone(${JSON.stringify(c.input)}): expected ${JSON.stringify(c.expected)}, got ${JSON.stringify(rows[0].actual)}`
+        );
+      }
+      console.log(`ok 7 - K2 app.canonical_phone matches all ${cases.length} shared cases`);
+      passed += 1;
+    }
+
+    console.log(`Concurrency tests: ${passed}/7 passed`);
   } finally {
     await pool.end();
   }

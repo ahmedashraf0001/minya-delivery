@@ -2,10 +2,10 @@
   "name": "minya-delivery",
   "private": true,
   "scripts": {
-    "db:start": "supabase start",
-    "db:reset": "supabase db reset",
-    "db:test": "supabase test db && node supabase/tests/concurrency/run.mjs",
-    "db:stop": "supabase stop"
+    "db:start": "node supabase/scripts/run-local-db.mjs start",
+    "db:reset": "node supabase/scripts/run-local-db.mjs db reset",
+    "db:test": "node supabase/scripts/run-local-db.mjs test db && node supabase/tests/concurrency/run.mjs",
+    "db:stop": "node supabase/scripts/run-local-db.mjs stop"
   },
   "devDependencies": {
     "supabase": "3.6.0"
