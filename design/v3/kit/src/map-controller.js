@@ -1,13 +1,15 @@
 // MapLibre GL JS Map Controller:
-// - Builds real Dijkstra route on Minya al-Qamh OSM road network (with >= 2 real turns)
-// - 60-second choreographed loop: overview -> flight in -> follow (2+ real turns) -> signal lost -> back -> arrival
+// - Prepares shared smoothed OSM roads (<= 1.35 m max deviation) & clean single railway corridor centerline
+// - Builds real Dijkstra route on smoothed Minya al-Qamh road network (>= 2 real turns) so road, route & rider never separate
+// - 60-second choreographed loop: overview -> flight in -> 3/4 follow with slow side-swing -> signal lost -> back -> arrival
 // - Position interpolation over real 5s GPS samples along the road with corner easing
-// - Smooth non-nervous look-ahead follow camera (pitch to 58°, smooth bearing)
-// - Renders the 3D rider WebP atlas frame for (heading - bearing), pitch (0/50 crossfade), curvature lean,
-//   separate shadow layer, constant screen size (44px overview -> 72px follow), night headlight cone on road,
-//   purchase diamond, customer circle, signal-lost dashed ring, and traveling route light pulse.
+// - Follow camera sits ~30 deg off rider heading for crisp three-quarter view & swings slowly to the opposite side after turns
+// - Renders DPR-2 crisp 3D rider atlas frames (128px p0 for 48px overview, 256px p50 for 112px follow) + separate shadow layer,
+//   pitch-coupled soft horizon haze & sky band, night headlight cone, purchase diamond, customer circle, signal-lost ring & route pulse.
+import * as THREE from 'three';
 import { resolveTheme, hexAlpha } from './palettes.js';
-import { buildMapStyle, createPoiIconImageData } from './map-style.js';
+import { createRiderRig, createStudioScene, positionMapCamera } from './rider-model.js';
+import { buildMapStyle, createPoiIconImageData, prepareMapGeoJson, smoothPolylineBounded } from './map-style.js';
 
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
@@ -31,7 +33,6 @@ function bearingDeg(a, b) {
   const { mLat, mLon } = metersPerDeg((a[1] + b[1]) * 0.5);
   const dx = (b[0] - a[0]) * mLon;
   const dy = (b[1] - a[1]) * mLat;
-  // Bearing 0 = North (+dy), 90 = East (+dx), CW
   return ((Math.atan2(dx, dy) * RAD2DEG) % 360 + 360) % 360;
 }
 
@@ -58,7 +59,8 @@ function buildRoadGraph(roadsFc) {
   const nodes = [];
   const adj = [];
   const keyMap = new Map();
-  const keyOf = (lon, lat) => `${Math.round(lon * 1e5)},${Math.round(lat * 1e5)}`;
+  // Round to ~0.3m so smoothed road anchors and snapped residential endpoints connect cleanly
+  const keyOf = (lon, lat) => `${Math.round(lon * 3e5)},${Math.round(lat * 3e5)}`;
 
   const getId = (lon, lat) => {
     const k = keyOf(lon, lat);
@@ -225,24 +227,86 @@ function sliceRoute(route, fromDist, toDist) {
   return out;
 }
 
-// Compute smooth local road curvature (signed degrees per 28m) for realistic bike lean & corner easing
+// Smooth local tangent heading (averages over +/-10m so the bike never twitches on micro-segments)
+function sampleSmoothHeading(route, dMeters) {
+  const p0 = sampleRoute(route, Math.max(0, dMeters - 10)).pt;
+  const p1 = sampleRoute(route, Math.min(route.total, dMeters + 10)).pt;
+  if (distMeters(p0, p1) < 0.5) return sampleRoute(route, dMeters).heading;
+  return bearingDeg(p0, p1);
+}
+
+// Compute smooth local road curvature (signed degrees per 32m) for realistic bike lean & corner easing
 function computeCurvatureDeg(route, dMeters) {
-  const sBack = sampleRoute(route, Math.max(0, dMeters - 16));
-  const sAhead = sampleRoute(route, Math.min(route.total, dMeters + 16));
-  return shortestAngleDiff(sBack.heading, sAhead.heading);
+  const hBack = sampleSmoothHeading(route, Math.max(0, dMeters - 16));
+  const hAhead = sampleSmoothHeading(route, Math.min(route.total, dMeters + 16));
+  return shortestAngleDiff(hBack, hAhead);
+}
+
+// Precompute smooth follow-camera side profile in [-1, +1] along route distance:
+// +1 -> map bearing is +30 deg CW of rider heading (keeps right-curving road ahead centered; shows bike 3/4 rear-right)
+// -1 -> map bearing is -30 deg CCW of rider heading (keeps left-curving road ahead centered; shows bike 3/4 rear-left)
+// Swings slowly from one side to the other when upcoming turns favor the opposite side.
+function buildCameraSideProfile(route) {
+  const N = 200;
+  const step = route.total / N;
+  const rawSide = new Float32Array(N + 1);
+  let curSide = 1; // start on +1 side (first big turn at ~516m is +76 deg RIGHT!)
+
+  for (let i = 0; i <= N; i++) {
+    const d = i * step;
+    const hNow = sampleSmoothHeading(route, d);
+    const pNow = sampleRoute(route, d).pt;
+    // Measure upcoming bend across 90m..260m ahead so the camera anticipates turns gracefully
+    const pMid = sampleRoute(route, Math.min(route.total, d + 120)).pt;
+    const pFar = sampleRoute(route, Math.min(route.total, d + 240)).pt;
+    const bMid = distMeters(pNow, pMid) > 5 ? bearingDeg(pNow, pMid) : hNow;
+    const bFar = distMeters(pNow, pFar) > 5 ? bearingDeg(pNow, pFar) : hNow;
+    const bend = shortestAngleDiff(hNow, bMid) * 0.55 + shortestAngleDiff(hNow, bFar) * 0.45;
+
+    // Hysteresis prevents rapid flip-flopping on mild S-bends
+    if (bend > 14) curSide = 1;
+    else if (bend < -14) curSide = -1;
+    rawSide[i] = curSide;
+  }
+
+  // Smooth the discrete side profile with a wide ~240m box-blur pass (2 iterations -> Gaussian-like slow swing)
+  const radius = Math.max(2, Math.round(120 / Math.max(1, step)));
+  let buf = rawSide;
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Float32Array(N + 1);
+    for (let i = 0; i <= N; i++) {
+      let sum = 0;
+      let cnt = 0;
+      const lo = Math.max(0, i - radius);
+      const hi = Math.min(N, i + radius);
+      for (let j = lo; j <= hi; j++) {
+        sum += buf[j];
+        cnt++;
+      }
+      next[i] = sum / cnt;
+    }
+    buf = next;
+  }
+
+  // Push soft transitions slightly toward full +/-1 plateau while preserving smooth crossing
+  return function sampleSide(dMeters) {
+    const pos = Math.max(0, Math.min(N, dMeters / Math.max(0.001, step)));
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(N, i0 + 1);
+    const f = pos - i0;
+    return buf[i0] + (buf[i1] - buf[i0]) * f;
+  };
 }
 
 // Build realistic 5-second spaced GPS position samples along the road (with corner speed easing!)
-function buildFiveSecondSamples(route, travelDurationS = 44) {
-  // First compute a time-to-distance map where rider slows slightly into sharp corners
-  const steps = 440;
+function buildFiveSecondSamples(route, travelDurationS = 45) {
+  const steps = 450;
   const dt = travelDurationS / steps;
   const rawSpeeds = [];
   let sumWeights = 0;
   for (let i = 0; i <= steps; i++) {
     const approxD = (i / steps) * route.total;
     const curv = Math.abs(computeCurvatureDeg(route, approxD));
-    // Slow down gently to 0.58x through sharp 70-90° street corners
     const cornerFactor = 1 - Math.min(0.42, (curv / 85) * 0.42);
     rawSpeeds.push(cornerFactor);
     sumWeights += cornerFactor;
@@ -256,7 +320,6 @@ function buildFiveSecondSamples(route, travelDurationS = 44) {
   }
   distAtStep[steps] = route.total;
 
-  // Extract 5-second GPS sample points (every 5.0 s of active travel!)
   const samples = [];
   for (let t = 0; t <= travelDurationS; t += 5) {
     const idx = Math.min(steps, Math.round(t / dt));
@@ -268,7 +331,6 @@ function buildFiveSecondSamples(route, travelDurationS = 44) {
   return samples;
 }
 
-// Interpolate between 5-second road samples with gentle easing around corners
 function interpolateSampledDistance(samples, activeTimeS, route) {
   if (activeTimeS <= 0) return 0;
   const last = samples[samples.length - 1];
@@ -280,7 +342,6 @@ function interpolateSampledDistance(samples, activeTimeS, route) {
   const s1 = samples[i + 1];
   const f = (activeTimeS - s0.t) / Math.max(0.001, s1.t - s0.t);
 
-  // Subtle corner easing inside the 5s window when curvature is high
   const midD = (s0.d + s1.d) * 0.5;
   const curv = Math.abs(computeCurvatureDeg(route, midD));
   const easeAmt = Math.min(0.35, curv / 140);
@@ -288,40 +349,126 @@ function interpolateSampledDistance(samples, activeTimeS, route) {
   return s0.d + (s1.d - s0.d) * smoothF;
 }
 
-// ---------- Atlas Image Loader ----------
+// ---------- High-DPI DPR-2 Rider Atlas Store (256px p50 for 112px follow, 128px p0 for 48px overview) ----------
+// Renders lossless antialiased atlas cells on-demand from the exact untouched rider-model.js and caches them as
+// synchronous HTMLCanvasElements so runtime overlay drawing is 0.05ms/frame with zero WebP blur or upscaling.
 
-export function createAtlasStore(atlasIndex, atlasDataUrls) {
-  const images = new Map();
-  let readyPromise = null;
+export function createAtlasStore(atlasIndex) {
+  const frameCache = new Map();
+  const leans = [-16, 0, 16];
+  const P0_PX = 128; // >= 48 * 2 (DPR 2)
+  const P50_PX = 256; // >= 112 * 2 (DPR 2)
+  const SHADOW_PX = 128;
 
-  function loadOne(key, src) {
-    if (images.has(key)) return Promise.resolve(images.get(key));
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        images.set(key, img);
-        resolve(img);
-      };
-      img.onerror = (e) => reject(new Error(`Failed to load atlas ${key}: ${e?.message || ''}`));
-      img.src = src;
+  let baker = null;
+  function ensureBaker() {
+    if (baker) return baker;
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance',
     });
+    renderer.setPixelRatio(1);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.VSMShadowMap;
+    renderer.setClearColor(0x000000, 0);
+
+    const studio = createStudioScene('day', renderer);
+    const rig = createRiderRig('nile', 'day');
+    studio.scene.add(rig.root);
+
+    const riderMeshes = [];
+    rig.root.traverse((obj) => {
+      if (obj.isMesh && obj.name !== 'ContactAOPlane') riderMeshes.push(obj);
+    });
+
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
+    baker = { renderer, studio, rig, riderMeshes, camera, curSize: 0 };
+    return baker;
   }
 
-  function preloadAll() {
-    if (readyPromise) return readyPromise;
-    const jobs = [];
-    for (const [k, url] of Object.entries(atlasDataUrls)) {
-      jobs.push(loadOne(k, url));
+  function bakeFrame({ paletteId, mode, pitchDeg, leanIdx, headingIdx, shadowOnly, signalLost }) {
+    const key = shadowOnly
+      ? `sh-${pitchDeg}-${leanIdx}-${headingIdx}`
+      : `${paletteId}-${mode}-${signalLost ? 'lost' : 'ok'}-${pitchDeg}-${leanIdx}-${headingIdx}`;
+    const hit = frameCache.get(key);
+    if (hit) return hit;
+
+    const b = ensureBaker();
+    const outPx = shadowOnly ? SHADOW_PX : pitchDeg === 0 ? P0_PX : P50_PX;
+    if (b.curSize !== outPx) {
+      b.renderer.setSize(outPx, outPx, false);
+      b.curSize = outPx;
     }
-    readyPromise = Promise.all(jobs);
-    return readyPromise;
+
+    const leanDeg = leans[leanIdx] ?? 0;
+    const steerDeg = leanDeg * 0.35;
+    const headingDeg = (headingIdx % 72) * 5;
+    const effMode = signalLost ? 'day' : mode;
+
+    b.studio.setLightingMode(effMode);
+    if (shadowOnly) {
+      b.studio.shadowPlane.visible = true;
+      b.rig.aoPlane.visible = true;
+      b.renderer.shadowMap.enabled = true;
+      b.camera.layers.set(1);
+      b.rig.aoMat.opacity = 0.94;
+    } else {
+      b.studio.shadowPlane.visible = false;
+      b.rig.aoPlane.visible = false;
+      b.renderer.shadowMap.enabled = false;
+      b.camera.layers.set(0);
+    }
+
+    b.rig.setPose({
+      paletteId,
+      mode: effMode,
+      leanDeg,
+      steerDeg,
+      lidOpen: 0,
+      suspension: 0,
+      wheelSpin: (headingIdx * 0.25) % (Math.PI * 2),
+      headlightOn: !signalLost && effMode === 'night',
+      signalLost: !!signalLost,
+    });
+    b.rig.root.rotation.y = (-headingDeg * Math.PI) / 180;
+
+    const distance = pitchDeg === 0 ? 3.12 : 3.24;
+    const targetY = pitchDeg === 0 ? 0.58 : 0.68;
+    positionMapCamera(b.camera, { pitchDeg, distance, targetY });
+    b.renderer.render(b.studio.scene, b.camera);
+
+    const cell = document.createElement('canvas');
+    cell.width = outPx;
+    cell.height = outPx;
+    cell.getContext('2d').drawImage(b.renderer.domElement, 0, 0, outPx, outPx);
+    frameCache.set(key, cell);
+    return cell;
   }
 
-  function getSheet(key) {
-    return images.get(key) || null;
+  // Pre-warm the follow-mode heading arc (+/-55 deg around rear 3/4) so live playback has zero cache misses
+  function prewarmFollow(paletteId, mode) {
+    const headings = [];
+    for (let hi = 0; hi <= 12; hi++) headings.push(hi);
+    for (let hi = 60; hi < 72; hi++) headings.push(hi);
+    for (const hi of headings) {
+      for (let li = 0; li < 3; li++) {
+        bakeFrame({ paletteId, mode, pitchDeg: 50, leanIdx: li, headingIdx: hi, shadowOnly: false, signalLost: false });
+        bakeFrame({ paletteId, mode, pitchDeg: 50, leanIdx: li, headingIdx: hi, shadowOnly: true, signalLost: false });
+      }
+    }
   }
 
-  return { index: atlasIndex, preloadAll, getSheet };
+  return {
+    index: { ...atlasIndex, p0FrameSize: P0_PX, p50FrameSize: P50_PX },
+    preloadAll: () => Promise.resolve(),
+    getFrame: bakeFrame,
+    prewarmFollow,
+  };
 }
 
 // ---------- Main Map Controller ----------
@@ -336,20 +483,23 @@ export function createMapController({
   mode = 'day',
   onPhaseChange = null,
 }) {
-  // Build real multi-turn route in central Minya al-Qamh:
-  // Purchase near southern central intersection -> north along شارع الرشيدى / شارع سعد زغلول -> real turn onto شارع وجيه أباظة / شارع المنشية -> customer
-  const graph = buildRoadGraph(osmData.layers.roads);
-  const startNode = graph.snap(31.3469, 30.5076); // شارع الرشيدى (south)
-  const midNode = graph.snap(31.3452, 30.5128);   // شارع سعد زغلول (turn 1)
-  const midNode2 = graph.snap(31.3506, 30.5166);  // شارع سعد زغلول -> شارع المنشية / وجيه أباظة (turn 2)
-  const endNode = graph.snap(31.3496, 30.5205);   // customer in northern central district
+  // Prepare smoothed OSM roads (<= 1.35 m max deviation) + single clean railway centerline ONCE
+  const preparedOsm = prepareMapGeoJson(osmData);
+
+  // Build real multi-turn route in central Minya al-Qamh on the EXACT smoothed roads:
+  const graph = buildRoadGraph(preparedOsm.layers.roads);
+  const startNode = graph.snap(31.3469, 30.5076);
+  const midNode = graph.snap(31.3452, 30.5128);
+  const midNode2 = graph.snap(31.3506, 30.5166);
+  const endNode = graph.snap(31.3496, 30.5205);
 
   const leg1 = graph.shortestPath(startNode, midNode);
   const leg2 = graph.shortestPath(midNode, midNode2);
   const leg3 = graph.shortestPath(midNode2, endNode);
 
-  // Stitch legs into one clean continuous road polyline
-  const routePts = [...leg1.pts, ...leg2.pts.slice(1), ...leg3.pts.slice(1)];
+  // Stitch legs and round only intersection corners within <= 1.25 m so route, road & rider stay aligned
+  const rawRoutePts = [...leg1.pts, ...leg2.pts.slice(1), ...leg3.pts.slice(1)];
+  const routePts = smoothPolylineBounded(rawRoutePts, 1.25, 5);
   const routeCum = [0];
   let routeTotal = 0;
   for (let i = 1; i < routePts.length; i++) {
@@ -357,6 +507,7 @@ export function createMapController({
     routeCum.push(routeTotal);
   }
   const route = { pts: routePts, cum: routeCum, total: routeTotal };
+  const sampleCameraSide = buildCameraSideProfile(route);
 
   // Compute route geographic bounds for overview camera framing
   let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
@@ -370,14 +521,7 @@ export function createMapController({
   const purchasePt = route.pts[0];
   const customerPt = route.pts[route.pts.length - 1];
 
-  // Active travel happens across:
-  //   0..8s: overview (rider rolls gently along first 6% of route while route draws on)
-  //   8..14s: flight in (rider rolls to 16%)
-  //   14..36s: follow with two real turns (rider moves 16% -> 76%)
-  //   36..44s: SIGNAL LOST (rider STOPS at 76%, zero faked movement!)
-  //   44..53s: back online, final stretch (76% -> 100%)
-  //   53..60s: arrival at customer circle
-  const activeTravelDurationS = 45; // 36s before signal lost + 9s after signal lost
+  const activeTravelDurationS = 45;
   const gpsSamples = buildFiveSecondSamples(route, activeTravelDurationS);
 
   const state = {
@@ -386,30 +530,29 @@ export function createMapController({
     simTime: 0,
     playing: true,
     phase: 'overview',
-    // Smoothed camera & rider state
-    smoothHeading: sampleRoute(route, 0).heading,
+    smoothHeading: sampleSmoothHeading(route, 0),
+    cameraSide: sampleCameraSide(0),
     camBearing: 0,
     camCenter: [...overviewCenter],
     camZoom: 14.3,
     camPitch: 0,
     smoothCurvature: 0,
     currentLean: 'none',
-    lastSignalLostDist: 0,
     destroyed: false,
     styleReady: false,
     shimmerClock: 0,
     lastGeoUpdateMs: 0,
   };
 
-  // Initialize MapLibre GL JS Map
+  // Initialize MapLibre GL JS Map using the smoothed OSM data
   const map = new maplibregl.Map({
     container,
-    style: buildMapStyle(paletteId, mode, osmData),
+    style: buildMapStyle(paletteId, mode, preparedOsm),
     center: overviewCenter,
     zoom: 14.3,
     pitch: 0,
     bearing: 0,
-    maxPitch: 62,
+    maxPitch: 64,
     attributionControl: false,
     antialias: true,
     interactive: true,
@@ -438,15 +581,15 @@ export function createMapController({
     state.paletteId = newPaletteId;
     state.mode = newMode;
     state.styleReady = false;
-    map.setStyle(buildMapStyle(newPaletteId, newMode, osmData));
+    map.setStyle(buildMapStyle(newPaletteId, newMode, preparedOsm));
+    atlasStore.prewarmFollow(newPaletteId, newMode);
   }
 
-  // Compute active travel time (freezes during signal lost 36..44s and after arrival 53..60s)
   function getActiveTravelTime(t) {
     if (t <= 36) return t;
-    if (t <= 44) return 36; // frozen during signal lost!
+    if (t <= 44) return 36;
     if (t <= 53) return 36 + (t - 44);
-    return 45; // arrived!
+    return 45;
   }
 
   function getPhaseInfo(t) {
@@ -465,7 +608,7 @@ export function createMapController({
   function updateRouteGeoJson(force = false) {
     if (!state.styleReady) return;
     const now = performance.now();
-    if (!force && now - state.lastGeoUpdateMs < 48) return; // ~20Hz GeoJSON update keeps WebGL silky 60fps
+    if (!force && now - state.lastGeoUpdateMs < 64) return; // ~15Hz GeoJSON updates keep 60fps silky
     state.lastGeoUpdateMs = now;
 
     const sDone = map.getSource('route-done');
@@ -478,7 +621,6 @@ export function createMapController({
     const doneCoords = sliceRoute(route, 0, d);
     const aheadCoords = sliceRoute(route, d, Math.max(d, drawEnd));
 
-    // Traveling light pulse along the remaining ahead portion
     const remaining = Math.max(0, drawEnd - d);
     let pulseCoords = [];
     if (remaining > 35 && !getPhaseInfo(state.simTime).signalLost) {
@@ -502,7 +644,7 @@ export function createMapController({
     });
   }
 
-  // Evaluate camera & rider for any time t (deterministic for seek/screenshots, smooth in live playback!)
+  // Evaluate camera & rider for any time t
   function evaluateAt(t, dtSec = 0.016, snapCamera = false) {
     const wrappedT = ((t % LOOP_DURATION_S) + LOOP_DURATION_S) % LOOP_DURATION_S;
     state.simTime = wrappedT;
@@ -512,49 +654,61 @@ export function createMapController({
       if (onPhaseChange) onPhaseChange(info);
     }
 
-    // Route draws on progressively during first 3.5 seconds of overview
     lastDrawFrac = wrappedT < 3.5 ? easeInOutCubic(wrappedT / 3.5) : 1.0;
 
-    // Rider position from real 5-second road samples
     const activeT = getActiveTravelTime(wrappedT);
     const riderDist = interpolateSampledDistance(gpsSamples, activeT, route);
     lastRiderDist = riderDist;
     const sample = sampleRoute(route, riderDist);
     lastRiderSample = sample;
 
-    // Smooth rider heading along road (freeze heading during signal lost!)
+    const smoothRoadHeading = sampleSmoothHeading(route, riderDist);
     if (snapCamera) {
-      state.smoothHeading = sample.heading;
+      state.smoothHeading = smoothRoadHeading;
     } else if (!info.signalLost && !info.arrived) {
-      const rate = Math.min(1, dtSec * 6.5);
-      state.smoothHeading = lerpAngleDeg(state.smoothHeading, sample.heading, rate);
+      const rate = Math.min(1, dtSec * 6.0);
+      state.smoothHeading = lerpAngleDeg(state.smoothHeading, smoothRoadHeading, rate);
     }
 
-    // Lean from road curvature (with smooth low-pass damping and hysteresis)
     const rawCurv = info.signalLost || info.arrived ? 0 : computeCurvatureDeg(route, riderDist);
-    state.smoothCurvature = snapCamera ? rawCurv : state.smoothCurvature + (rawCurv - state.smoothCurvature) * Math.min(1, dtSec * 5.0);
+    state.smoothCurvature = snapCamera
+      ? rawCurv
+      : state.smoothCurvature + (rawCurv - state.smoothCurvature) * Math.min(1, dtSec * 4.5);
     if (state.smoothCurvature < -11) state.currentLean = 'left';
     else if (state.smoothCurvature > 11) state.currentLean = 'right';
     else if (Math.abs(state.smoothCurvature) < 6) state.currentLean = 'none';
 
-    // Look-ahead point (~55m ahead along road heading) so rider sits gracefully in lower-center of follow frame
-    const lookAheadPt = offsetLonLat(sample.pt, state.smoothHeading, 58);
+    // F4: Follow camera bearing sits ~30 deg off rider heading for crisp 3/4 view,
+    // swinging slowly to the opposite side when turns ahead make that side keep more route in view.
+    const desiredSide = sampleCameraSide(riderDist);
+    if (snapCamera) {
+      state.cameraSide = desiredSide;
+    } else if (!info.signalLost) {
+      const sideRate = Math.min(1, dtSec * 0.75); // slow unhurried side-swing across turns
+      state.cameraSide += (desiredSide - state.cameraSide) * sideRate;
+    }
 
-    // Target follow bearing: slowly & smoothly trails the rider's heading (never nervous!)
-    const targetFollowBearing = state.smoothHeading;
+    const bearingOffsetDeg = state.cameraSide * 30;
+    const targetFollowBearing = ((state.smoothHeading + bearingOffsetDeg) % 360 + 360) % 360;
     if (snapCamera) {
       state.camBearing = wrappedT < 8 ? 0 : targetFollowBearing;
     } else {
-      // Very gentle critically damped angular follow (~0.95 rad/s max feel)
-      const bearRate = Math.min(1, dtSec * 1.15);
+      const bearRate = Math.min(1, dtSec * 1.35);
       state.camBearing = lerpAngleDeg(state.camBearing, targetFollowBearing, bearRate);
     }
 
-    // Overview zoom adapts slightly to viewport width (390px phone vs 1440px desktop)
+    // Look-ahead center blends actual route 80m ahead + camera forward axis so route ahead ALWAYS stays in view
+    const aheadRoutePt = sampleRoute(route, Math.min(route.total, riderDist + 80)).pt;
+    const forwardAxisPt = offsetLonLat(sample.pt, state.camBearing, 62);
+    const lookAheadPt = [
+      aheadRoutePt[0] * 0.62 + forwardAxisPt[0] * 0.38,
+      aheadRoutePt[1] * 0.62 + forwardAxisPt[1] * 0.38,
+    ];
+
     const rect = container.getBoundingClientRect();
     const overviewZoom = rect.width > 800 ? 14.45 : 13.95;
-    const followZoom = rect.width > 800 ? 17.15 : 16.95;
-    const followPitch = 58;
+    const followZoom = rect.width > 800 ? 17.05 : 16.75;
+    const followPitch = 60;
 
     let targetCenter = overviewCenter;
     let targetZoom = overviewZoom;
@@ -562,13 +716,11 @@ export function createMapController({
     let targetBearing = 0;
 
     if (wrappedT < 8) {
-      // Phase 1: Overview
       targetCenter = overviewCenter;
       targetZoom = overviewZoom;
       targetPitch = 0;
       targetBearing = 0;
     } else if (wrappedT < 14) {
-      // Phase 2: One unified cinematic flight from overview into follow!
       const f = easeInOutCubic((wrappedT - 8) / 6);
       targetCenter = [
         overviewCenter[0] + (lookAheadPt[0] - overviewCenter[0]) * f,
@@ -578,13 +730,11 @@ export function createMapController({
       targetPitch = followPitch * f;
       targetBearing = lerpAngleDeg(0, state.camBearing, f);
     } else if (wrappedT < 54) {
-      // Phase 3-5: Smooth follow (two real turns -> signal lost -> back online)
       targetCenter = lookAheadPt;
       targetZoom = followZoom;
       targetPitch = followPitch;
       targetBearing = state.camBearing;
     } else {
-      // Phase 6: Arrival gentle pull-out breath (54..60s)
       const f = easeInOutCubic((wrappedT - 54) / 6);
       targetCenter = [
         lookAheadPt[0] + (customerPt[0] - lookAheadPt[0]) * f,
@@ -618,7 +768,7 @@ export function createMapController({
     renderOverlay(info);
   }
 
-  // ---------- 2D High-DPI Overlay Renderer (Rider Atlas + Shadow + Headlight Cone + Pins) ----------
+  // ---------- 2D High-DPI Overlay Renderer (Horizon Depth + DPR-2 Rider + Shadow + Headlight Cone + Pins) ----------
 
   function drawRoundedPill(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -658,26 +808,21 @@ export function createMapController({
     ctx.restore();
   }
 
-  function drawAtlasFrame(ctx, img, frameIndex, dx, dy, drawSize, alpha = 1, desat = false, frameSizeOverride = null) {
-    if (!img) return;
-    const idx = atlasStore.index;
-    const col = frameIndex % idx.cols;
-    const row = Math.floor(frameIndex / idx.cols);
-    const fs = frameSizeOverride || idx.frameSize;
-
+  function drawCell(ctx, cell, dx, dy, drawSize, alpha = 1) {
+    if (!cell || alpha <= 0.005) return;
+    const anchor = atlasStore.index.anchor || [0.5, 0.54];
     ctx.save();
     ctx.globalAlpha = alpha;
-    if (desat) ctx.filter = 'saturate(0.06) brightness(0.92) contrast(0.95)';
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(
-      img,
-      col * fs,
-      row * fs,
-      fs,
-      fs,
-      dx - drawSize * idx.anchor[0],
-      dy - drawSize * idx.anchor[1],
+      cell,
+      0,
+      0,
+      cell.width,
+      cell.height,
+      dx - drawSize * anchor[0],
+      dy - drawSize * anchor[1],
       drawSize,
       drawSize
     );
@@ -703,6 +848,20 @@ export function createMapController({
     const m = th.map;
     const pitch = map.getPitch();
     const bearing = map.getBearing();
+    const pitchFrac = Math.max(0, Math.min(1, pitch / 56));
+
+    // 0. F6: Soft horizon haze & sky band in pitched follow view (fades to 0 in overview pitch=0)
+    if (pitch > 16) {
+      const hazeStrength = easeInOutCubic((pitch - 16) / 42);
+      const bandH = Math.round(rect.height * 0.25);
+      const grad = ctx.createLinearGradient(0, 0, 0, bandH);
+      grad.addColorStop(0.0, hexAlpha(m.skyTop, 0.92 * hazeStrength));
+      grad.addColorStop(0.28, hexAlpha(m.horizon, 0.78 * hazeStrength));
+      grad.addColorStop(0.62, hexAlpha(m.fog, 0.36 * hazeStrength));
+      grad.addColorStop(1.0, hexAlpha(m.fog, 0.0));
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, rect.width, bandH);
+    }
 
     // 1. Place of Purchase — DIAMOND (per VISUAL_RULES.md)
     const pStart = map.project(purchasePt);
@@ -718,7 +877,9 @@ export function createMapController({
       ctx.fillRect(-7.5, -7.5, 15, 15);
       ctx.strokeRect(-7.5, -7.5, 15, 15);
       ctx.restore();
-      drawCallout(ctx, pStart.x, pStart.y, 'محل الشراء', th, 24);
+      if (pStart.x > 46 && pStart.x < rect.width - 46 && pStart.y > 40 && pStart.y < rect.height - 96) {
+        drawCallout(ctx, pStart.x, pStart.y, 'محل الشراء', th, 24);
+      }
     }
 
     // 2. Customer — CIRCLE (per VISUAL_RULES.md)
@@ -743,23 +904,24 @@ export function createMapController({
       ctx.strokeStyle = m.customerStroke;
       ctx.stroke();
       ctx.restore();
-      drawCallout(ctx, pEnd.x, pEnd.y, 'العميل', th, -24);
+      if (pEnd.x > 42 && pEnd.x < rect.width - 42 && pEnd.y > 42 && pEnd.y < rect.height - 96) {
+        drawCallout(ctx, pEnd.x, pEnd.y, 'العميل', th, -24);
+      }
     }
 
-    // 3. Rider screen position & constant screen size (44px overview -> 72px follow)
+    // 3. F4: Rider screen position & constant screen size (48px overview -> 112px follow, DPR-2 native pixels)
     const pRider = map.project(lastRiderSample.pt);
-    const pitchFrac = Math.max(0, Math.min(1, pitch / 52));
-    const riderPx = 44 + (72 - 44) * pitchFrac; // 44 px in overview, ~72 px in follow!
+    const riderPx = 48 + (112 - 48) * pitchFrac;
 
     // 4. Night headlight cone lying on the 3D road plane ahead of the rider (soft falloff!)
     if (th.isNight && !info.signalLost) {
       const originGeo = offsetLonLat(lastRiderSample.pt, state.smoothHeading, 2.2);
-      const farDistM = 40 + pitchFrac * 26;
+      const farDistM = 42 + pitchFrac * 30;
       const farCenterGeo = offsetLonLat(lastRiderSample.pt, state.smoothHeading, farDistM);
-      const farLeftGeo = offsetLonLat(farCenterGeo, state.smoothHeading - 90, 15.5);
-      const farRightGeo = offsetLonLat(farCenterGeo, state.smoothHeading + 90, 15.5);
-      const nearLeftGeo = offsetLonLat(originGeo, state.smoothHeading - 90, 1.5);
-      const nearRightGeo = offsetLonLat(originGeo, state.smoothHeading + 90, 1.5);
+      const farLeftGeo = offsetLonLat(farCenterGeo, state.smoothHeading - 90, 16);
+      const farRightGeo = offsetLonLat(farCenterGeo, state.smoothHeading + 90, 16);
+      const nearLeftGeo = offsetLonLat(originGeo, state.smoothHeading - 90, 1.6);
+      const nearRightGeo = offsetLonLat(originGeo, state.smoothHeading + 90, 1.6);
 
       const pO = map.project(originGeo);
       const pFC = map.project(farCenterGeo);
@@ -803,44 +965,35 @@ export function createMapController({
     const relHeading = ((state.smoothHeading - bearing) % 360 + 360) % 360;
     const headingIdx = Math.round(relHeading / 5) % 72;
     const leanIdx = state.currentLean === 'left' ? 0 : state.currentLean === 'right' ? 2 : 1;
-    const frameIndex = leanIdx * 72 + headingIdx;
 
-    // When signal lost, use day sheet (headlight off!) desaturated!
-    const sheetMode = info.signalLost ? 'day' : state.mode;
-    const sh0 = atlasStore.getSheet('shadow-p0');
-    const sh50 = atlasStore.getSheet('shadow-p50');
-    const sp0 = atlasStore.getSheet(`${state.paletteId}-${sheetMode}-p0`);
-    const sp50 = atlasStore.getSheet(`${state.paletteId}-${sheetMode}-p50`);
-
-    // Smooth crossfade across pitch 16°..36° so flight from overview to follow has zero pop
     const blend50 = Math.max(0, Math.min(1, (pitch - 16) / 20));
     const shadowAlpha = th.isNight ? 0.85 : 0.72;
 
-    const fsMap = atlasStore.index.frameSizes || {};
-    const sh0Fs = fsMap.shadowP0 || atlasStore.index.shadowFrameSize || atlasStore.index.frameSize;
-    const sh50Fs = fsMap.shadowP50 || atlasStore.index.shadowFrameSize || atlasStore.index.frameSize;
-    const sp0Fs = fsMap.p0 || atlasStore.index.frameSize;
-    const sp50Fs = fsMap.p50 || atlasStore.index.frameSize;
-
     if (blend50 < 0.99) {
-      drawAtlasFrame(ctx, sh0, frameIndex, pRider.x, pRider.y, riderPx, (1 - blend50) * shadowAlpha, false, sh0Fs);
+      const sh0 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 0, leanIdx, headingIdx, shadowOnly: true, signalLost: false });
+      drawCell(ctx, sh0, pRider.x, pRider.y, riderPx, (1 - blend50) * shadowAlpha);
     }
     if (blend50 > 0.01) {
-      drawAtlasFrame(ctx, sh50, frameIndex, pRider.x, pRider.y, riderPx, blend50 * shadowAlpha, false, sh50Fs);
+      const sh50 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 50, leanIdx, headingIdx, shadowOnly: true, signalLost: false });
+      drawCell(ctx, sh50, pRider.x, pRider.y, riderPx, blend50 * shadowAlpha);
     }
     if (blend50 < 0.99) {
-      drawAtlasFrame(ctx, sp0, frameIndex, pRider.x, pRider.y, riderPx, 1 - blend50, info.signalLost, sp0Fs);
+      const sp0 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 0, leanIdx, headingIdx, shadowOnly: false, signalLost: info.signalLost });
+      drawCell(ctx, sp0, pRider.x, pRider.y, riderPx, 1 - blend50);
     }
     if (blend50 > 0.01) {
-      drawAtlasFrame(ctx, sp50, frameIndex, pRider.x, pRider.y, riderPx, blend50, info.signalLost, sp50Fs);
+      const sp50 = atlasStore.getFrame({ paletteId: state.paletteId, mode: state.mode, pitchDeg: 50, leanIdx, headingIdx, shadowOnly: false, signalLost: info.signalLost });
+      drawCell(ctx, sp50, pRider.x, pRider.y, riderPx, blend50);
     }
 
-    // Signal lost badge with last-seen time (never fake movement!)
     if (info.signalLost) {
       const sec = Math.max(1, info.lostSec || 1);
       drawCallout(ctx, pRider.x, pRider.y, `انقطع الاتصال · منذ ${sec} ث`, th, -riderPx * 0.56 - 10);
     }
   }
+
+  // Pre-warm initial theme follow frames so follow playback starts with 0 cache misses
+  atlasStore.prewarmFollow(paletteId, mode);
 
   // ---------- Main 60fps RAF Loop (with canal shimmer & frame-time telemetry hook!) ----------
   let lastFrameMs = performance.now();
@@ -855,8 +1008,7 @@ export function createMapController({
 
     if (state.playing) {
       state.shimmerClock += dtSec;
-      // Gentle canal shimmer opacity pulse (throttled to ~10Hz during playback only so pause settles cleanly)
-      if (state.styleReady && now - lastShimmerUpdateMs > 100 && map.getLayer('canal-shimmer')) {
+      if (state.styleReady && now - lastShimmerUpdateMs > 120 && map.getLayer('canal-shimmer')) {
         lastShimmerUpdateMs = now;
         const op = 0.22 + 0.22 * (0.5 + 0.5 * Math.sin(state.shimmerClock * 1.15));
         map.setPaintProperty('canal-shimmer', 'line-opacity', op);
@@ -872,11 +1024,11 @@ export function createMapController({
 
   rafId = requestAnimationFrame(tick);
 
-  // Public control API (for UI controls & deterministic verification harness!)
   return {
     map,
     state,
     route,
+    preparedOsm,
     setTheme,
     setPlaying(v) {
       state.playing = !!v;

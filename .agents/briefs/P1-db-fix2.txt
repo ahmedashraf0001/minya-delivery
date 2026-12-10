@@ -1,0 +1,12 @@
+P1-db, small follow-up. Nothing is deployed, so edit the existing migrations in place. Test first (RED), then fix. Allowed paths: supabase/** only. Read supabase/README.md first.
+
+D1 api.create_order: drop p_order_id. The order id is extensions.uuid_generate_v5(auth.uid(), p_idempotency_key::text) so a client can compute it before uploading files, and cannot name another user's order. Enable uuid-ossp in schema extensions if it is missing. An admin creating for a customer uses the admin's own id as namespace. Document the rule in README.md.
+D2 app.handle_user_phone_sync: follow every phone change. Confirmed and not empty: copy it. Removed, empty or with the confirmation removed: profiles.phone becomes NULL. An unconfirmed pending change leaves the old confirmed phone. api.create_order requires a non-empty profiles.phone as well as the confirmation.
+D3 Length limits with invalid_payload:<key>: purchase_place_text, street and landmark 300 characters, at most 10 attachment paths per call.
+D4 order_command raises guard_failed:order_limit_missing if settings_snapshot has no effective_max_order_piastres. It must never skip the limit silently.
+D5 Service access for the Worker: api.claim_outbox(limit), api.mark_outbox_delivered(ids), api.fail_outbox(id, error), api.expire_offers(). Thin wrappers over the app functions, EXECUTE for service_role only. fail_outbox only stores a short last_error; the retry time is already set by the claim. Test that authenticated and anon get permission denied on each.
+D6 api.realtime_access(): for the calling user returns one row: role, city_id, courier_id, order_id. Customer: needs argument p_order_id, must own it, state accepted to arrived, returns its courier_id; otherwise not_found. Courier: must be active with an open shift, otherwise not_found. Admin: their city. Partner manager: not_found for now. Test each case.
+D7 README.md: state that a customer's event versions can have gaps because offer events are hidden, and that changing app.is_active_order_state requires rebuilding ux_orders_one_active_per_courier. Add a test holding the literal list of active states so a change is noticed.
+
+GATES (all exit 0): npm run db:reset ; npm run db:test ; npx supabase db lint --level warning --schema api,app
+The local stack of project minya-delivery is running: leave it running. Never touch other projects' containers or volumes, never link, log in or push. Temp files and npm cache under E:\minya-delivery\.agents\runs\tmp-db.

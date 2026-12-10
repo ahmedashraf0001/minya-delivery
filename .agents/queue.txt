@@ -4,9 +4,9 @@ P0-mockup done 8a4fb35 (owner approved 2026-12-10)
 P05-cityhub done 197544d; results and open points in docs/LOAD_TEST.md
 P0-mockup2 done 230395b (flows accepted; look replaced by v3)
 P0-explore done a053686 (owner wants a better palette, map, courier figure and motion)
-P0-v3-kit rider accepted; map fix round running (gemini-4-neon-high), brief P0-v3-kit-fix2
-P0-v3-app next: brief ready, starts after the map fix round
-P1-db fix round done, gates pass (247 pgTAP + 6 concurrency); second Sonnet check running
-P1-worker-auth next: ticket endpoint, commands, outbox relay, phone sign-in
+P0-v3-kit done: rider and map accepted in review, owner has not approved yet
+P0-v3-app running (gemini-4-neon-high), brief P0-v3-app-body
+P1-db done 832ec8f (two Sonnet passes); small follow-ups running, brief P1-db-fix2
+P1-worker-auth next: brief ready, starts after P1-db-fix2 (gemini-4-neon-high; Sonnet review)
 P0-maps-check waiting: owner supplies 20 real addresses
 P2-android blocked: JDK 17 is in E:/Android/jdk; Android Studio not installed (UAC prompt was cancelled); needs the approved v3 design

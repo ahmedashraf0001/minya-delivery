@@ -98,19 +98,37 @@ async function main() {
 
     await page.evaluate(async () => {
       await document.fonts.ready;
-      await document.fonts.load('500 24px Alexandria');
-      await document.fonts.load('700 24px Alexandria');
+      await document.fonts.load('500 24px Alexandria', 'منيا القمح 123');
+      await document.fonts.load('700 24px Alexandria', 'شارع سعد زغلول 123');
     });
 
     const out = {};
     let totalBytes = 0;
+
+    // Arabic Presentation Forms-B isolated & diacritic codepoints missing from Alexandria's WOFF2 cmap.
+    // Mapping them to their canonical U+06xx base codepoints renders true Alexandria glyphs instead of Arial fallback.
+    const PFB_ISOLATED_TO_BASE = {
+      0xfe70: 0x064b, 0xfe71: 0x064b, 0xfe72: 0x064c, 0xfe74: 0x064d,
+      0xfe76: 0x064e, 0xfe77: 0x064e, 0xfe78: 0x064f, 0xfe79: 0x064f,
+      0xfe7a: 0x0650, 0xfe7b: 0x0650, 0xfe7c: 0x0651, 0xfe7d: 0x0651,
+      0xfe7e: 0x0652, 0xfe7f: 0x0652,
+      0xfe80: 0x0621, 0xfe81: 0x0622, 0xfe83: 0x0623, 0xfe85: 0x0624,
+      0xfe87: 0x0625, 0xfe89: 0x0626, 0xfe8d: 0x0627, 0xfe8f: 0x0628,
+      0xfe93: 0x0629, 0xfe95: 0x062a, 0xfe99: 0x062b, 0xfe9d: 0x062c,
+      0xfea1: 0x062d, 0xfea5: 0x062e, 0xfea9: 0x062f, 0xfeab: 0x0630,
+      0xfead: 0x0631, 0xfeaf: 0x0632, 0xfeb1: 0x0633, 0xfeb5: 0x0634,
+      0xfeb9: 0x0635, 0xfebd: 0x0636, 0xfec1: 0x0637, 0xfec5: 0x0638,
+      0xfec9: 0x0639, 0xfecd: 0x063a, 0xfed1: 0x0641, 0xfed5: 0x0642,
+      0xfed9: 0x0643, 0xfedd: 0x0644, 0xfee1: 0x0645, 0xfee5: 0x0646,
+      0xfee9: 0x0647, 0xfeed: 0x0648, 0xfeef: 0x0649, 0xfef1: 0x064a,
+    };
 
     for (const stack of FONT_STACKS) {
       out[stack.name] = {};
       for (const [start, end] of RANGES) {
         const rangeLabel = `${start}-${end}`;
         const glyphsRaw = await page.evaluate(
-          ({ weight, start, end }) => {
+          ({ weight, start, end, isoMap }) => {
             const sdf = new window.__TinySDF({
               fontSize: 24,
               buffer: 3,
@@ -123,7 +141,8 @@ async function main() {
             for (let cp = start; cp <= end; cp++) {
               // Skip control chars & unassigned surrogates
               if (cp < 32 || (cp >= 127 && cp < 160)) continue;
-              const ch = String.fromCodePoint(cp);
+              const drawCp = isoMap[cp] || cp;
+              const ch = String.fromCodePoint(drawCp);
               const res = sdf.draw(ch);
               const adv = Math.round(res.glyphAdvance);
               if (res.glyphWidth === 0 && res.glyphHeight === 0 && cp !== 32 && cp !== 160) continue;
@@ -139,7 +158,7 @@ async function main() {
             }
             return list;
           },
-          { weight: stack.weight, start, end }
+          { weight: stack.weight, start, end, isoMap: PFB_ISOLATED_TO_BASE }
         );
 
         const prepared = glyphsRaw.map((g) => ({

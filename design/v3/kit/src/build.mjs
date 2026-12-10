@@ -1,12 +1,11 @@
-// Bundles everything into a single self-contained design/v3/kit/index.html (< 8 MB, zero network requests).
+// Bundles everything into a single self-contained design/v3/kit/index.html (< 9 MB, zero network requests).
 // Full 192px/frame Android sprite atlases stay intact in design/v3/kit/export/;
-// the web prototype embeds compact display-sized sheets (p0: 96px for 44px overview, p50: 128px for 72px follow, shadow: 64px).
+// the web prototype bakes lossless DPR-2 atlas frames (128px p0, 256px p50) from the bundled rider-model.js.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
-import sharp from 'sharp';
-import { BASE_PALETTES, PALETTE_ORDER } from './palettes.js';
+import { BASE_PALETTES } from './palettes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const KIT_DIR = path.resolve(__dirname, '..');
@@ -28,28 +27,6 @@ function buildFontsCss(fontsJson) {
 
 function escapeScriptText(str) {
   return str.replace(/<\/script>/gi, '<\\/script>');
-}
-
-async function packWebAtlas(filePath, cols, rows, targetFrameSize, { quality, alphaQuality }) {
-  const srcBuf = fs.readFileSync(filePath);
-  const { data, info } = await sharp(srcBuf)
-    .resize(cols * targetFrameSize, rows * targetFrameSize, { kernel: 'lanczos3' })
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 3) {
-      data[i] = 0;
-      data[i + 1] = 0;
-      data[i + 2] = 0;
-      data[i + 3] = 0;
-    }
-  }
-
-  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
-    .webp({ quality, alphaQuality, smartSubsample: true, effort: 5 })
-    .toBuffer();
 }
 
 async function main() {
@@ -81,13 +58,11 @@ async function main() {
   const glyphsRaw = JSON.stringify(compactGlyphs);
 
   const atlasIndex = JSON.parse(fs.readFileSync(path.join(EXPORT_DIR, 'rider-atlas.json'), 'utf8'));
-  const webFrameSizes = { p0: 72, p50: 96, shadowP0: 48, shadowP50: 48 };
   const webAtlasIndex = {
     version: atlasIndex.version,
     cols: atlasIndex.cols,
     rows: atlasIndex.rows,
     frameSize: atlasIndex.frameSize,
-    frameSizes: webFrameSizes,
     anchor: atlasIndex.anchor,
     headingStepDeg: atlasIndex.headingStepDeg,
     headings: atlasIndex.headings,
@@ -96,34 +71,6 @@ async function main() {
     modes: atlasIndex.modes,
     palettes: atlasIndex.palettes,
   };
-
-  // Build compact display-sized WebP data URLs for the web page (keeping full 192px atlases in export/)
-  const atlasUrls = {};
-  let embeddedAtlasRawBytes = 0;
-  for (const pitch of atlasIndex.pitches) {
-    const file = atlasIndex.shadows[`p${pitch}`].file;
-    const targetFs = pitch === 0 ? webFrameSizes.shadowP0 : webFrameSizes.shadowP50;
-    const buf = await packWebAtlas(path.join(EXPORT_DIR, file), atlasIndex.cols, atlasIndex.rows, targetFs, {
-      quality: 30,
-      alphaQuality: 40,
-    });
-    embeddedAtlasRawBytes += buf.length;
-    atlasUrls[`shadow-p${pitch}`] = `data:image/webp;base64,${buf.toString('base64')}`;
-  }
-  for (const pal of PALETTE_ORDER) {
-    for (const mode of atlasIndex.modes) {
-      for (const pitch of atlasIndex.pitches) {
-        const file = atlasIndex.sheets[pal][mode][`p${pitch}`].file;
-        const targetFs = pitch === 0 ? webFrameSizes.p0 : webFrameSizes.p50;
-        const buf = await packWebAtlas(path.join(EXPORT_DIR, file), atlasIndex.cols, atlasIndex.rows, targetFs, {
-          quality: 40,
-          alphaQuality: 44,
-        });
-        embeddedAtlasRawBytes += buf.length;
-        atlasUrls[`${pal}-${mode}-p${pitch}`] = `data:image/webp;base64,${buf.toString('base64')}`;
-      }
-    }
-  }
 
   // Bundle app.js (includes three + maplibre-gl + palettes + rider-model + map-style + map-controller + turntable)
   const bundleRes = await esbuild.build({
@@ -137,7 +84,6 @@ async function main() {
   const appBundleJs = bundleRes.outputFiles[0].text;
 
   let html = fs.readFileSync(path.join(__dirname, 'template.html'), 'utf8');
-  const atlasUrlsRaw = JSON.stringify(atlasUrls);
   html = html
     .replace('/*__FONTS_CSS__*/', () => fontsCss)
     .replace('/*__MAPLIBRE_CSS__*/', () => maplibreCss)
@@ -149,14 +95,12 @@ async function main() {
     .replace('/*__OSM_GEOJSON__*/', () => escapeScriptText(osmRaw))
     .replace('/*__GLYPHS_PBF__*/', () => escapeScriptText(glyphsRaw))
     .replace('/*__ATLAS_INDEX__*/', () => escapeScriptText(JSON.stringify(webAtlasIndex)))
-    .replace('/*__ATLAS_URLS__*/', () => escapeScriptText(atlasUrlsRaw))
     .replace('/*__APP_BUNDLE__*/', () => escapeScriptText(appBundleJs));
 
   fs.writeFileSync(OUT_HTML, html, 'utf8');
   const sizeBytes = fs.statSync(OUT_HTML).size;
   console.log(
-    `Breakdown: atlases=${(atlasUrlsRaw.length / 1048576).toFixed(2)} MB (raw ${(embeddedAtlasRawBytes / 1048576).toFixed(2)} MB), ` +
-      `glyphs=${(glyphsRaw.length / 1048576).toFixed(2)} MB, osm=${(osmRaw.length / 1048576).toFixed(2)} MB, ` +
+    `Breakdown: glyphs=${(glyphsRaw.length / 1048576).toFixed(2)} MB, osm=${(osmRaw.length / 1048576).toFixed(2)} MB, ` +
       `app=${(appBundleJs.length / 1048576).toFixed(2)} MB, worker=${(maplibreWorker.length / 1048576).toFixed(2)} MB`
   );
   console.log(`Built ${OUT_HTML} (${(sizeBytes / (1024 * 1024)).toFixed(2)} MB / ${sizeBytes} bytes)`);

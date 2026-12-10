@@ -18,8 +18,8 @@ npm run fetch-osm       # Reuses design/explore/src/data/minya-osm.json + Overpa
 npm run build-glyphs    # Generates offline Alexandria Regular/Bold SDF PBFs -> data/glyphs-pbf.json
 npm run render-rider    # Or: node src/render-rider.mjs --round 7 --export
 node src/optimize-atlases.mjs
-npm run build           # Produces self-contained design/v3/kit/index.html (<8 MB, zero network requests; embeds compact web-sized sheets while export/ retains full 192px Android atlases)
-npm run verify          # Captures all map screenshots & 20s follow frame-time metrics
+npm run build           # Produces self-contained design/v3/kit/index.html (<4 MB, zero network requests; renders lossless DPR-2 rider frames while export/ retains full 192px Android atlases)
+npm run verify          # Captures all map screenshots, labels-zoom.png, follow-strip.png & 20s follow frame-time metrics (RTX GPU + SwiftShader)
 ```
 
 ## Using the Rider Atlas on Android (MapLibre Native)
@@ -52,6 +52,6 @@ val srcRect = Rect(col * 192, row * 192, (col + 1) * 192, (row + 1) * 192)
 
 // 4. Pitch selection: pitch < 16° -> p0, pitch > 36° -> p50, crossfade in between
 //    Draw shadow sheet first at the same (col, row), then rider sheet on top.
-//    Scale to constant screen dp: 44 dp in overview -> 72 dp in follow mode.
+//    Scale to constant screen dp: 48 dp in overview -> 112 dp in follow mode.
 //    For "signal lost": use day sheet (headlight off) with ColorMatrix saturation = 0 + dashed ring.
 ```

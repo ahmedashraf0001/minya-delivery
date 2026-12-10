@@ -70,7 +70,6 @@ function boot() {
   const osmData = window.__KIT_OSM__;
   const glyphsJson = window.__KIT_GLYPHS__;
   const atlasIndex = window.__KIT_ATLAS_INDEX__;
-  const atlasUrls = window.__KIT_ATLAS_URLS__;
 
   setupOfflineMapLibre(glyphsJson);
 
@@ -130,7 +129,7 @@ function boot() {
   });
 
   // Preload WebP atlases & init MapLibre lazily or immediately
-  const atlasStore = createAtlasStore(atlasIndex, atlasUrls);
+  const atlasStore = createAtlasStore(atlasIndex);
   let mapCtrl = null;
   let mapReadyPromise = null;
 

@@ -1,0 +1,36 @@
+TASK P1-worker-auth
+
+GOAL
+The HTTP edge between the apps and Postgres: order commands, realtime tickets, outbox relay, SMS sign-in hook, and one fix in the hub. Still one Worker. No deployment, no apps, no prepaid money.
+
+READ FIRST
+docs/REALTIME_PROTOCOL.md, docs/ORDER_STATES.md, supabase/README.md, edge/README.md, docs/PLAN.md sections "القواعد المعمارية" and "Clean Architecture". Follow the layout and style of edge/src/modules/tracking.
+
+ALLOWED PATHS: edge/** and docs/REALTIME_PROTOCOL.md (only W6). supabase/ is read only: if an api function is missing something, report it.
+
+REQUIRED
+W1 Modules: identity, orders, notifications, next to tracking. domain (pure), application (use cases and ports), adapters, http (thin). A module uses another only through its public index. Extend the dependency-cruiser rules to enforce that.
+W2 Identity. Verify the Supabase access token with the project's JWKS (asymmetric keys, cached, issuer and audience checked, algorithm list fixed). Local development may use the local stack's keys through configuration, never a bypass flag. The Worker forwards the user's own token to PostgREST, so RLS stays the second line of defence. The service key is used only by the outbox relay and the offer expiry.
+W3 Commands.
+   POST /v1/orders, POST /v1/orders/:id/commands, POST /v1/shifts/start, POST /v1/shifts/end, POST /v1/addresses, GET /v1/orders, GET /v1/orders/:id, GET /v1/courier/current, GET /v1/admin/queue.
+   Header Idempotency-Key (uuid) is required on every POST that the database supports it for. Zod validation with unknown keys rejected, body limit 32 KB. The Worker holds no order rules: it passes the command on and maps the database's stable codes to HTTP (400, 401, 403, 404, 409, 422) as {"error":{"code","detail"}}. Unknown database errors become 500 with code internal and a correlation id, never the raw message. Each response carries X-Correlation-Id, taken from a valid incoming one or created.
+   Timeouts: 5 s to Postgres, no automatic retry of a POST by the Worker.
+W4 POST /v1/realtime/ticket with optional {"orderId"}. Calls api.realtime_access() as the user, then signs a ticket exactly as the protocol says: exp 60 s, sessionExp at most 12 h for couriers and admins, 3 h for customers.
+W5 Outbox relay. Runs right after a successful command through waitUntil, and every minute by Cron Trigger, which also runs api.expire_offers(). Claims a batch, publishes {"t":"evt","id","o","v","k"} to the CityHub of the row's city, sends push through port PushSender, marks delivered. One failed row does not block others. A customer gets the event only for their own order, a courier only when the order is or just was offered or assigned to them, admins get all of their city. The evt frame carries no names, phones, addresses or prices.
+   PushSender: an FCM HTTP v1 adapter behind configuration, plus a no-op adapter used when FCM is not configured, which logs once that push is off. Device tokens are not stored yet: report what table it will need.
+W6 Hub. RPC method publishEvent on CityHub. Ghost sockets: a new connection from the same customer and order closes the older one, an admin connection carries a device id in the ticket (new optional field `dev`) and replaces the older socket with the same id, both with code 4001. Courier sockets silent for 15 minutes are closed. Update REALTIME_PROTOCOL.md for `evt`, `dev` and these rules. Existing hub behaviour and tests stay.
+W7 SMS sign-in. POST /v1/hooks/send-sms for Supabase's Send SMS hook: verify the standard webhook signature and timestamp (5 minute tolerance, constant time), then call port SmsSender. Adapters: one that is configured by name for a real provider later (throws not_configured), and a local one that only works when the environment variable APP_ENV is "local" and writes the code to the log. In any other environment codes never appear in logs.
+   Limits per phone: 1 per 60 s, 5 per day, and a daily total for the whole app, in a small Durable Object. Only Egyptian mobile numbers: +20 followed by 10, 11, 12 or 15 and 8 digits. Over the limit returns the error shape the hook expects.
+W8 Rate limit per user on commands: 30 per minute, answer 429 with Retry-After. Use the platform's rate limiting binding if it fits, and say what its accuracy means.
+W9 Logs are one JSON line per request: correlation id, route pattern, status, duration, user id. Never tokens, phones, addresses, request text or bodies.
+
+TESTS
+- Unit tests for domain and use cases with fakes behind the ports. Integration tests with vitest-pool-workers for routes, hub and relay.
+- A separate script npm run test:e2e against the real local Supabase stack: sign-in through the hook with a seeded local user, create an order, take it through every step to delivered with customer, admin and courier tokens, watch evt frames arrive over a real WebSocket, the same command five times in parallel runs once, customer B gets 404 on customer A's order and no ticket for it, a ticket is refused after delivery, the relay recovers when the hub call fails the first time.
+- Forged, expired, wrong issuer, wrong audience, alg none and HS256-with-public-key tokens are rejected. Bad, old and replayed webhook signatures are rejected.
+- For each security test say how you saw it fail first.
+
+GATES (all exit 0, in edge/): npm run typecheck ; npm test ; npm run depcruise ; npm run test:e2e ; npx wrangler deploy --dry-run
+Secrets stay in .dev.vars, which is ignored by git. Update .dev.vars.example with names only. Never deploy, never log in. The local stack of project minya-delivery is running: do not stop or prune anything in Docker. Temp files and npm cache under E:\minya-delivery\.agents\runs\tmp-edge.
+
+REPORT ALSO: the environment variables production needs, what is still missing for real SMS and push, and any contract problem found.

@@ -130,12 +130,11 @@
 
   <!-- Embedded offline MapLibre WebWorker source (loaded via Blob URL, zero network requests) -->
   <script id="maplibre-worker-src" type="text/plain">/*__MAPLIBRE_WORKER__*/</script>
-  <!-- Embedded offline GeoJSON, Alexandria SDF glyphs, and Rider WebP Atlases -->
+  <!-- Embedded offline GeoJSON, Alexandria SDF glyphs, and Rider Atlas metadata -->
   <script>
     window.__KIT_OSM__ = /*__OSM_GEOJSON__*/;
     window.__KIT_GLYPHS__ = /*__GLYPHS_PBF__*/;
     window.__KIT_ATLAS_INDEX__ = /*__ATLAS_INDEX__*/;
-    window.__KIT_ATLAS_URLS__ = /*__ATLAS_URLS__*/;
   </script>
   <script>/*__APP_BUNDLE__*/</script>
 </body>

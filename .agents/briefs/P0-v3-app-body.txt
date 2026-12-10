@@ -6,7 +6,8 @@ The owner asked for: less minimalism, less clutter, strong animations, a good co
 READ FIRST
 design/v3/kit/README.md and its source (reuse the map controller, rider atlas, palettes; do not fork them). design/v3/PALETTE.md (binding colours). docs/VISUAL_RULES.md: Map behaviour, Words, "Every screen has" and "Mockup controls that must not ship" are binding; Idea, Colour, Type and "Shape and space" are replaced by this brief. docs/ORDER_STATES.md for what is true at each step. design/explore/shots/*.png and design/mockup/shots/*.png: what the owner already saw and did not pick.
 
-ALLOWED PATHS: design/v3/app/** only. If the kit needs a fix, report it, do not edit it.
+ALLOWED PATHS: design/v3/app/**, and design/v3/kit/src/** only for the two kit fixes below. Report any other kit problem, do not edit it.
+KIT FIXES FIRST: (a) in follow mode the rear wheel is cut off flat at the bottom of the sprite frame and the contact shadow is missing (see design/v3/kit/shots/map-p1-day-follow.png and map-p1-day-signal-lost.png). Give the frame room, anchor the wheels on the road and draw the shadow. Show a 4x crop before and after. (b) the map label says "العميل"; the product word is "الزبون". Rebuild the kit and rerun its verify.
 
 DELIVERABLE
 design/v3/app/index.html, self-contained, zero network requests, target under 12 MB. Opens as the app itself on a phone-width window. On a wide window: the phone at 390x844 beside a slim control bar (screen, palette, day or night, replay motion). The dashboard fills the window. Default palette 1.
@@ -39,7 +40,7 @@ VERIFY, in this order
 1. Screenshots of every screen at 390x844 and 360x800, day and night for palette 1, day for palettes 2 and 3, dashboard at 1440x900. Automated checks: console errors 0, network requests 0, overflow, clipped text, touch targets, contrast 4.5:1 (courier screens 7:1).
 2. For each of M1 to M7 a filmstrip of 10 evenly spaced frames in one image. Open every filmstrip and look for jumps, objects popping in or out, limbs or wheels breaking, text sliding over text, empty frames. Fix and shoot again, at least two rounds.
 3. Put each screen beside its design/explore version. Richer, and fewer things? If either answer is no, redo it.
-4. Frame time for M1, M3 and M5 at 4x CPU throttling: average and p95, and say which WebGL renderer was measured.
+4. Frame time for M1, M3 and M5 on the real GPU with 4x CPU throttling (the kit's verify.mjs shows how to get the NVIDIA renderer): average and p95, renderer named.
 Everything into design/v3/app/shots.
 
 REPORT ALSO: per screen the number of information blocks; which moment looks weakest, honestly; kit problems found; page size.
