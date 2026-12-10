@@ -1,0 +1,24 @@
+TASK P2-dash-base
+
+GOAL
+The shared map package and the base of the real admin dashboard: design tokens, app shell and the live map. No server connection yet; the next task adds sign-in and data. This is production code, not a prototype.
+
+READ FIRST
+docs/VISUAL_RULES.md, docs/adr/0001-maplibre-with-bundled-map.md, docs/REALTIME_PROTOCOL.md (Encoding, Hub to clients, Client rules), design/explore/shots/a-05-dashboard.png and a-03a-track-collapsed.png (the approved look), design/explore/src/map-engine.js (theme `a`, drawing of the courier), design/v3/kit/src/map-style.js, map-controller.js, fetch-osm.mjs, build-glyphs.mjs and design/v3/kit/data (good geometry, labels, bridges).
+
+ALLOWED PATHS: map/**, dashboard/**, .gitignore (add build output only).
+
+REQUIRED
+1. map/: town GeoJSON, Alexandria glyphs, one MapLibre style JSON (day) and the courier markers (free, busy, lost) as sprites at 1x, 2x and 3x, with the scripts that build them. Plain files a MapLibre GL JS page and MapLibre Native on Android can both load; no JavaScript needed at runtime. Colours come from VISUAL_RULES. README: how to rebuild, licence line.
+2. Map look: a-05-dashboard's palette and feeling, with these defects of that prototype fixed: fields are real polygons, not square tiles; the railway is one thin line; no dashed casing on main roads; bridges take their road's colour; Arabic labels are whole and do not collide.
+3. dashboard/: React, TypeScript strict, Vite, exact versions. Folders by feature: features/map, features/orders, features/couriers, shared/ui, shared/tokens. No component library, no Tailwind. Fonts are self-hosted.
+4. Map store, separate from React state: applies `snap` and `delta` frames from REALTIME_PROTOCOL exactly as specified, interpolates each courier over the real gap between samples, turns by the shortest way, and never moves a courier that has no new sample. Offline couriers become grey with "آخر ظهور" and the time. A frame must not re-render React.
+5. Map component: 100 couriers at 60 fps on this PC, name tag on hover and for the chosen courier, click selects. Fits given points inside the area the side columns leave free. Keyboard: the courier list is the accessible way to select.
+6. Layout as a-05-dashboard: map on the left, courier column, orders column on the right. Components take their data as props: order row (waiting time, name, place), order summary, courier row (distance, float if given), main button. Loading, empty, error and offline states for both columns. Works from 1180 to 1920 wide; the main button's text stays on one line.
+7. No sample data in src/. A test page under dashboard/test/ feeds the components and the store with generated frames.
+
+TESTS: Vitest for the store (order of frames, gone, offline, interpolation, shortest turn, restart snapshot) and for distance ordering. Playwright on the test page: screenshots of every state at 1440x900 and 1180x800 into dashboard/test/shots, zero console errors, no external network requests, frame time with 100 moving couriers measured and reported.
+Open every screenshot and compare it with design/explore/shots/a-05-dashboard.png. Redo what looks worse.
+
+GATES (dashboard): npm run typecheck; npm run lint; npm test; npm run test:ui; npm run build
+Another task is working in supabase/ and edge/ and uses the local database. Do not touch or start them. Keep temp files under E:\minya-delivery\.agents\runs\tmp-dash and empty it at the end.

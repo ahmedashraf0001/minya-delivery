@@ -1,0 +1,21 @@
+TASK P2-admin-api
+
+GOAL
+Give the admin dashboard the two things the API does not return yet: where an order's points are, and who the couriers are.
+
+READ FIRST
+docs/ORDER_STATES.md, docs/REALTIME_PROTOCOL.md, edge/src/modules/orders (the /v1/admin/queue path end to end), supabase/migrations/20261210000003_orders.sql and 20261210000004_dispatch.sql (views), supabase/README.md.
+
+ALLOWED PATHS: supabase/migrations (one NEW file only, existing ones are frozen), supabase/tests, supabase/README.md, edge/src/modules/orders, edge/src/index.ts, edge/test, edge/e2e.
+
+REQUIRED
+1. api.admin_order_queue also returns address_lat, address_lng, purchase_lat, purchase_lng (the last two null when the customer gave no pin). All existing columns keep their names and meaning.
+2. New view api.admin_couriers, admin only, own city only: courier_id, name, phone, partner_name, on_shift, shift_started_at, current_order_id (null when free). Only active couriers. The database does not know the live position; do not add one.
+3. GET /v1/admin/couriers returns it, built like /v1/admin/queue: same auth, read rate limit, error mapping, validation and correlation id. GET /v1/admin/queue passes the new fields through.
+4. A partner manager, courier, customer, anonymous caller, and an admin of another city get nothing from either view.
+5. Responses are never cached by a browser or proxy.
+
+TESTS: pgTAP for both views with every role and a second city, a courier with and without an open order, an order with and without a purchase pin. Worker tests for the new route: success, 401, 403 or empty for non-admins as the queue does today, 405, 429. Extend the end-to-end run with one admin reading both.
+
+GATES (root): npm run db:reset; npm run db:test. (edge): npm run typecheck; npm test; npm run depcruise; npm run test:e2e; npx wrangler deploy --dry-run
+Another task is writing in map/ and dashboard/ at the same time. Do not touch those folders.

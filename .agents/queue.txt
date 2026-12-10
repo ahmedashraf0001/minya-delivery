@@ -3,11 +3,14 @@
 P0-mockup done 8a4fb35 (owner approved 2026-12-10)
 P05-cityhub done 197544d; results and open points in docs/LOAD_TEST.md
 P0-mockup2 done 230395b (flows accepted; look replaced by v3)
-P0-explore done a053686 (owner wants a better palette, map, courier figure and motion)
-P0-v3-kit done: rider and map accepted in review, owner has not approved yet
-P0-v3-app rejected by the owner as far too much; kept for its map and rider
-P0-v4-calm sent to the owner, waiting for approval. To fix when the rest is built: OpenStreetMap credit missing on tracking, map a little pale in follow mode, dead space on Home
+P0-explore done a053686; direction A APPROVED by the owner 2026-12-11, rules in docs/VISUAL_RULES.md
+P0-v3-kit done: only its map geometry is reused
+P0-v3-app not chosen
+P0-v4-calm not chosen
 P1-db done (284 pgTAP + 6 concurrency)
 P1-worker-auth done (330 pgTAP, 77 tests, 11 e2e checks). Open for launch: SMS provider, CAPTCHA, FCM project
 P0-maps-check waiting: owner supplies 20 real addresses
-P2-android blocked: JDK 17 is in E:/Android/jdk; Android Studio not installed (UAC prompt was cancelled); needs the approved v3 design
+P2-admin-api running (gemini-4-neon-medium), Sonnet reviews
+P2-dash-base running (gemini-4-neon-high)
+P2-dash-live next: sign-in, queue, review, offer, realtime
+P2-android waiting for the Android Studio install (installer started 2026-12-11)

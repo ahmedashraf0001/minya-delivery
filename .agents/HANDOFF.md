@@ -1,16 +1,16 @@
-# Handoff, 2026-12-10 evening
+# Handoff, 2026-12-11
 
 ## State
 - Branch `main`, public repo: https://github.com/ahmedashraf0001/minya-delivery. `minya-delivery` and "مشوار" are temporary names.
 - Plan: `docs/PLAN.md`. Contracts: `docs/REALTIME_PROTOCOL.md`, `docs/ORDER_STATES.md`. Load test: `docs/LOAD_TEST.md`.
 - Phase 1 code is done and reviewed: `supabase/` (330 pgTAP, 7 concurrency tests) and `edge/` (77 tests, 11 end-to-end checks against the local stack). Nothing is deployed.
-- Design: the owner rejected `design/v3/app` as far too much and wants minimalist. `design/v4` (four calm screens) was sent to the owner and needs approval. The map and rider in `design/v3/kit` are reused. No UI code before approval.
+- Design: direction A in `design/explore` is approved (2026-12-11). Rules: `docs/VISUAL_RULES.md`. v3 and v4 were not chosen.
 - Local stack: `npm run db:start` at the root (Docker Desktop must run). The hook secret is created in the ignored `supabase/.env.local`.
 
 ## Next
-1. Owner approves the design. Then rewrite `docs/VISUAL_RULES.md` from `design/v3` (palette, type, motion M1 to M7, map rules).
-2. Phase 2: the whole order journey in real apps. Dashboard (React, TypeScript, Vite) can start at once. Android needs Android Studio or the command line SDK.
-3. Decide the Android map engine: the plan says Google Maps SDK, the design uses MapLibre with OpenStreetMap data. MapLibre keeps the approved look and has no usage fee but needs a tile source; Google has better place search. Test with the owner's 20 addresses.
+1. `P2-admin-api` and `P2-dash-base` are running; then `P2-dash-live` connects the dashboard.
+2. Android apps after Android Studio and the SDK are installed.
+3. Maps: MapLibre with a bundled town map, `docs/adr/0001-maplibre-with-bundled-map.md`.
 
 ## How work runs
 - Claude writes `.agents/briefs/<id>-body.txt` and dispatches through the `agy-relay` MCP. Pass `model`, `effort` and `forceModel: true`: without it a used-up Gemini quota silently switches the run to Claude Sonnet.
@@ -20,7 +20,6 @@
 - The owner writes Egyptian Arabic, wants short replies, and is often on Remote Control.
 
 ## Waiting on the owner
-1. Design approval and palette choice.
 2. App name.
 3. 20 real addresses in Minya al-Qamh.
 4. Whose money the courier float is, and who carries a refused delivery.
