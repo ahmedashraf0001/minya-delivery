@@ -1,33 +1,476 @@
 import type { Env } from "./env.js";
-import { CityHub } from "./modules/tracking/adapters/city-hub.js";
 import {
+  CachedJwksProvider,
+  SmsRateLimiter,
+  WebCryptoJwtSignatureVerifier,
+  handleRealtimeTicketRoute,
+  handleSendSmsRoute,
+  verifySupabaseToken,
+} from "./modules/identity/index.js";
+import {
+  runOutboxRelayForEnv,
+  runScheduledForEnv,
+} from "./modules/notifications/index.js";
+import {
+  PostgrestOrderRepository,
+  handleCreateAddress,
+  handleCreateOrder,
+  handleEndShift,
+  handleGetAdminQueue,
+  handleGetCourierCurrent,
+  handleGetOrder,
+  handleListOrders,
+  handleOrderCommand,
+  handleStartShift,
+  type CommandRateLimiter,
+  type OutboxTrigger,
+} from "./modules/orders/index.js";
+import {
+  CityHub,
   handleMetricsRequest,
   handleRealtimeUpgrade,
-} from "./modules/tracking/http/upgrade-route.js";
+} from "./modules/tracking/index.js";
+import {
+  applyCorsHeaders,
+  buildCorsPreflightResponse,
+  extractBearerToken,
+  isOriginAllowed,
+  jsonError,
+  logServerError,
+  parseAllowedOrigins,
+  resolveCorrelationId,
+  safeDecodePathParam,
+} from "./shared/http.js";
 
 const REALTIME_RE = /^\/v1\/realtime\/([^/]+)$/;
 const METRICS_RE = /^\/v1\/metrics\/([^/]+)$/;
+const ORDER_COMMANDS_RE = /^\/v1\/orders\/([^/]+)\/commands$/;
+const ORDER_BY_ID_RE = /^\/v1\/orders\/([^/]+)$/;
 
-export { CityHub };
+const jwksProviders = new Map<string, CachedJwksProvider>();
+const jwtVerifier = new WebCryptoJwtSignatureVerifier();
+
+function getJwksProvider(env: Env): CachedJwksProvider {
+  const url =
+    env.SUPABASE_JWKS_URL ||
+    `${env.SUPABASE_URL.replace(/\/+$/, "")}/auth/v1/.well-known/jwks.json`;
+  let provider = jwksProviders.get(url);
+  if (!provider) {
+    provider = new CachedJwksProvider(url);
+    jwksProviders.set(url, provider);
+  }
+  return provider;
+}
+
+async function authenticateRequest(
+  request: Request,
+  env: Env,
+): Promise<{ ok: true; userId: string; accessToken: string } | { ok: false }> {
+  const token = extractBearerToken(request.headers);
+  if (!token) {
+    return { ok: false };
+  }
+  const issuer =
+    env.SUPABASE_JWT_ISSUER || `${env.SUPABASE_URL.replace(/\/+$/, "")}/auth/v1`;
+  const audience = env.SUPABASE_JWT_AUDIENCE || "authenticated";
+
+  const result = await verifySupabaseToken(
+    token,
+    { jwks: getJwksProvider(env), verifier: jwtVerifier },
+    { expectedIssuer: issuer, expectedAudience: audience },
+    Date.now(),
+  );
+  if (!result.ok) {
+    return { ok: false };
+  }
+  return { ok: true, userId: result.userId, accessToken: result.token };
+}
+
+function buildOrderDeps(env: Env, ctx: ExecutionContext) {
+  const repo = new PostgrestOrderRepository(env.SUPABASE_URL, env.SUPABASE_ANON_KEY);
+  const rateLimiter: CommandRateLimiter = {
+    async checkLimit(userId: string): Promise<boolean> {
+      const outcome = await env.COMMAND_RATE_LIMITER.limit({ key: userId });
+      return outcome.success;
+    },
+  };
+  const outboxTrigger: OutboxTrigger = {
+    triggerAfterCommand(): void {
+      ctx.waitUntil(
+        runOutboxRelayForEnv(env).catch((err) => {
+          console.error(
+            JSON.stringify({
+              level: "error",
+              event: "outbox_relay_failed",
+              error: err instanceof Error ? err.message : "unknown",
+            }),
+          );
+        }),
+      );
+    },
+  };
+  return { repo, rateLimiter, outboxTrigger };
+}
+
+function finalizeResponse(
+  response: Response,
+  correlationId: string,
+  requestOrigin: string | null,
+  allowedOrigins: ReadonlySet<string>,
+): Response {
+  if (response.status === 101) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.set("X-Correlation-Id", correlationId);
+  applyCorsHeaders(headers, requestOrigin, allowedOrigins);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+async function checkRateLimit(
+  limiter: RateLimit,
+  userId: string,
+): Promise<Response | null> {
+  const outcome = await limiter.limit({ key: userId });
+  if (!outcome.success) {
+    return jsonError(
+      429,
+      "rate_limited",
+      { retry_after_seconds: 60 },
+      { "Retry-After": "60" },
+    );
+  }
+  return null;
+}
+
+export { CityHub, SmsRateLimiter };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    if (request.method !== "GET") {
-      return new Response("Method Not Allowed", { status: 405 });
-    }
-
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
+    const startMs = Date.now();
+    const correlationId = resolveCorrelationId(request.headers);
     const { pathname } = new URL(request.url);
+    const method = request.method;
+    const requestOrigin = request.headers.get("Origin");
+    const allowedOrigins = parseAllowedOrigins(env.CORS_ALLOWED_ORIGINS);
 
-    const realtimeMatch = REALTIME_RE.exec(pathname);
-    if (realtimeMatch?.[1]) {
-      return handleRealtimeUpgrade(request, env, decodeURIComponent(realtimeMatch[1]));
+    let routePattern = "unmatched";
+    let userId: string | null = null;
+    let status = 500;
+
+    try {
+      let response: Response;
+
+      if (method === "OPTIONS") {
+        routePattern = "cors_preflight";
+        const preflight = buildCorsPreflightResponse(request, allowedOrigins);
+        const headers = new Headers(preflight.headers);
+        headers.set("X-Correlation-Id", correlationId);
+        status = preflight.status;
+        return new Response(null, { status: preflight.status, headers });
+      }
+
+      const realtimeMatch = REALTIME_RE.exec(pathname);
+      const metricsMatch = METRICS_RE.exec(pathname);
+      const orderCmdMatch = ORDER_COMMANDS_RE.exec(pathname);
+      const orderByIdMatch = ORDER_BY_ID_RE.exec(pathname);
+
+      if (pathname === "/v1/realtime/ticket") {
+        routePattern = "/v1/realtime/ticket";
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(
+              env.TICKET_RATE_LIMITER,
+              auth.userId,
+            );
+            response =
+              limited ??
+              (await handleRealtimeTicketRoute(
+                request,
+                auth,
+                env,
+                correlationId,
+              ));
+          }
+        }
+      } else if (realtimeMatch?.[1]) {
+        routePattern = "/v1/realtime/:cityId";
+        if (method !== "GET") {
+          response = new Response("Method Not Allowed", { status: 405 });
+        } else if (
+          requestOrigin !== null &&
+          !isOriginAllowed(requestOrigin, allowedOrigins)
+        ) {
+          response = new Response("Forbidden", { status: 403 });
+        } else {
+          const cityId = safeDecodePathParam(realtimeMatch[1]);
+          if (cityId === null) {
+            response = jsonError(400, "invalid_payload:path");
+          } else {
+            response = await handleRealtimeUpgrade(request, env, cityId);
+          }
+        }
+      } else if (metricsMatch?.[1]) {
+        routePattern = "/v1/metrics/:cityId";
+        if (method !== "GET") {
+          response = new Response("Method Not Allowed", { status: 405 });
+        } else {
+          const cityId = safeDecodePathParam(metricsMatch[1]);
+          if (cityId === null) {
+            response = jsonError(400, "invalid_payload:path");
+          } else {
+            response = await handleMetricsRequest(request, env, cityId);
+          }
+        }
+      } else if (pathname === "/v1/hooks/send-sms") {
+        routePattern = "/v1/hooks/send-sms";
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          response = await handleSendSmsRoute(request, env);
+        }
+      } else if (pathname === "/v1/orders") {
+        routePattern = "/v1/orders";
+        if (method !== "POST" && method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const deps = buildOrderDeps(env, ctx);
+            if (method === "POST") {
+              response = await handleCreateOrder(request, auth, deps, correlationId);
+            } else {
+              const limited = await checkRateLimit(
+                env.READ_RATE_LIMITER,
+                auth.userId,
+              );
+              response =
+                limited ?? (await handleListOrders(auth, deps, correlationId));
+            }
+          }
+        }
+      } else if (orderCmdMatch?.[1]) {
+        routePattern = "/v1/orders/:id/commands";
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const orderId = safeDecodePathParam(orderCmdMatch[1]);
+          if (orderId === null) {
+            response = jsonError(400, "invalid_payload:path");
+          } else {
+            const auth = await authenticateRequest(request, env);
+            if (!auth.ok) {
+              response = jsonError(401, "unauthenticated");
+            } else {
+              userId = auth.userId;
+              const deps = buildOrderDeps(env, ctx);
+              response = await handleOrderCommand(
+                request,
+                orderId,
+                auth,
+                deps,
+                correlationId,
+              );
+            }
+          }
+        }
+      } else if (orderByIdMatch?.[1]) {
+        routePattern = "/v1/orders/:id";
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const orderId = safeDecodePathParam(orderByIdMatch[1]);
+          if (orderId === null) {
+            response = jsonError(400, "invalid_payload:path");
+          } else {
+            const auth = await authenticateRequest(request, env);
+            if (!auth.ok) {
+              response = jsonError(401, "unauthenticated");
+            } else {
+              userId = auth.userId;
+              const limited = await checkRateLimit(
+                env.READ_RATE_LIMITER,
+                auth.userId,
+              );
+              if (limited) {
+                response = limited;
+              } else {
+                const deps = buildOrderDeps(env, ctx);
+                response = await handleGetOrder(
+                  orderId,
+                  auth,
+                  deps,
+                  correlationId,
+                );
+              }
+            }
+          }
+        }
+      } else if (pathname === "/v1/shifts/start") {
+        routePattern = "/v1/shifts/start";
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            response = await handleStartShift(
+              request,
+              auth,
+              buildOrderDeps(env, ctx),
+              correlationId,
+            );
+          }
+        }
+      } else if (pathname === "/v1/shifts/end") {
+        routePattern = "/v1/shifts/end";
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            response = await handleEndShift(
+              request,
+              auth,
+              buildOrderDeps(env, ctx),
+              correlationId,
+            );
+          }
+        }
+      } else if (pathname === "/v1/addresses") {
+        routePattern = "/v1/addresses";
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            response = await handleCreateAddress(
+              request,
+              auth,
+              buildOrderDeps(env, ctx),
+              correlationId,
+            );
+          }
+        }
+      } else if (pathname === "/v1/courier/current") {
+        routePattern = "/v1/courier/current";
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(
+              env.READ_RATE_LIMITER,
+              auth.userId,
+            );
+            response =
+              limited ??
+              (await handleGetCourierCurrent(
+                auth,
+                buildOrderDeps(env, ctx),
+                correlationId,
+              ));
+          }
+        }
+      } else if (pathname === "/v1/admin/queue") {
+        routePattern = "/v1/admin/queue";
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(
+              env.READ_RATE_LIMITER,
+              auth.userId,
+            );
+            response =
+              limited ??
+              (await handleGetAdminQueue(
+                auth,
+                buildOrderDeps(env, ctx),
+                correlationId,
+              ));
+          }
+        }
+      } else {
+        response = jsonError(404, "not_found");
+      }
+
+      status = response.status;
+      return finalizeResponse(
+        response,
+        correlationId,
+        requestOrigin,
+        allowedOrigins,
+      );
+    } catch {
+      status = 500;
+      logServerError(correlationId, null, null);
+      return finalizeResponse(
+        jsonError(500, "internal", { correlation_id: correlationId }),
+        correlationId,
+        requestOrigin,
+        allowedOrigins,
+      );
+    } finally {
+      console.log(
+        JSON.stringify({
+          correlation_id: correlationId,
+          route: routePattern,
+          status,
+          duration_ms: Math.max(0, Date.now() - startMs),
+          user_id: userId,
+        }),
+      );
     }
+  },
 
-    const metricsMatch = METRICS_RE.exec(pathname);
-    if (metricsMatch?.[1]) {
-      return handleMetricsRequest(request, env, decodeURIComponent(metricsMatch[1]));
-    }
-
-    return new Response("Not Found", { status: 404 });
+  async scheduled(
+    _controller: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<void> {
+    ctx.waitUntil(
+      runScheduledForEnv(env).catch((err) => {
+        console.error(
+          JSON.stringify({
+            level: "error",
+            event: "scheduled_maintenance_failed",
+            error: err instanceof Error ? err.message : "unknown",
+          }),
+        );
+      }),
+    );
   },
 };

@@ -21,6 +21,7 @@ const courierTicketSchema = z
 const adminTicketSchema = z
   .object({
     role: z.literal("admin"),
+    dev: ticketIdSchema.optional(),
     ...baseFields,
   })
   .strict();

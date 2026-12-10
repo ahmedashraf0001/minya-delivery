@@ -8,6 +8,7 @@ import {
   STALE_AFTER_MS,
   parseLocFrame,
   type CourFrame,
+  type EvtFrame,
   type LostFrame,
 } from "../domain/frames.js";
 import type { TicketPayload } from "../domain/ticket.js";
@@ -16,6 +17,7 @@ import type {
   HubMetrics,
   HubPort,
   HubSocket,
+  PublishEventInput,
   SocketAttachment,
 } from "./ports.js";
 
@@ -44,6 +46,7 @@ export class TrackingHub {
     delta: 0,
     cour: 0,
     lost: 0,
+    evt: 0,
   };
   private droppedRate = 0;
   private droppedInvalid = 0;
@@ -112,10 +115,11 @@ export class TrackingHub {
       sessionExp: ticket.sessionExp,
       lastSeq: null,
       invalidCount: 0,
-      ...(initialBucket ? { rate: initialBucket.snapshot() } : {}),
+      ...(initialBucket ? { rate: initialBucket.snapshot(), connectedAtMs: nowMs } : {}),
       ...(ticket.role === "customer"
         ? { courierId: ticket.courierId, orderId: ticket.orderId }
         : {}),
+      ...(ticket.role === "admin" && ticket.dev ? { dev: ticket.dev } : {}),
     };
     socket.setAttachment(attachment);
 
@@ -132,6 +136,16 @@ export class TrackingHub {
         this.framesOut.cfg += 1;
       }
     } else if (ticket.role === "customer") {
+      const existing = this.port.getCustomerSocketsForOrder(
+        ticket.sub,
+        ticket.orderId,
+      );
+      for (const other of existing) {
+        if (other !== socket) {
+          this.closeSocket(other, CLOSE_CODES.REPLACED, "replaced");
+        }
+      }
+
       const record = this.registry.get(ticket.courierId);
       if (record) {
         const s = record.state;
@@ -154,6 +168,14 @@ export class TrackingHub {
         }
       }
     } else {
+      if (ticket.dev) {
+        const existing = this.port.getAdminSocketsForDevice(ticket.sub, ticket.dev);
+        for (const other of existing) {
+          if (other !== socket) {
+            this.closeSocket(other, CLOSE_CODES.REPLACED, "replaced");
+          }
+        }
+      }
       const admins = this.port.getSocketsByRole("admin");
       const snap = this.registry.snapshot(nowMs);
       if (socket.send(JSON.stringify(snap))) {
@@ -164,7 +186,52 @@ export class TrackingHub {
       }
     }
 
-    await this.port.ensureAlarm(ticket.sessionExp * 1000);
+    const alarmAt =
+      ticket.role === "courier"
+        ? Math.min(ticket.sessionExp * 1000, nowMs + REMOVE_AFTER_MS)
+        : ticket.sessionExp * 1000;
+    await this.port.ensureAlarm(alarmAt);
+  }
+
+  publishEvent(input: PublishEventInput, nowMs: number): { sent: number } {
+    const cleanFrame: EvtFrame = {
+      t: "evt",
+      id: input.frame.id,
+      o: input.frame.o,
+      v: input.frame.v,
+      k: input.frame.k,
+    };
+    const payload = JSON.stringify(cleanFrame);
+
+    const targets = new Set<HubSocket>();
+    for (const adminSocket of this.port.getSocketsByRole("admin")) {
+      targets.add(adminSocket);
+    }
+    if (input.customerId) {
+      for (const customerSocket of this.port.getCustomerSocketsForOrder(
+        input.customerId,
+        cleanFrame.o,
+      )) {
+        targets.add(customerSocket);
+      }
+    }
+    for (const courierId of input.courierIds) {
+      for (const courierSocket of this.port.getCourierSockets(courierId)) {
+        targets.add(courierSocket);
+      }
+    }
+
+    let sent = 0;
+    for (const socket of targets) {
+      if (this.closeIfExpired(socket, nowMs)) {
+        continue;
+      }
+      if (socket.send(payload)) {
+        this.framesOut.evt += 1;
+        sent += 1;
+      }
+    }
+    return { sent };
   }
 
   async onMessage(
@@ -313,8 +380,9 @@ export class TrackingHub {
   }
 
   async onAlarm(nowMs: number): Promise<void> {
-    let earliestSocketExpMs: number | null = null;
+    let earliestSocketDueMs: number | null = null;
     const liveAdmins: HubSocket[] = [];
+    const silentCouriersToClose: HubSocket[] = [];
 
     for (const socket of this.port.getAllSockets()) {
       const att = socket.getAttachment();
@@ -324,8 +392,20 @@ export class TrackingHub {
         this.closeSocket(socket, CLOSE_CODES.SESSION_EXPIRED, "session_expired");
         continue;
       }
-      if (earliestSocketExpMs === null || expMs < earliestSocketExpMs) {
-        earliestSocketExpMs = expMs;
+      let dueMs = expMs;
+      if (att.role === "courier") {
+        const lastActivityMs = att.lastSeenMs ?? att.connectedAtMs;
+        if (lastActivityMs !== undefined) {
+          const idleCloseAt = lastActivityMs + REMOVE_AFTER_MS;
+          if (nowMs >= idleCloseAt) {
+            silentCouriersToClose.push(socket);
+            continue;
+          }
+          dueMs = Math.min(dueMs, idleCloseAt);
+        }
+      }
+      if (earliestSocketDueMs === null || dueMs < earliestSocketDueMs) {
+        earliestSocketDueMs = dueMs;
       }
       if (att.role === "admin") {
         liveAdmins.push(socket);
@@ -378,6 +458,10 @@ export class TrackingHub {
       this.queueDelete(courierId);
     }
 
+    for (const cs of silentCouriersToClose) {
+      this.closeSocket(cs, CLOSE_CODES.IDLE_TIMEOUT, "idle_timeout");
+    }
+
     if (hasAdmins && this.registry.hasDirty()) {
       const sinceLastFlush = nowMs - this.lastAdminFlushMs;
       if (this.lastAdminFlushMs === 0 || sinceLastFlush >= ADMIN_FLUSH_INTERVAL_MS) {
@@ -391,10 +475,10 @@ export class TrackingHub {
     const regDue = this.registry.nextDueMs();
     const nextDue =
       regDue === null
-        ? earliestSocketExpMs
-        : earliestSocketExpMs === null
+        ? earliestSocketDueMs
+        : earliestSocketDueMs === null
           ? regDue
-          : Math.min(regDue, earliestSocketExpMs);
+          : Math.min(regDue, earliestSocketDueMs);
     await this.port.resetAlarm(nextDue);
   }
 

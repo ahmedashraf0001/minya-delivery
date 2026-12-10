@@ -9,6 +9,7 @@ export const ADMIN_FLUSH_INTERVAL_MS = 2_000;
 export const MAX_INVALID_FRAMES = 10;
 
 export const CLOSE_CODES = {
+  IDLE_TIMEOUT: 1000,
   REPLACED: 4001,
   INVALID: 4002,
   SESSION_EXPIRED: 4003,
@@ -78,6 +79,14 @@ export interface CourFrame {
 export interface LostFrame {
   t: "lost";
   at: number;
+}
+
+export interface EvtFrame {
+  t: "evt";
+  id: string;
+  o: string;
+  v: number;
+  k: string;
 }
 
 export const DEFAULT_CFG_FRAME: CfgFrame = {

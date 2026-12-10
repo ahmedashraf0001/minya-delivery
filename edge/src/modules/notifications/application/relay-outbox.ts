@@ -1,0 +1,198 @@
+import { parseOutboxDispatch, type OutboxDispatch } from "../domain/outbox-event.js";
+import type {
+  DeviceTokenStore,
+  OutboxStore,
+  PushSender,
+  RealtimeEventPublisher,
+} from "./ports.js";
+
+export interface RelayDeps {
+  store: OutboxStore;
+  publisher: RealtimeEventPublisher;
+  pushSender: PushSender;
+  deviceTokenStore?: DeviceTokenStore;
+}
+
+export interface RelayOptions {
+  hubTimeoutMs?: number;
+  concurrency?: number;
+}
+
+export interface RelaySummary {
+  claimed: number;
+  delivered: number;
+  failed: number;
+}
+
+const DEFAULT_HUB_TIMEOUT_MS = 3_000;
+const DEFAULT_CONCURRENCY = 4;
+
+function shortErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  return raw.slice(0, 500) || "relay_error";
+}
+
+async function publishWithTimeout(
+  publisher: RealtimeEventPublisher,
+  dispatch: OutboxDispatch,
+  timeoutMs: number,
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      publisher.publishEvent(dispatch),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("hub_publish_timeout")), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+async function sendBestEffortPush(
+  deps: RelayDeps,
+  dispatch: OutboxDispatch,
+): Promise<void> {
+  try {
+    let deviceTokens: string[] = [];
+    if (deps.pushSender.enabled !== false && deps.deviceTokenStore) {
+      const userIds = Array.from(
+        new Set([
+          ...(dispatch.customerId ? [dispatch.customerId] : []),
+          ...dispatch.courierIds,
+        ]),
+      );
+      if (userIds.length > 0) {
+        const records = await deps.deviceTokenStore.getActiveTokensForUsers(userIds);
+        deviceTokens = records.map((r) => r.token);
+      }
+    }
+
+    const result = await deps.pushSender.send({
+      ...dispatch,
+      deviceTokens,
+    });
+
+    if (
+      result &&
+      result.unregisteredTokens.length > 0 &&
+      deps.deviceTokenStore
+    ) {
+      await deps.deviceTokenStore.disableTokens(result.unregisteredTokens);
+    }
+  } catch {
+    // Push is strictly best-effort after markDelivered; never re-enqueue evt
+  }
+}
+
+export async function relayOutboxUseCase(
+  deps: RelayDeps,
+  batchLimit = 50,
+  options: RelayOptions = {},
+): Promise<RelaySummary> {
+  const rows = await deps.store.claimOutbox(batchLimit);
+  if (rows.length === 0) {
+    return { claimed: 0, delivered: 0, failed: 0 };
+  }
+
+  const hubTimeoutMs = options.hubTimeoutMs ?? DEFAULT_HUB_TIMEOUT_MS;
+  const concurrency = Math.max(
+    1,
+    Math.min(options.concurrency ?? DEFAULT_CONCURRENCY, rows.length),
+  );
+
+  let delivered = 0;
+  let failed = 0;
+  let cursor = 0;
+
+  async function worker(): Promise<void> {
+    while (true) {
+      const idx = cursor;
+      cursor += 1;
+      if (idx >= rows.length) {
+        return;
+      }
+      const row = rows[idx]!;
+      const dispatch = parseOutboxDispatch(row);
+      if (!dispatch) {
+        failed += 1;
+        try {
+          await deps.store.failOutbox(row.id, "invalid_outbox_payload");
+        } catch {
+          // do not block other rows
+        }
+        continue;
+      }
+
+      try {
+        await publishWithTimeout(deps.publisher, dispatch, hubTimeoutMs);
+        await deps.store.markDelivered([row.id]);
+        delivered += 1;
+      } catch (err) {
+        failed += 1;
+        try {
+          await deps.store.failOutbox(row.id, shortErrorMessage(err));
+        } catch {
+          // do not block other rows
+        }
+        continue;
+      }
+
+      await sendBestEffortPush(deps, dispatch);
+    }
+  }
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  return {
+    claimed: rows.length,
+    delivered,
+    failed,
+  };
+}
+
+export function createCoalescedRelayRunner<T>(
+  run: () => Promise<T>,
+): () => Promise<T> {
+  let active: Promise<T> | null = null;
+  let rerunRequested = false;
+
+  const execute = async (): Promise<T> => {
+    let lastResult = await run();
+    while (rerunRequested) {
+      rerunRequested = false;
+      lastResult = await run();
+    }
+    return lastResult;
+  };
+
+  return () => {
+    if (active) {
+      rerunRequested = true;
+      return active;
+    }
+    active = execute().finally(() => {
+      active = null;
+    });
+    return active;
+  };
+}
+
+export async function runScheduledMaintenanceUseCase(
+  deps: RelayDeps,
+  batchLimit = 50,
+  options: RelayOptions = {},
+): Promise<{ expiredOffers: number; relay: RelaySummary }> {
+  let expiredOffers = 0;
+  try {
+    expiredOffers = await deps.store.expireOffers();
+  } catch {
+    // Still run outbox relay even if expire_offers fails transiently
+  }
+
+  const relay = await relayOutboxUseCase(deps, batchLimit, options);
+  return { expiredOffers, relay };
+}

@@ -3,6 +3,7 @@ import type { Env } from "../../../env.js";
 import type {
   HubPort,
   HubSocket,
+  PublishEventInput,
   SocketAttachment,
 } from "../application/ports.js";
 import { TrackingHub } from "../application/tracking-hub.js";
@@ -84,6 +85,22 @@ export class CityHub extends DurableObject<Env> {
         this.wrapAll(this.ctx.getWebSockets(`courier:${courierId}`)),
       getCustomerSocketsForCourier: (courierId: string) =>
         this.wrapAll(this.ctx.getWebSockets(`follow:${courierId}`)),
+      getCustomerSocketsForOrder: (customerId: string, orderId: string) =>
+        this.wrapAll(this.ctx.getWebSockets(`order:${orderId}`)).filter((s) => {
+          const att = s.getAttachment();
+          return (
+            att?.role === "customer" &&
+            att.sub === customerId &&
+            att.orderId === orderId
+          );
+        }),
+      getAdminSocketsForDevice: (adminId: string, dev: string) =>
+        this.wrapAll(this.ctx.getWebSockets(`admindev:${dev}`)).filter((s) => {
+          const att = s.getAttachment();
+          return (
+            att?.role === "admin" && att.sub === adminId && att.dev === dev
+          );
+        }),
       getAllSockets: () => this.wrapAll(this.ctx.getWebSockets()),
       loadDisconnectedCouriers: (): CourierRecord[] => {
         const rows = this.ctx.storage.sql
@@ -186,7 +203,9 @@ export class CityHub extends DurableObject<Env> {
       if (ticket.role === "courier") {
         tags.push(`courier:${ticket.sub}`);
       } else if (ticket.role === "customer") {
-        tags.push(`follow:${ticket.courierId}`);
+        tags.push(`follow:${ticket.courierId}`, `order:${ticket.orderId}`);
+      } else if (ticket.role === "admin" && ticket.dev) {
+        tags.push(`admindev:${ticket.dev}`);
       }
 
       this.ctx.acceptWebSocket(server, tags);
@@ -202,6 +221,10 @@ export class CityHub extends DurableObject<Env> {
     }
 
     return new Response("Not Found", { status: 404 });
+  }
+
+  async publishEvent(input: PublishEventInput): Promise<{ sent: number }> {
+    return this.hub.publishEvent(input, Date.now());
   }
 
   override async webSocketMessage(

@@ -87,22 +87,25 @@ BEGIN
       false
     );
 
-  -- 4. Fake auth users (trigger automatically creates app.profiles with role = 'customer')
+  -- 4. Fake auth users (trigger automatically creates app.profiles with role = 'customer' and canonical +20... phone).
+  -- Token columns use '' instead of NULL so GoTrue scans seeded rows cleanly without runtime repair.
   INSERT INTO auth.users (
     id, instance_id, aud, role, email, phone, phone_confirmed_at,
+    confirmation_token, recovery_token, email_change, email_change_token_new,
+    email_change_token_current, phone_change, phone_change_token, reauthentication_token,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at
   )
   VALUES
-    (v_admin1_id,     '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'admin1@dev.local',     '+201000000001', now(), '{}', '{"name":"Dev Admin 1"}',      now(), now()),
-    (v_admin2_id,     '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'admin2@dev.local',     '+201000000002', now(), '{}', '{"name":"Dev Admin 2"}',      now(), now()),
-    (v_customer1_id,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'customer1@dev.local',  '+201000000011', now(), '{}', '{"name":"Dev Customer 1"}',   now(), now()),
-    (v_customer2_id,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'customer2@dev.local',  '+201000000012', now(), '{}', '{"name":"Dev Customer 2"}',   now(), now()),
-    (v_customer_unv,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'unverified@dev.local', '+201000000013', NULL,  '{}', '{"name":"Dev Unverified"}',   now(), now()),
-    (v_courier1_id,   '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'courier1@dev.local',   '+201000000021', now(), '{}', '{"name":"Dev Courier 1"}',    now(), now()),
-    (v_courier2_id,   '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'courier2@dev.local',   '+201000000022', now(), '{}', '{"name":"Dev Courier 2"}',    now(), now()),
-    (v_courier_inact, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'courier3@dev.local',   '+201000000023', now(), '{}', '{"name":"Dev Courier Inact"}',now(), now()),
-    (v_pm1_id,        '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'pm1@dev.local',        '+201000000031', now(), '{}', '{"name":"Dev Partner Mgr 1"}',now(), now()),
-    (v_pm2_id,        '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'pm2@dev.local',        '+201000000032', now(), '{}', '{"name":"Dev Partner Mgr 2"}',now(), now());
+    (v_admin1_id,     '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'admin1@dev.local',     '201000000001', now(), '', '', '', '', '', '', '', '', '{}', '{"name":"Dev Admin 1"}',      now(), now()),
+    (v_admin2_id,     '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'admin2@dev.local',     '201000000002', now(), '', '', '', '', '', '', '', '', '{}', '{"name":"Dev Admin 2"}',      now(), now()),
+    (v_customer1_id,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'customer1@dev.local',  '201000000011', now(), '', '', '', '', '', '', '', '', '{}', '{"name":"Dev Customer 1"}',   now(), now()),
+    (v_customer2_id,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'customer2@dev.local',  '201000000012', now(), '', '', '', '', '', '', '', '', '{}', '{"name":"Dev Customer 2"}',   now(), now()),
+    (v_customer_unv,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'unverified@dev.local', '201000000013', NULL,  '', '', '', '', '', '', '', '', '{}', '{"name":"Dev Unverified"}',   now(), now()),
+    (v_courier1_id,   '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'courier1@dev.local',   '201000000021', now(), '', '', '', '', '', '', '', '', '{}', '{"name":"Dev Courier 1"}',    now(), now()),
+    (v_courier2_id,   '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'courier2@dev.local',   '201000000022', now(), '', '', '', '', '', '', '', '', '{}', '{"name":"Dev Courier 2"}',    now(), now()),
+    (v_courier_inact, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'courier3@dev.local',   '201000000023', now(), '', '', '', '', '', '', '', '', '{}', '{"name":"Dev Courier Inact"}',now(), now()),
+    (v_pm1_id,        '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'pm1@dev.local',        '201000000031', now(), '', '', '', '', '', '', '', '', '{}', '{"name":"Dev Partner Mgr 1"}',now(), now()),
+    (v_pm2_id,        '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'pm2@dev.local',        '201000000032', now(), '', '', '', '', '', '', '', '', '{}', '{"name":"Dev Partner Mgr 2"}',now(), now());
 
   -- Assign city and non-customer roles in local dev seed (never via api functions)
   UPDATE app.profiles SET city_id = v_city_id;

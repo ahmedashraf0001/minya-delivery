@@ -9,6 +9,7 @@ module.exports = {
       to: {
         path: [
           "^src/modules/[^/]+/(application|adapters|http)/",
+          "^src/modules/[^/]+/index\\.ts$",
           "^src/index\\.ts$",
           "^src/env\\.ts$",
         ],
@@ -40,6 +41,29 @@ module.exports = {
           "^cloudflare:",
           "@cloudflare/",
         ],
+      },
+    },
+    {
+      name: "module-public-index-only",
+      severity: "error",
+      comment: "A module may depend on another module only through its public index.ts.",
+      from: { path: "^src/modules/([^/]+)/" },
+      to: {
+        path: "^src/modules/([^/]+)/.+",
+        pathNot: [
+          "^src/modules/$1/",
+          "^src/modules/[^/]+/index\\.ts$",
+        ],
+      },
+    },
+    {
+      name: "entrypoint-uses-module-index",
+      severity: "error",
+      comment: "src/index.ts must import modules through their public index.ts.",
+      from: { path: "^src/index\\.ts$" },
+      to: {
+        path: "^src/modules/[^/]+/.+",
+        pathNot: "^src/modules/[^/]+/index\\.ts$",
       },
     },
     {

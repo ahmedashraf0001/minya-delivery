@@ -8,6 +8,10 @@
       {
         "name": "CITY_HUB",
         "class_name": "CityHub"
+      },
+      {
+        "name": "SMS_RATE_LIMITER",
+        "class_name": "SmsRateLimiter"
       }
     ]
   },
@@ -17,6 +21,43 @@
       "new_sqlite_classes": [
         "CityHub"
       ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "SmsRateLimiter"
+      ]
     }
-  ]
+  ],
+  "ratelimits": [
+    {
+      "name": "COMMAND_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    },
+    {
+      "name": "TICKET_RATE_LIMITER",
+      "namespace_id": "1002",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    },
+    {
+      "name": "READ_RATE_LIMITER",
+      "namespace_id": "1003",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  }
 }

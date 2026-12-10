@@ -1,0 +1,14 @@
+P1-worker-auth, small follow-up. Test first (RED), then fix. Allowed paths: edge/**, supabase/**, root package.json (K8 only). Nothing is deployed: edit migrations in place. Read edge/README.md and supabase/README.md first.
+
+K1 supabase/config.jsonc is for local use. Say so in a comment at the top and in supabase/README.md, and list there what the hosted project needs instead: https hook address, its own hook secret, no Twilio block, CAPTCHA on before sign-up opens, real site_url and redirects, the default max_frequency. Remove the Twilio block if the local stack starts without it; otherwise do not reuse the hook secret as its token. Never run config push.
+K2 app.canonical_phone: strip spaces, dashes and brackets; leading 00 becomes +; an Egyptian local number 01XXXXXXXXX becomes +201XXXXXXXXX; anything that does not match ^\+[1-9][0-9]{6,14}$ gives NULL. The CHECK uses the same pattern. A strange number in auth.users must never abort the sign-up trigger. The Worker's canonicalizePhone follows the same rules, and one shared table of cases is tested on both sides.
+K3 JWKS: the gap between refreshes forced by unknown kids is 10 s. Maximum age of cached keys while the upstream is down is configurable, default 1 h.
+K4 SMS quota is given back only when the sender throws a typed error meaning "certainly not sent". Timeouts and unknown errors keep the quota. The webhook id stays used in every case.
+K5 createCoalescedRelayRunner: check the rerun flag and clear the active run in the same synchronous step, so a trigger arriving at the end is never lost. Test with a trigger in that window.
+K6 api.order_detail: for a courier with an offered order return exactly the fields of api.courier_current_offer, others NULL.
+K7 api.register_device_token deletes the surplus rows over 5 instead of disabling them. Disabled rows older than 30 days are deleted by the minute job.
+K8 npm run db:start, db:reset, db:test and db:stop work in a fresh terminal without setting SEND_SMS_HOOK_SECRET by hand: a small node wrapper creates a random local secret once in an ignored file and passes it on; e2e reads the same file. Nothing secret is committed.
+
+GATES (all exit 0, in a shell without SEND_SMS_HOOK_SECRET): npm run db:reset ; npm run db:test ; npx supabase db lint --level warning --schema api,app (through the wrapper if needed) ; in edge/: npm run typecheck ; npm test ; npm run depcruise ; npm run test:e2e ; npx wrangler deploy --dry-run
+
+Never deploy, log in, link or push. Never stop, remove or prune containers or volumes of other projects; restarting the stack of project minya-delivery is allowed. Temp files and npm cache under E:\minya-delivery\.agents\runs\tmp-edge. Another agent works in design/: ignore it.

@@ -1,0 +1,80 @@
+import type {
+  DeviceTokenRecord,
+  DeviceTokenStore,
+  OutboxRow,
+  OutboxStore,
+} from "../application/ports.js";
+
+const DB_TIMEOUT_MS = 5_000;
+
+export class PostgrestOutboxStore implements OutboxStore, DeviceTokenStore {
+  private readonly restBase: string;
+
+  constructor(
+    supabaseUrl: string,
+    private readonly serviceRoleKey: string,
+  ) {
+    this.restBase = `${supabaseUrl.replace(/\/+$/, "")}/rest/v1`;
+  }
+
+  async claimOutbox(limit: number): Promise<OutboxRow[]> {
+    const res = await this.rpc("claim_outbox", { p_limit: limit });
+    return Array.isArray(res) ? (res as OutboxRow[]) : [];
+  }
+
+  async markDelivered(ids: string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    const res = await this.rpc("mark_outbox_delivered", { p_ids: ids });
+    return typeof res === "number" ? res : 0;
+  }
+
+  async failOutbox(id: string, error: string): Promise<number> {
+    const res = await this.rpc("fail_outbox", {
+      p_id: id,
+      p_error: error.slice(0, 500),
+    });
+    return typeof res === "number" ? res : 0;
+  }
+
+  async expireOffers(): Promise<number> {
+    const res = await this.rpc("expire_offers", {});
+    return typeof res === "number" ? res : 0;
+  }
+
+  async getActiveTokensForUsers(userIds: string[]): Promise<DeviceTokenRecord[]> {
+    if (userIds.length === 0) return [];
+    const res = await this.rpc("device_tokens_for", { p_user_ids: userIds });
+    return Array.isArray(res) ? (res as DeviceTokenRecord[]) : [];
+  }
+
+  async disableTokens(tokens: string[]): Promise<number> {
+    if (tokens.length === 0) return 0;
+    const res = await this.rpc("disable_device_tokens", { p_tokens: tokens });
+    return typeof res === "number" ? res : 0;
+  }
+
+  private async rpc(
+    fnName: string,
+    body: Record<string, unknown>,
+  ): Promise<unknown> {
+    const resp = await fetch(`${this.restBase}/rpc/${fnName}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.serviceRoleKey}`,
+        apikey: this.serviceRoleKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "Accept-Profile": "api",
+        "Content-Profile": "api",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(DB_TIMEOUT_MS),
+    });
+
+    if (!resp.ok) {
+      throw new Error(`outbox_rpc_${fnName}_failed:${resp.status}`);
+    }
+
+    return resp.json();
+  }
+}

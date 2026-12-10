@@ -1,0 +1,28 @@
+P1-worker-auth, FIX ROUND plus the small database pieces it needs. Read edge/README.md, supabase/README.md, docs/REALTIME_PROTOCOL.md and the current code first. Nothing is deployed: edit the existing migrations in place. Allowed paths: edge/**, supabase/**, docs/REALTIME_PROTOCOL.md. For every item write the test first and see it fail.
+
+MUST FIX
+F1 A courier who loses an order is never told. reassign, expire_offers and cancel clear courier_id before the outbox row is written. The database must put previous_courier_id into the outbox payload on every command that changes or clears the courier, and the Worker must deliver evt to that courier. Test it in pgTAP, and end to end with the real database and a real WebSocket for all three paths, not with a hand-written payload.
+F2 Phone format. Supabase Auth may send the phone as digits without "+". Canonicalise once at the edge of the module to +20XXXXXXXXXX before validating, limiting, sending and logging decisions, so both spellings share one counter. Then test the real thing: enable phone sign-in and the Send SMS hook in a local test configuration, request a code through GoTrue's /otp endpoint, read it from the local sender, verify it and use that session in the e2e. If the local stack needs settings in supabase/config.jsonc for this, add them with the hook secret read from the environment, and say how it is restarted. Also make app.profiles.phone always hold one spelling (+20...), whatever GoTrue stores.
+F3 JWKS cache can be used against us: every unknown kid triggers a fetch, a failed refresh makes every request fetch again, and a network error turns valid cached keys into a 500. One in-flight refresh at a time, one global minimum gap of 60 s between forced refreshes, remember failures, keep using known keys for up to 24 h when the upstream is down. Tests: 1000 random kids cause at most 1 fetch, 50 parallel cold requests cause 1, upstream 500 and timeout still accept a token signed with a cached key.
+
+ALSO FIX
+G1 Relay: 3 s timeout per hub call, rows in parallel with a small limit, mark each row delivered right after its publish. Push is best effort after that and never causes a second evt.
+G2 Tokens need role = "authenticated" and a uuid sub. Tests for anon, service_role, missing role, nbf in the future.
+G3 Replace the fake limiter in tests with the real SmsRateLimiter object for the 5 per day and the daily total. Remove the fallback in getWebhookVerifier that returns false. The e2e "hub fails first" check makes the real hub binding fail.
+G4 CORS for the dashboard: exact origins from configuration, OPTIONS answered before auth, only the methods and headers in use, Vary: Origin, no credentials, no wildcard. Unknown origins get no CORS headers. The WebSocket route checks Origin against the same list when the header is present.
+G5 When the SMS provider fails, give back the 60 s window, the daily counts and the webhook id. Add a limit per source in front of the hook's daily total if Supabase passes the client address; otherwise report it as an open risk with a recommendation (CAPTCHA setting in Supabase Auth).
+G6 A malformed path gives 400 or 404, never 500.
+G7 Log correlation id, SQLSTATE and upstream status for every 5xx. Never the message.
+G8 Rate limit the ticket route (20 per minute) and GET routes (120 per minute) per user. GET /v1/orders/:id makes one database call. Several commands at once start one relay run, not one each.
+
+DATABASE PIECES
+H1 Device tokens for push: app.device_tokens (user, platform android or web, token unique, updated_at, disabled_at), api.register_device_token, api.unregister_device_token for the caller only, at most 5 active per user, a token moves to the last user who registered it. Service role only: api.device_tokens_for(user_ids), api.disable_device_tokens(tokens). Connect them to PushSender: tokens FCM reports as unregistered are disabled. FCM stays off without configuration.
+H2 api.order_detail(p_order_id): one row for customer, courier or admin with the same visibility rules as the views, including finished orders for the customer and the admin. A courier sees a finished order of their own without customer phone and address. GET /v1/orders/:id uses it.
+H3 seed.sql: empty strings instead of NULL in the auth.users token columns, so local sign-in works, and drop the e2e's runtime repair of them.
+
+GATES (all exit 0)
+root: npm run db:reset ; npm run db:test ; npx supabase db lint --level warning --schema api,app
+edge/: npm run typecheck ; npm test ; npm run depcruise ; npm run test:e2e ; npx wrangler deploy --dry-run
+Run test:e2e twice in a row without a reset between: both must pass.
+
+Never deploy, log in, link or push. Never stop, remove or prune containers or volumes of other projects; restarting the stack of project minya-delivery is allowed. Temp files and npm cache under E:\minya-delivery\.agents\runs\tmp-edge. Another agent works in design/: ignore it.

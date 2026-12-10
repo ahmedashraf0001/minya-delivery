@@ -17,6 +17,8 @@ Copy `.dev.vars.example` to `.dev.vars` and fill in local secrets for `npm run d
 npm run typecheck
 npm test
 npm run depcruise
+npm run test:e2e
+npx wrangler deploy --dry-run
 ```
 
 ## Load Simulator

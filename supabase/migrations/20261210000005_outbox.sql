@@ -442,6 +442,7 @@ DECLARE
   v_offer app.dispatch_offers%ROWTYPE;
   v_timeout_seconds int;
   v_order_limit bigint;
+  v_prev_courier_id uuid;
   v_new_courier_id uuid;
   v_new_budget bigint;
   v_new_delivery_fee bigint;
@@ -623,6 +624,7 @@ BEGIN
   END IF;
 
   -- Initialize mutable order fields from current row
+  v_prev_courier_id         := v_order.courier_id;
   v_new_courier_id          := v_order.courier_id;
   v_new_budget              := v_order.budget_piastres;
   v_new_delivery_fee        := v_order.delivery_fee_piastres;
@@ -915,7 +917,11 @@ BEGIN
       'actor_id', v_uid,
       'actor_role', v_profile.role,
       'customer_id', v_order.customer_id,
-      'courier_id', v_order.courier_id
+      'courier_id', v_order.courier_id,
+      'previous_courier_id', CASE
+        WHEN v_order.courier_id IS DISTINCT FROM v_prev_courier_id THEN v_prev_courier_id
+        ELSE NULL
+      END
     )
   );
 
@@ -958,6 +964,7 @@ DECLARE
   v_order_id uuid;
   v_order app.orders%ROWTYPE;
   v_offer app.dispatch_offers%ROWTYPE;
+  v_prev_courier_id uuid;
   v_event_id uuid;
   v_count int := 0;
 BEGIN
@@ -1006,6 +1013,8 @@ BEGIN
     WHERE id = v_offer.id;
 
     IF v_order.state = v_transition.from_state AND v_order.courier_id = v_offer.courier_id THEN
+      v_prev_courier_id := v_order.courier_id;
+
       UPDATE app.orders
       SET
         state = v_transition.to_state,
@@ -1041,7 +1050,8 @@ BEGIN
           'actor_id', NULL,
           'actor_role', 'system',
           'customer_id', v_order.customer_id,
-          'courier_id', NULL
+          'courier_id', NULL,
+          'previous_courier_id', v_prev_courier_id
         )
       );
 
@@ -1310,3 +1320,433 @@ $$;
 
 REVOKE ALL ON FUNCTION api.realtime_access(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION api.realtime_access(uuid) TO authenticated;
+
+-- ============================================================
+-- H1: Device tokens for push notifications
+-- ============================================================
+CREATE TABLE app.device_tokens (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES app.profiles(id) ON DELETE CASCADE,
+  platform text NOT NULL
+    CONSTRAINT device_tokens_platform_valid CHECK (platform IN ('android', 'web')),
+  token text NOT NULL
+    CONSTRAINT device_tokens_token_non_empty CHECK (length(trim(token)) > 0 AND length(token) <= 512),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  disabled_at timestamptz,
+  CONSTRAINT device_tokens_token_unique UNIQUE (token)
+);
+
+CREATE INDEX ix_device_tokens_user_id ON app.device_tokens (user_id, updated_at DESC);
+CREATE INDEX ix_device_tokens_user_active
+  ON app.device_tokens (user_id, updated_at DESC)
+  WHERE disabled_at IS NULL;
+
+ALTER TABLE app.device_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.device_tokens FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY device_tokens_select_self
+  ON app.device_tokens
+  FOR SELECT
+  TO authenticated
+  USING (user_id = (SELECT auth.uid()));
+
+GRANT SELECT ON app.device_tokens TO authenticated;
+GRANT ALL ON app.device_tokens TO service_role;
+
+CREATE FUNCTION api.register_device_token(p_platform text, p_token text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid uuid;
+  v_clean_token text;
+  v_row app.device_tokens%ROWTYPE;
+BEGIN
+  v_uid := auth.uid();
+  IF v_uid IS NULL OR NOT EXISTS (SELECT 1 FROM app.profiles p WHERE p.id = v_uid) THEN
+    RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'PT401';
+  END IF;
+
+  IF p_platform IS NULL OR p_platform NOT IN ('android', 'web') THEN
+    RAISE EXCEPTION 'invalid_payload:platform' USING ERRCODE = 'PT400';
+  END IF;
+
+  v_clean_token := NULLIF(trim(COALESCE(p_token, '')), '');
+  IF v_clean_token IS NULL OR length(v_clean_token) > 512 THEN
+    RAISE EXCEPTION 'invalid_payload:token' USING ERRCODE = 'PT400';
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('device_tokens:' || v_uid::text, 0)
+  );
+
+  INSERT INTO app.device_tokens (user_id, platform, token, updated_at, disabled_at)
+  VALUES (v_uid, p_platform, v_clean_token, clock_timestamp(), NULL)
+  ON CONFLICT (token) DO UPDATE
+  SET user_id = EXCLUDED.user_id,
+      platform = EXCLUDED.platform,
+      updated_at = clock_timestamp(),
+      disabled_at = NULL
+  RETURNING * INTO v_row;
+
+  -- Keep at most 5 active tokens per user (disable oldest beyond 5)
+  UPDATE app.device_tokens
+  SET disabled_at = now(),
+      updated_at = now()
+  WHERE id IN (
+    SELECT dt.id
+    FROM app.device_tokens dt
+    WHERE dt.user_id = v_uid
+      AND dt.disabled_at IS NULL
+    ORDER BY dt.updated_at DESC, dt.id DESC
+    OFFSET 5
+  );
+
+  RETURN jsonb_build_object(
+    'id', v_row.id,
+    'platform', v_row.platform,
+    'updated_at', v_row.updated_at
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION api.register_device_token(text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.register_device_token(text, text) TO authenticated;
+
+CREATE FUNCTION api.unregister_device_token(p_token text)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid uuid;
+  v_clean_token text;
+  v_updated int;
+BEGIN
+  v_uid := auth.uid();
+  IF v_uid IS NULL OR NOT EXISTS (SELECT 1 FROM app.profiles p WHERE p.id = v_uid) THEN
+    RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'PT401';
+  END IF;
+
+  v_clean_token := NULLIF(trim(COALESCE(p_token, '')), '');
+  IF v_clean_token IS NULL OR length(v_clean_token) > 512 THEN
+    RAISE EXCEPTION 'invalid_payload:token' USING ERRCODE = 'PT400';
+  END IF;
+
+  UPDATE app.device_tokens
+  SET disabled_at = now(),
+      updated_at = now()
+  WHERE token = v_clean_token
+    AND user_id = v_uid
+    AND disabled_at IS NULL;
+
+  GET DIAGNOSTICS v_updated = ROW_COUNT;
+  RETURN v_updated > 0;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION api.unregister_device_token(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.unregister_device_token(text) TO authenticated;
+
+CREATE FUNCTION api.device_tokens_for(p_user_ids uuid[])
+RETURNS TABLE (
+  user_id uuid,
+  platform text,
+  token text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT dt.user_id, dt.platform, dt.token
+  FROM app.device_tokens dt
+  WHERE p_user_ids IS NOT NULL
+    AND dt.user_id = ANY(p_user_ids)
+    AND dt.disabled_at IS NULL
+  ORDER BY dt.updated_at DESC, dt.id DESC;
+$$;
+
+REVOKE ALL ON FUNCTION api.device_tokens_for(uuid[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.device_tokens_for(uuid[]) TO service_role;
+
+CREATE FUNCTION api.disable_device_tokens(p_tokens text[])
+RETURNS int
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_updated int;
+BEGIN
+  IF p_tokens IS NULL OR cardinality(p_tokens) = 0 THEN
+    RETURN 0;
+  END IF;
+
+  UPDATE app.device_tokens
+  SET disabled_at = now(),
+      updated_at = now()
+  WHERE token = ANY(p_tokens)
+    AND disabled_at IS NULL;
+
+  GET DIAGNOSTICS v_updated = ROW_COUNT;
+  RETURN v_updated;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION api.disable_device_tokens(text[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.disable_device_tokens(text[]) TO service_role;
+
+-- ============================================================
+-- H2: api.order_detail(p_order_id) — single-call role-scoped order detail
+-- ============================================================
+CREATE FUNCTION api.order_detail(p_order_id uuid)
+RETURNS TABLE (
+  id uuid,
+  city_id uuid,
+  state text,
+  version int,
+  customer_id uuid,
+  customer_name text,
+  customer_phone text,
+  courier_id uuid,
+  courier_name text,
+  courier_phone text,
+  offer_id uuid,
+  offer_expires_at timestamptz,
+  address_id uuid,
+  zone_id uuid,
+  zone_name text,
+  address_street text,
+  address_landmark text,
+  address_point extensions.geometry,
+  request_text text,
+  purchase_place_text text,
+  purchase_point extensions.geometry,
+  budget_piastres bigint,
+  delivery_fee_piastres bigint,
+  quoted_price_piastres bigint,
+  approved_price_piastres bigint,
+  payment_method text,
+  payment_state text,
+  needs_clarification boolean,
+  question text,
+  answer text,
+  amount_due_piastres bigint,
+  collected_piastres bigint,
+  allowed_actions text[],
+  created_at timestamptz,
+  updated_at timestamptz
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid uuid;
+  v_profile app.profiles%ROWTYPE;
+BEGIN
+  v_uid := auth.uid();
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'PT401';
+  END IF;
+
+  SELECT p.* INTO v_profile
+  FROM app.profiles p
+  WHERE p.id = v_uid;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'PT401';
+  END IF;
+
+  IF p_order_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  IF v_profile.role = 'customer' THEN
+    RETURN QUERY
+    SELECT
+      o.id,
+      o.city_id,
+      o.state,
+      o.version,
+      o.customer_id,
+      NULL::text AS customer_name,
+      NULL::text AS customer_phone,
+      CASE WHEN app.courier_can_see_customer(o.state) THEN o.courier_id ELSE NULL::uuid END AS courier_id,
+      CASE WHEN app.courier_can_see_customer(o.state) THEN cp.name ELSE NULL::text END AS courier_name,
+      CASE WHEN app.courier_can_see_customer(o.state) THEN cp.phone ELSE NULL::text END AS courier_phone,
+      NULL::uuid AS offer_id,
+      NULL::timestamptz AS offer_expires_at,
+      o.address_id,
+      o.zone_id,
+      z.name AS zone_name,
+      a.street AS address_street,
+      a.landmark AS address_landmark,
+      NULL::extensions.geometry AS address_point,
+      o.request_text,
+      o.purchase_place_text,
+      NULL::extensions.geometry AS purchase_point,
+      o.budget_piastres,
+      o.delivery_fee_piastres,
+      o.quoted_price_piastres,
+      o.approved_price_piastres,
+      o.payment_method,
+      o.payment_state,
+      o.needs_clarification,
+      o.question,
+      o.answer,
+      o.amount_due_piastres,
+      o.collected_piastres,
+      app.order_allowed_actions(
+        o.id, o.state, o.customer_id, o.courier_id, o.city_id,
+        o.needs_clarification, o.quoted_price_piastres, o.budget_piastres,
+        o.approved_price_piastres, o.payment_method, o.payment_state
+      ) AS allowed_actions,
+      o.created_at,
+      o.updated_at
+    FROM app.orders o
+    JOIN app.zones z ON z.id = o.zone_id
+    JOIN app.addresses a ON a.id = o.address_id
+    LEFT JOIN app.profiles cp
+      ON cp.id = o.courier_id
+     AND app.courier_can_see_customer(o.state)
+    WHERE o.id = p_order_id
+      AND o.customer_id = v_uid;
+    RETURN;
+
+  ELSIF v_profile.role = 'admin' THEN
+    RETURN QUERY
+    SELECT
+      o.id,
+      o.city_id,
+      o.state,
+      o.version,
+      o.customer_id,
+      cust.name AS customer_name,
+      cust.phone AS customer_phone,
+      o.courier_id,
+      cour.name AS courier_name,
+      cour.phone AS courier_phone,
+      NULL::uuid AS offer_id,
+      NULL::timestamptz AS offer_expires_at,
+      o.address_id,
+      o.zone_id,
+      z.name AS zone_name,
+      a.street AS address_street,
+      a.landmark AS address_landmark,
+      NULL::extensions.geometry AS address_point,
+      o.request_text,
+      o.purchase_place_text,
+      NULL::extensions.geometry AS purchase_point,
+      o.budget_piastres,
+      o.delivery_fee_piastres,
+      o.quoted_price_piastres,
+      o.approved_price_piastres,
+      o.payment_method,
+      o.payment_state,
+      o.needs_clarification,
+      o.question,
+      o.answer,
+      o.amount_due_piastres,
+      o.collected_piastres,
+      app.order_allowed_actions(
+        o.id, o.state, o.customer_id, o.courier_id, o.city_id,
+        o.needs_clarification, o.quoted_price_piastres, o.budget_piastres,
+        o.approved_price_piastres, o.payment_method, o.payment_state
+      ) AS allowed_actions,
+      o.created_at,
+      o.updated_at
+    FROM app.orders o
+    JOIN app.zones z ON z.id = o.zone_id
+    JOIN app.addresses a ON a.id = o.address_id
+    JOIN app.profiles cust ON cust.id = o.customer_id
+    LEFT JOIN app.profiles cour ON cour.id = o.courier_id
+    WHERE o.id = p_order_id
+      AND (v_profile.city_id IS NULL OR o.city_id = v_profile.city_id);
+    RETURN;
+
+  ELSIF v_profile.role = 'courier' THEN
+    RETURN QUERY
+    SELECT
+      o.id,
+      o.city_id,
+      o.state,
+      o.version,
+      CASE WHEN app.courier_can_see_customer(o.state) THEN o.customer_id ELSE NULL::uuid END AS customer_id,
+      CASE WHEN app.courier_can_see_customer(o.state) THEN cust.name ELSE NULL::text END AS customer_name,
+      CASE WHEN app.courier_can_see_customer(o.state) THEN cust.phone ELSE NULL::text END AS customer_phone,
+      o.courier_id,
+      NULL::text AS courier_name,
+      NULL::text AS courier_phone,
+      CASE WHEN o.state = 'offered' THEN dof.id ELSE NULL::uuid END AS offer_id,
+      CASE WHEN o.state = 'offered' THEN dof.expires_at ELSE NULL::timestamptz END AS offer_expires_at,
+      NULL::uuid AS address_id,
+      o.zone_id,
+      z.name AS zone_name,
+      CASE
+        WHEN app.courier_can_see_customer(o.state) OR o.state = 'offered' THEN a.street
+        ELSE NULL::text
+      END AS address_street,
+      CASE
+        WHEN app.courier_can_see_customer(o.state) THEN a.landmark
+        ELSE NULL::text
+      END AS address_landmark,
+      CASE
+        WHEN app.courier_can_see_customer(o.state) THEN a.point
+        ELSE NULL::extensions.geometry
+      END AS address_point,
+      o.request_text,
+      o.purchase_place_text,
+      CASE
+        WHEN app.courier_can_see_customer(o.state) THEN o.purchase_point
+        ELSE NULL::extensions.geometry
+      END AS purchase_point,
+      o.budget_piastres,
+      o.delivery_fee_piastres,
+      o.quoted_price_piastres,
+      o.approved_price_piastres,
+      o.payment_method,
+      o.payment_state,
+      o.needs_clarification,
+      NULL::text AS question,
+      NULL::text AS answer,
+      o.amount_due_piastres,
+      o.collected_piastres,
+      app.order_allowed_actions(
+        o.id, o.state, o.customer_id, o.courier_id, o.city_id,
+        o.needs_clarification, o.quoted_price_piastres, o.budget_piastres,
+        o.approved_price_piastres, o.payment_method, o.payment_state
+      ) AS allowed_actions,
+      o.created_at,
+      o.updated_at
+    FROM app.orders o
+    JOIN app.zones z ON z.id = o.zone_id
+    JOIN app.addresses a ON a.id = o.address_id
+    JOIN app.profiles cust ON cust.id = o.customer_id
+    LEFT JOIN app.dispatch_offers dof
+      ON dof.order_id = o.id
+     AND dof.courier_id = v_uid
+     AND dof.status = 'pending'
+     AND o.state = 'offered'
+    WHERE o.id = p_order_id
+      AND o.courier_id = v_uid
+      AND (
+        o.state = 'offered'
+        OR app.courier_can_see_customer(o.state)
+        OR o.state IN ('delivered', 'cancelled', 'unavailable', 'refused', 'failed')
+      );
+    RETURN;
+  END IF;
+
+  RETURN;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION api.order_detail(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION api.order_detail(uuid) TO authenticated;

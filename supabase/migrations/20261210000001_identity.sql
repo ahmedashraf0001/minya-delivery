@@ -50,7 +50,8 @@ CREATE TABLE app.profiles (
   role text NOT NULL DEFAULT 'customer'
     CONSTRAINT profiles_role_valid CHECK (role IN ('customer', 'admin', 'partner_manager', 'courier')),
   name text NOT NULL DEFAULT '',
-  phone text,
+  phone text
+    CONSTRAINT profiles_phone_canonical CHECK (phone IS NULL OR phone ~ '^\+[0-9]+$'),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -89,6 +90,52 @@ $$;
 REVOKE ALL ON FUNCTION app.current_user_city_id() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION app.current_user_city_id() TO authenticated, service_role;
 
+-- Canonical phone helper: ensures app.profiles.phone always stores +<digits> (e.g. +20...),
+-- whether GoTrue writes digits without '+' or with '+'.
+CREATE FUNCTION app.canonical_phone(p_phone text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+  v_clean text;
+BEGIN
+  v_clean := NULLIF(trim(COALESCE(p_phone, '')), '');
+  IF v_clean IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF left(v_clean, 1) = '+' THEN
+    RETURN v_clean;
+  END IF;
+  IF v_clean ~ '^[0-9]+$' THEN
+    RETURN '+' || v_clean;
+  END IF;
+  RETURN v_clean;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION app.canonical_phone(text) FROM PUBLIC, anon, authenticated;
+
+CREATE FUNCTION app.normalize_profile_phone()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  NEW.phone := app.canonical_phone(NEW.phone);
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION app.normalize_profile_phone() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER trg_profiles_canonical_phone
+  BEFORE INSERT OR UPDATE OF phone ON app.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION app.normalize_profile_phone();
+
 -- Trigger: every new auth.users row gets a profile with role = 'customer'.
 -- Role is never read from user metadata.
 CREATE FUNCTION app.handle_new_user()
@@ -103,7 +150,7 @@ BEGIN
     NEW.id,
     'customer',
     COALESCE(NULLIF(trim(NEW.raw_user_meta_data ->> 'name'), ''), ''),
-    NEW.phone
+    app.canonical_phone(NEW.phone)
   )
   ON CONFLICT (id) DO NOTHING;
 
@@ -119,7 +166,7 @@ CREATE TRIGGER trg_auth_users_create_profile
   EXECUTE FUNCTION app.handle_new_user();
 
 -- Trigger: sync auth.users.phone to app.profiles.phone.
--- Confirmed and non-empty: copy it.
+-- Confirmed and non-empty: copy canonical +... form.
 -- Removed, empty, or confirmation removed: profiles.phone becomes NULL.
 -- Unconfirmed pending change (new non-empty phone without confirmation): leave old confirmed phone.
 CREATE FUNCTION app.handle_user_phone_sync()
@@ -131,7 +178,7 @@ AS $$
 DECLARE
   v_clean_phone text;
 BEGIN
-  v_clean_phone := NULLIF(trim(COALESCE(NEW.phone, '')), '');
+  v_clean_phone := app.canonical_phone(NEW.phone);
 
   IF v_clean_phone IS NULL THEN
     UPDATE app.profiles

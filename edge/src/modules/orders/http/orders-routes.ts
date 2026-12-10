@@ -1,0 +1,263 @@
+import {
+  jsonError,
+  jsonOk,
+  logServerError,
+  readBoundedBody,
+} from "../../../shared/http.js";
+import {
+  RateLimitExceededError,
+  createAddressUseCase,
+  createOrderUseCase,
+  endShiftUseCase,
+  executeOrderCommandUseCase,
+  getAdminQueueUseCase,
+  getCourierCurrentUseCase,
+  getOrderUseCase,
+  listOrdersUseCase,
+  startShiftUseCase,
+  type AuthenticatedActor,
+  type OrderUseCaseDeps,
+} from "../application/order-commands.js";
+import {
+  createAddressBodySchema,
+  createOrderBodySchema,
+  emptyBodySchema,
+  orderCommandBodySchema,
+  uuidSchema,
+} from "../domain/commands.js";
+import { DatabaseRpcError, mapPgError } from "../domain/pg-error.js";
+
+function handleError(err: unknown, correlationId: string): Response {
+  if (err instanceof RateLimitExceededError) {
+    return jsonError(
+      429,
+      "rate_limited",
+      { retry_after_seconds: err.retryAfterSeconds },
+      { "Retry-After": String(err.retryAfterSeconds) },
+    );
+  }
+  if (err instanceof DatabaseRpcError) {
+    const mapped = mapPgError(err.pgError, correlationId);
+    if (mapped.status >= 500) {
+      logServerError(correlationId, err.pgError.code ?? null, err.httpStatus);
+    }
+    return jsonError(mapped.status, mapped.code, mapped.detail);
+  }
+  logServerError(correlationId, null, null);
+  return jsonError(500, "internal", { correlation_id: correlationId });
+}
+
+function readIdempotencyKey(headers: Headers): string | null {
+  const raw = headers.get("Idempotency-Key")?.trim();
+  if (!raw) return null;
+  const parsed = uuidSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+async function readJsonPayload(
+  request: Request,
+  allowEmpty = false,
+): Promise<{ ok: true; value: unknown } | { ok: false; response: Response }> {
+  const bodyRes = await readBoundedBody(request);
+  if (!bodyRes.ok) {
+    return { ok: false, response: jsonError(413, "payload_too_large") };
+  }
+  const trimmed = bodyRes.text.trim();
+  if (trimmed.length === 0) {
+    if (allowEmpty) {
+      return { ok: true, value: {} };
+    }
+    return { ok: false, response: jsonError(400, "invalid_payload:body") };
+  }
+  try {
+    return { ok: true, value: JSON.parse(trimmed) };
+  } catch {
+    return { ok: false, response: jsonError(400, "invalid_payload:json") };
+  }
+}
+
+export async function handleCreateOrder(
+  request: Request,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const idempotencyKey = readIdempotencyKey(request.headers);
+  if (!idempotencyKey) {
+    return jsonError(400, "invalid_payload:idempotency_key");
+  }
+  const body = await readJsonPayload(request, false);
+  if (!body.ok) return body.response;
+
+  const parsed = createOrderBodySchema.safeParse(body.value);
+  if (!parsed.success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+
+  try {
+    const data = await createOrderUseCase(actor, idempotencyKey, parsed.data, deps);
+    return jsonOk(data, 201);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleOrderCommand(
+  request: Request,
+  orderId: string,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const idParsed = uuidSchema.safeParse(orderId);
+  if (!idParsed.success) {
+    return jsonError(400, "invalid_payload:order_id");
+  }
+  const idempotencyKey = readIdempotencyKey(request.headers);
+  if (!idempotencyKey) {
+    return jsonError(400, "invalid_payload:idempotency_key");
+  }
+  const body = await readJsonPayload(request, false);
+  if (!body.ok) return body.response;
+
+  const parsed = orderCommandBodySchema.safeParse(body.value);
+  if (!parsed.success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+
+  try {
+    const data = await executeOrderCommandUseCase(
+      actor,
+      idParsed.data,
+      idempotencyKey,
+      parsed.data,
+      deps,
+    );
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleStartShift(
+  request: Request,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readJsonPayload(request, true);
+  if (!body.ok) return body.response;
+  if (!emptyBodySchema.safeParse(body.value).success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+
+  try {
+    const data = await startShiftUseCase(actor, deps);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleEndShift(
+  request: Request,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readJsonPayload(request, true);
+  if (!body.ok) return body.response;
+  if (!emptyBodySchema.safeParse(body.value).success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+
+  try {
+    const data = await endShiftUseCase(actor, deps);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleCreateAddress(
+  request: Request,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readJsonPayload(request, false);
+  if (!body.ok) return body.response;
+
+  const parsed = createAddressBodySchema.safeParse(body.value);
+  if (!parsed.success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+
+  try {
+    const data = await createAddressUseCase(actor, parsed.data, deps);
+    return jsonOk(data, 201);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleListOrders(
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    const data = await listOrdersUseCase(actor, deps.repo);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleGetOrder(
+  orderId: string,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const idParsed = uuidSchema.safeParse(orderId);
+  if (!idParsed.success) {
+    return jsonError(400, "invalid_payload:order_id");
+  }
+
+  try {
+    const data = await getOrderUseCase(actor, idParsed.data, deps.repo);
+    if (!data) {
+      return jsonError(404, "not_found");
+    }
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleGetCourierCurrent(
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    const data = await getCourierCurrentUseCase(actor, deps.repo);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleGetAdminQueue(
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    const data = await getAdminQueueUseCase(actor, deps.repo);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}

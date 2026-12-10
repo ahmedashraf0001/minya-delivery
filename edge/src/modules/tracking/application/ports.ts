@@ -1,5 +1,5 @@
 import type { CourierRecord } from "../domain/courier-registry.js";
-import type { CourierState } from "../domain/frames.js";
+import type { CourierState, EvtFrame } from "../domain/frames.js";
 import type { Role } from "../domain/ticket.js";
 import type { TokenBucketState } from "../domain/token-bucket.js";
 
@@ -9,12 +9,20 @@ export interface SocketAttachment {
   city: string;
   courierId?: string;
   orderId?: string;
+  dev?: string;
   sessionExp: number;
   lastSeq: number | null;
   invalidCount: number;
   rate?: TokenBucketState;
   lastState?: CourierState;
   lastSeenMs?: number;
+  connectedAtMs?: number;
+}
+
+export interface PublishEventInput {
+  frame: EvtFrame;
+  customerId?: string;
+  courierIds: string[];
 }
 
 export interface HubSocket {
@@ -28,6 +36,8 @@ export interface HubPort {
   getSocketsByRole(role: Role): HubSocket[];
   getCourierSockets(courierId: string): HubSocket[];
   getCustomerSocketsForCourier(courierId: string): HubSocket[];
+  getCustomerSocketsForOrder(customerId: string, orderId: string): HubSocket[];
+  getAdminSocketsForDevice(adminId: string, dev: string): HubSocket[];
   getAllSockets(): HubSocket[];
   loadDisconnectedCouriers(): CourierRecord[];
   writeDisconnectedCouriers(saves: CourierRecord[], deletes: string[]): void;
@@ -52,6 +62,7 @@ export interface HubMetrics {
     delta: number;
     cour: number;
     lost: number;
+    evt: number;
   };
   droppedRate: number;
   droppedInvalid: number;
