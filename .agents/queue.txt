@@ -4,9 +4,9 @@ P0-mockup done 8a4fb35 (owner approved 2026-12-10)
 P05-cityhub done 197544d; results and open points in docs/LOAD_TEST.md
 P0-mockup2 done 230395b (flows accepted; look replaced by v3)
 P0-explore done a053686 (owner wants a better palette, map, courier figure and motion)
-P0-v3-kit stopped at 03:13 (drive C: full); rider good, map unreviewed; see HANDOFF
+P0-v3-kit running: run-20261210114138-83d77d (gemini-4-neon-high), brief P0-v3-kit-fix1; see HANDOFF
 P0-v3-app next: screens and motion on top of the kit
-P1-db ready (gemini-4-neon-high; Sonnet review): needs Docker, which needs free space on C:
+P1-db running: run-20261210114114-6b4f2c (gemini-4-neon-high; Sonnet review); see HANDOFF
 P1-worker-auth next: ticket endpoint, commands, outbox relay, phone sign-in
 P0-maps-check waiting: owner supplies 20 real addresses
 P2-android blocked: JDK 17 is in E:/Android/jdk; Android Studio not installed (UAC prompt was cancelled); needs the approved v3 design

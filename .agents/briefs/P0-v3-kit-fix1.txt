@@ -1,0 +1,12 @@
+P0-v3-kit, SECOND RUN. The first run died when drive C: filled up, in the middle of editing design/v3/kit/src/map-controller.js, verify.mjs, optimize-atlases.mjs and build.mjs. Its files are committed. The original brief .agents/briefs/P0-v3-kit-body.txt still applies in full: read it first, then finish it. Read the existing code before changing it and do not start over.
+
+The rider model is good (design/v3/kit/shots/rider-round-4.png). Keep it and fix only:
+R1 Hands leave the handlebars when the bike leans or the bars turn (see "lid open + lean", "night lean", "signal lost"). Solve the arms from shoulder to grip for every steering and lean value, elbows bending naturally. Check at full left, centre and full right.
+R2 The box renders as a muddy mustard. It must read as the palette's brand colour, #FFC21A in palette 1, in the lit areas. Check tone mapping, colour space and light intensity. Measure the rendered colour of the lit side and report it. Same check for the other two palettes.
+R3 The shadow looks like a grey smear to one side. Make it a tight soft contact shadow under the wheels and engine plus a weak longer one.
+
+Then Part 2, the map, which nobody has reviewed: complete it, rebuild index.html from the current sources, and do every step of VERIFY.
+M1 index.html is 15 MB. Bring it under 8 MB by exporting only what the page needs and keeping the rest in export/. Report atlas bytes for one palette against the 2.5 MB target.
+M2 Look at each map screenshot as a critic: is the rider on the road and facing along it, are street names readable and correctly shaped, does the canal read as water, are main roads clearly stronger than lanes, is anything noisy? Fix, then shoot again.
+
+Keep temp files, npm cache and browser profiles under E:\minya-delivery\.agents\runs\tmp, and empty that folder when you finish.
