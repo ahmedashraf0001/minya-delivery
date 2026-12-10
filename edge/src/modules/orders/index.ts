@@ -14,6 +14,7 @@ export {
   handleCreateAddress,
   handleCreateOrder,
   handleEndShift,
+  handleGetAdminCouriers,
   handleGetAdminQueue,
   handleGetCourierCurrent,
   handleGetOrder,

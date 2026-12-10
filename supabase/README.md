@@ -16,6 +16,7 @@ Local-only Supabase Postgres core enforcing identity, partner/courier dispatch, 
 3. `20261210000003_orders.sql` — immutable state helpers (`app.is_active_order_state`, `app.courier_can_see_customer`), `app.orders`, `app.order_attachments`, `app.order_events`, `app.order_transitions` (43 rows from `docs/ORDER_STATES.md`), `app.idempotency_keys`.
 4. `20261210000004_dispatch.sql` — `app.dispatch_offers`, `api.start_shift`, `api.end_shift`, `app.order_allowed_actions`, and `api` views (`my_orders`, `courier_current_offer`, `courier_current_order`, `admin_order_queue`, `partner_couriers`).
 5. `20261210000005_outbox.sql` — `app.outbox`, `api.create_order`, `api.order_command`, `api.realtime_access`, and service-role functions/wrappers (`claim_outbox`, `mark_outbox_delivered`, `fail_outbox`, `expire_offers`).
+6. `20261210000006_admin_views.sql` — extends `api.admin_order_queue` with `address_lat`, `address_lng`, `purchase_lat`, `purchase_lng` and adds admin-only `api.admin_couriers` view (`security_invoker = true`, active couriers in the admin's city).
 
 ## Error Codes and SQLSTATEs
 

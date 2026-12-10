@@ -16,6 +16,7 @@ import {
   handleCreateAddress,
   handleCreateOrder,
   handleEndShift,
+  handleGetAdminCouriers,
   handleGetAdminQueue,
   handleGetCourierCurrent,
   handleGetOrder,
@@ -130,6 +131,7 @@ function finalizeResponse(
     return response;
   }
   const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "no-store");
   headers.set("X-Correlation-Id", correlationId);
   applyCorsHeaders(headers, requestOrigin, allowedOrigins);
   return new Response(response.body, {
@@ -425,6 +427,29 @@ export default {
             response =
               limited ??
               (await handleGetAdminQueue(
+                auth,
+                buildOrderDeps(env, ctx),
+                correlationId,
+              ));
+          }
+        }
+      } else if (pathname === "/v1/admin/couriers") {
+        routePattern = "/v1/admin/couriers";
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(
+              env.READ_RATE_LIMITER,
+              auth.userId,
+            );
+            response =
+              limited ??
+              (await handleGetAdminCouriers(
                 auth,
                 buildOrderDeps(env, ctx),
                 correlationId,

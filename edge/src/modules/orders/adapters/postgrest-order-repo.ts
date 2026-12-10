@@ -106,6 +106,10 @@ export class PostgrestOrderRepository implements OrderRepository {
     return this.selectView(accessToken, "admin_order_queue?select=*");
   }
 
+  async getAdminCouriers(accessToken: string): Promise<unknown[]> {
+    return this.selectView(accessToken, "admin_couriers?select=*");
+  }
+
   private async callRpc(
     accessToken: string,
     fnName: string,

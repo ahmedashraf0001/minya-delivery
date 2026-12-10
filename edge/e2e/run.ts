@@ -748,6 +748,50 @@ async function main(): Promise<void> {
     assert.equal((await cmd(courToken, "accept_offer", 6)).state, "accepted");
     await courWs.waitFor((m) => m.t === "evt" && m.o === orderId && m.v === 7 && m.k === "accept_offer");
 
+    // 7b. P2: Admin reads /v1/admin/queue (with coordinates) and /v1/admin/couriers (with shift + open order)
+    const [adminQueueRes, adminCouriersRes] = await Promise.all([
+      apiJson<
+        Array<{
+          id: string;
+          address_lat: number;
+          address_lng: number;
+          purchase_lat: number | null;
+          purchase_lng: number | null;
+        }>
+      >(baseUrl, "GET", "/v1/admin/queue", adminToken),
+      apiJson<
+        Array<{
+          courier_id: string;
+          name: string;
+          phone: string;
+          partner_name: string;
+          on_shift: boolean;
+          shift_started_at: string | null;
+          current_order_id: string | null;
+        }>
+      >(baseUrl, "GET", "/v1/admin/couriers", adminToken),
+    ]);
+    assert.equal(adminQueueRes.status, 200, JSON.stringify(adminQueueRes.data));
+    assert.equal(adminQueueRes.headers.get("cache-control"), "no-store");
+    const queuedOrder = adminQueueRes.data.find((o) => o.id === orderId);
+    assert(queuedOrder, "Admin queue must include active order");
+    assert.equal(queuedOrder.address_lat, 30.52);
+    assert.equal(queuedOrder.address_lng, 31.34);
+    assert.equal(queuedOrder.purchase_lat, null);
+    assert.equal(queuedOrder.purchase_lng, null);
+
+    assert.equal(adminCouriersRes.status, 200, JSON.stringify(adminCouriersRes.data));
+    assert.equal(adminCouriersRes.headers.get("cache-control"), "no-store");
+    const busyCour = adminCouriersRes.data.find((c) => c.courier_id === COURIER1_ID);
+    assert(busyCour, "Admin couriers must include active courier1");
+    assert.equal(busyCour.on_shift, true);
+    assert(busyCour.shift_started_at, "courier1 must have shift_started_at");
+    assert.equal(busyCour.current_order_id, orderId);
+    assert(
+      !adminCouriersRes.data.some((c) => c.courier_id === "30000000-0000-4000-8000-000000000023"),
+      "Admin couriers must exclude inactive courier",
+    );
+
     // Customer1 is now eligible for realtime ticket
     const custTicketRes = await apiJson<{ ticket: string; city_id: string }>(
       baseUrl,
@@ -1058,6 +1102,7 @@ async function main(): Promise<void> {
           "customer_b_404_order_and_ticket",
           "parallel_5x_idempotent_command",
           "full_lifecycle_to_delivered_with_live_ws_evts",
+          "p2_admin_queue_and_couriers",
           "post_delivery_ticket_refused_404",
           "h2_order_detail_finished_visibility",
           "f1_courier_evt_on_expire_reassign_cancel",

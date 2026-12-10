@@ -124,3 +124,10 @@ export async function getAdminQueueUseCase(
 ): Promise<unknown[]> {
   return repo.getAdminQueue(actor.accessToken);
 }
+
+export async function getAdminCouriersUseCase(
+  actor: AuthenticatedActor,
+  repo: OrderRepository,
+): Promise<unknown[]> {
+  return repo.getAdminCouriers(actor.accessToken);
+}

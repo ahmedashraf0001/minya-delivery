@@ -28,6 +28,7 @@ export interface OrderRepository {
     accessToken: string,
   ): Promise<{ offer: unknown | null; order: unknown | null }>;
   getAdminQueue(accessToken: string): Promise<unknown[]>;
+  getAdminCouriers(accessToken: string): Promise<unknown[]>;
 }
 
 export interface CommandRateLimiter {

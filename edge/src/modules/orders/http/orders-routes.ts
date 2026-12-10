@@ -10,6 +10,7 @@ import {
   createOrderUseCase,
   endShiftUseCase,
   executeOrderCommandUseCase,
+  getAdminCouriersUseCase,
   getAdminQueueUseCase,
   getCourierCurrentUseCase,
   getOrderUseCase,
@@ -256,6 +257,19 @@ export async function handleGetAdminQueue(
 ): Promise<Response> {
   try {
     const data = await getAdminQueueUseCase(actor, deps.repo);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleGetAdminCouriers(
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    const data = await getAdminCouriersUseCase(actor, deps.repo);
     return jsonOk(data, 200);
   } catch (err) {
     return handleError(err, correlationId);

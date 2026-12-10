@@ -1,0 +1,25 @@
+TASK P2-dash-live
+
+GOAL
+Connect dashboard/ to the real server, so an admin can take one order from submitted to offered to a courier, and watch it finish. Production code, no sample data.
+
+READ FIRST
+docs/VISUAL_RULES.md, docs/ORDER_STATES.md, docs/REALTIME_PROTOCOL.md (all of it), edge/src/modules/orders/http and domain/commands.ts (exact payloads, Idempotency-Key, expected version, error codes), edge/src/modules/identity/http, edge/e2e/run.ts (how local users sign in), the code already in dashboard/, design/mockup/shots/24-dashboard-review.png (which facts a review needs, not the look), design/explore/shots/a-05-dashboard.png (the look).
+
+ALLOWED PATHS: dashboard/**.
+
+REQUIRED
+1. Sign-in: phone number, then code, through Supabase Auth. Session refreshes by itself. A user who is not an admin sees one clear screen and is signed out. Wrong code, expired code, too many tries and no network each have their own message.
+2. Server access in one typed client: bearer token, correlation id, a fresh Idempotency-Key per user action that is reused on retry of the same action, timeouts. Reads through TanStack Query. Responses are validated at the edge of the app with zod.
+3. Orders column from GET /v1/admin/queue, oldest first, waiting time counting up. Orders that need the admin (submitted, in_review, approved) come first; the rest sit under one collapsed row with their count.
+4. Choosing an order shows its request, place, address, budget, payment, customer name and a call link. The actions shown are exactly `allowed_actions` from the server; the client never decides what is allowed. Review: take it, set fee and budget and approve, ask a question, or refuse with a reason.
+5. Approved order: the three best couriers on shift, free and online, nearest first. Distance is measured to the purchase pin when there is one, else to the customer's address, and the label says which. The rest are behind one row. Sending the order shows the offer's countdown, and an expired or declined offer returns to the choice with a word about what happened.
+6. Realtime: ticket, then WebSocket, with every client rule of the protocol (jitter, close codes, `dev` id, new ticket after 4003). `evt` refetches that order only when its version is newer. After a reconnect everything is refetched. While the socket is down the map says so, and the queue falls back to a refetch every 20 s. Orders can still be assigned without the map.
+7. A version conflict reloads the order and tells the admin someone else changed it. No optimistic success: the interface changes when the server confirms.
+8. A sound and a title count for a new order, with a mute switch that is remembered. Amounts are piastres until displayed.
+9. Config by environment at build time, with .env.example. Only the publishable key may reach the browser.
+
+TESTS: Vitest for the client (retry keeps its key, errors mapped), the socket rules with fake time, and courier ranking. One Playwright run against the real local stack (Supabase on 55321, a wrangler dev the test starts and stops, couriers sending real `loc` frames): sign in, review, approve, offer, courier accepts, queue updates without reload; then two admins assigning the same order, and the socket cut and restored. Screenshots of each step and each error state at 1440x900 into dashboard/test/shots-live. Open each one and compare it with the approved look.
+
+GATES (dashboard): npm run typecheck; npm run lint; npm test; npm run test:ui; npm run test:live; npm run build
+Never print tokens, keys or codes. Keep temp files under E:\minya-delivery\.agents\runs\tmp-dash and empty it at the end.

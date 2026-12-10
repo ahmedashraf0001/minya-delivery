@@ -10,7 +10,7 @@ P0-v4-calm not chosen
 P1-db done (284 pgTAP + 6 concurrency)
 P1-worker-auth done (330 pgTAP, 77 tests, 11 e2e checks). Open for launch: SMS provider, CAPTCHA, FCM project
 P0-maps-check waiting: owner supplies 20 real addresses
-P2-admin-api running (gemini-4-neon-medium), Sonnet reviews
+P2-admin-api done (350 pgTAP, 83 tests); Sonnet: safe to commit
 P2-dash-base running (gemini-4-neon-high)
 P2-dash-live next: sign-in, queue, review, offer, realtime
 P2-android waiting for the Android Studio install (installer started 2026-12-11)
