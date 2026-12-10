@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-dir="a">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مشوار — استكشاف الاتجاه البصري (سوق الصبح / طريق بالليل)</title>
+  <style>
+/*__FONTS_CSS__*/
+/*__STYLES_CSS__*/
+  </style>
+</head>
+<body data-dir="a" data-screen="home">
+
+  <!-- STUDIO SHELL (Visible only on desktop when viewing phone screens; hidden on 390/360 phone viewports and dashboard) -->
+  <div class="studio-shell" id="studioShell">
+    <aside class="studio-rail" id="studioRail" aria-label="أدوات المقارنة">
+      <div class="studio-brand">
+        <span class="studio-mark">مشوار</span>
+        <span class="studio-sub">مقارنة الاتجاهين</span>
+      </div>
+
+      <div class="studio-group">
+        <div class="studio-label">الاتجاه</div>
+        <div class="studio-dir-grid">
+          <button type="button" class="studio-btn is-active" data-set-dir="a">
+            <span class="studio-btn-title">أ • سوق الصبح</span>
+            <span class="studio-btn-sub">نهار دافئ • أصفر وترعة</span>
+          </button>
+          <button type="button" class="studio-btn" data-set-dir="b">
+            <span class="studio-btn-title">ب • طريق بالليل</span>
+            <span class="studio-btn-sub">ليل ومنظور مائل وكشاف</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="studio-group">
+        <div class="studio-label">الشاشات الخمس</div>
+        <div class="studio-list">
+          <button type="button" class="studio-nav is-active" data-nav="home">1. الرئيسية</button>
+          <button type="button" class="studio-nav" data-nav="request">2. كتابة الطلب (3 خطوات)</button>
+          <button type="button" class="studio-nav" data-nav="tracking">3. التتبع المباشر</button>
+          <button type="button" class="studio-nav" data-nav="offer">4. المندوب: عرض جديد</button>
+          <button type="button" class="studio-nav" data-nav="dashboard">5. لوحة التشغيل (1440)</button>
+        </div>
+      </div>
+
+      <div class="studio-group" id="studioSubGroup">
+        <div class="studio-label">تفاصيل الشاشة</div>
+        <div class="studio-row" id="studioSubControls"></div>
+      </div>
+
+      <div class="studio-group">
+        <div class="studio-label">حالات الشاشة</div>
+        <div class="studio-state-row">
+          <button type="button" class="studio-chip is-active" data-app-state="normal">عادي</button>
+          <button type="button" class="studio-chip" data-app-state="loading">تحميل</button>
+          <button type="button" class="studio-chip" data-app-state="empty">فاضي</button>
+          <button type="button" class="studio-chip" data-app-state="error">خطأ</button>
+          <button type="button" class="studio-chip" data-app-state="offline">أوفلاين</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- PHONE STAGE (390x844 on desktop, 100% viewport on phone viewports) -->
+    <main class="phone-stage" id="phoneStage">
+      <div class="phone-frame" id="phoneApp">
+
+        <!-- ================================================================ -->
+        <!-- SCREEN 1: HOME                                                   -->
+        <!-- Single job: ask the customer what errand they want to start now. -->
+        <!-- Budget: 1 primary action, 2 secondary actions, 3 text sizes, 4 blocks -->
+        <!-- ================================================================ -->
+        <section class="screen is-active" id="screenHome" data-screen-id="home" aria-label="الرئيسية">
+          <div class="home-layout">
+            <!-- Block 1: Hero field (Dir A: sunlit yellow + cropped rider; Dir B: tilted night live map) -->
+            <header class="home-hero">
+              <canvas class="home-bg-map" id="homeMap" aria-label="خريطة منيا القمح"></canvas>
+              <div class="home-hero-art" id="homeHeroArt"></div>
+              <div class="home-hero-top">
+                <button type="button" class="loc-toggle" id="btnHomeLoc">
+                  <span class="loc-dot" aria-hidden="true"></span>
+                  <span id="homeLocLabel">البيت • سعد زغلول</span>
+                </button>
+              </div>
+              <h1 class="home-question">عايز نجيبلك إيه؟</h1>
+            </header>
+
+            <div class="home-body">
+              <!-- Block 2: Primary ask action -->
+              <button type="button" class="primary-ask" id="btnStartRequest">
+                <span>اكتب أو سجّل طلبك</span>
+                <span class="ask-arrow" aria-hidden="true">←</span>
+              </button>
+
+              <!-- Block 3: Five illustrated errand starting points -->
+              <div class="errand-grid" id="errandGrid" role="group" aria-label="بدايات سريعة للطلب">
+                <button type="button" class="errand-tile is-wide" data-starter="food">
+                  <span class="errand-title">أكل</span>
+                  <span class="errand-art" data-il="food"></span>
+                </button>
+                <button type="button" class="errand-tile" data-starter="grocery">
+                  <span class="errand-title">بقالة</span>
+                  <span class="errand-art" data-il="grocery"></span>
+                </button>
+                <button type="button" class="errand-tile" data-starter="parts">
+                  <span class="errand-title">قطع غيار</span>
+                  <span class="errand-art" data-il="parts"></span>
+                </button>
+                <button type="button" class="errand-tile" data-starter="papers">
+                  <span class="errand-title">أوراق</span>
+                  <span class="errand-art" data-il="papers"></span>
+                </button>
+                <button type="button" class="errand-tile" data-starter="other">
+                  <span class="errand-title">حاجة تانية</span>
+                  <span class="errand-art" data-il="other"></span>
+                </button>
+              </div>
+
+              <!-- Block 4: Quiet 1-line repeat last order -->
+              <div class="home-repeat">
+                <span class="repeat-text">آخر طلب: عيش بلدي وجبنة قديمة</span>
+                <button type="button" class="btn-inline" id="btnRepeatOrder">اطلب تاني</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================ -->
+        <!-- SCREEN 2: WRITING A REQUEST (3 SHORT STEPS)                      -->
+        <!-- Single job: capture what, where from, and budget/payment cleanly -->
+        <!-- one question per screen; previous step remains as one line.      -->
+        <!-- ================================================================ -->
+        <section class="screen" id="screenRequest" data-screen-id="request" aria-label="كتابة الطلب">
+          <div class="req-layout">
+            <!-- Block 1: Top bar + step indicator + previous step 1-line summary -->
+            <header class="req-head">
+              <div class="req-head-row">
+                <button type="button" class="btn-icon" id="btnReqBack" aria-label="رجوع">→</button>
+                <div class="req-step-track" aria-hidden="true">
+                  <span class="req-seg is-done" data-seg="1"></span>
+                  <span class="req-seg" data-seg="2"></span>
+                  <span class="req-seg" data-seg="3"></span>
+                </div>
+                <span class="req-step-num" id="reqStepNum">1 / 3</span>
+              </div>
+              <button type="button" class="req-prev-line" id="reqPrevLine" hidden></button>
+            </header>
+
+            <!-- Step Viewport -->
+            <div class="req-steps-stage" id="reqStepsStage">
+
+              <!-- STEP 1: WHAT -->
+              <div class="req-step is-active" id="reqStep1" data-step="1">
+                <div class="req-step-body">
+                  <h1 class="req-question">عايز تشتري إيه؟</h1>
+                  <textarea
+                    id="reqText"
+                    class="req-textarea"
+                    rows="4"
+                    aria-label="تفاصيل الطلب"
+                  >فلتر زيت موتور + بوجيهين، ولو النوع العادي خلصان هات نفس المقاس من غير زيادة كبيرة.</textarea>
+
+                  <!-- Media pair: Voice note + Photo (2 secondary actions) -->
+                  <div class="req-media-row">
+                    <button type="button" class="media-btn" id="btnVoiceNote">
+                      <span class="media-glyph" aria-hidden="true">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M12 17v4M9 21h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                      </span>
+                      <span id="voiceNoteLabel">رسالة صوتية</span>
+                    </button>
+                    <button type="button" class="media-btn is-attached" id="btnPhotoAttach">
+                      <span class="photo-dot" id="photoPreviewThumb" aria-hidden="true"></span>
+                      <span id="photoAttachLabel">صورة مرفقة</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="req-foot">
+                  <button type="button" class="btn-primary" id="btnStep1Next">التالي</button>
+                </div>
+              </div>
+
+              <!-- STEP 2: WHERE FROM -->
+              <div class="req-step" id="reqStep2" data-step="2">
+                <div class="req-step-body">
+                  <h1 class="req-question">نجيبه منين؟</h1>
+                  <input
+                    id="reqShopInput"
+                    class="req-input"
+                    type="text"
+                    value="محل قطع غيار الترعة – شارع الرشيدى"
+                    aria-label="مكان الشراء"
+                  />
+
+                  <button type="button" class="btn-secondary-wide" id="btnAnywhere">
+                    <span>أي مكان قريب</span>
+                    <span class="check-mark" aria-hidden="true">✓</span>
+                  </button>
+
+                  <div class="req-mini-map-wrap">
+                    <canvas class="req-mini-map" id="reqMiniMap" aria-label="موقع المحل في منيا القمح"></canvas>
+                  </div>
+                </div>
+                <div class="req-foot">
+                  <button type="button" class="btn-primary" id="btnStep2Next">التالي</button>
+                </div>
+              </div>
+
+              <!-- STEP 3: BUDGET & PAYMENT -->
+              <div class="req-step" id="reqStep3" data-step="3">
+                <div class="req-step-body">
+                  <h1 class="req-question">الميزانية والدفع</h1>
+
+                  <!-- Giant focal budget stepper -->
+                  <div class="budget-stage">
+                    <button type="button" class="stepper-btn" id="btnBudgetMinus" aria-label="نقص 10 جنيه">−</button>
+                    <div class="budget-readout">
+                      <div class="budget-num" id="budgetNum">120 ج.م</div>
+                      <div class="budget-fee">التوصيل 25 ج.م</div>
+                    </div>
+                    <button type="button" class="stepper-btn" id="btnBudgetPlus" aria-label="زود 10 جنيه">+</button>
+                  </div>
+
+                  <!-- Solid tonal payment selector -->
+                  <div class="pay-group" role="radiogroup" aria-label="طريقة الدفع">
+                    <button type="button" class="pay-opt is-selected" data-pay="cash" role="radio" aria-checked="true">كاش عند الاستلام</button>
+                    <button type="button" class="pay-opt" data-pay="vodafone" role="radio" aria-checked="false">فودافون كاش</button>
+                    <button type="button" class="pay-opt" data-pay="instapay" role="radio" aria-checked="false">إنستاباي</button>
+                  </div>
+                </div>
+                <div class="req-foot">
+                  <button type="button" class="btn-primary" id="btnSendRequest">ابعت الطلب</button>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Post-send confirmation moment (<900ms) — per VISUAL_RULES: admin reviews first -->
+            <div class="send-confirm" id="sendConfirm" hidden>
+              <div class="send-confirm-art" id="sendConfirmArt"></div>
+              <h2 class="send-confirm-title">بنراجع طلبك</h2>
+              <p class="send-confirm-sub">الطلب وصل وهنأكد عليك خلال دقايق</p>
+              <button type="button" class="btn-primary" id="btnGoTrackFromSend">تابع الطلب</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================ -->
+        <!-- SCREEN 3: LIVE TRACKING                                          -->
+        <!-- Single job: show when the rider arrives and let customer call.   -->
+        <!-- Collapsed sheet: who, when, one progress line, call ONLY.        -->
+        <!-- ================================================================ -->
+        <section class="screen" id="screenTracking" data-screen-id="tracking" aria-label="التتبع المباشر">
+          <div class="track-layout">
+            <canvas class="track-map" id="trackMap" aria-label="خريطة التتبع المباشر"></canvas>
+
+            <!-- Single unobtrusive back button over map -->
+            <button type="button" class="map-back-btn" id="btnTrackBack" aria-label="رجوع للرئيسية">→</button>
+
+            <!-- Weighted Spring Sheet -->
+            <div class="track-sheet" id="trackSheet" data-expanded="false" data-mode="live">
+              <button type="button" class="sheet-handle-btn" id="btnToggleSheet" aria-label="عرض تفاصيل الطلب" aria-expanded="false">
+                <span class="sheet-handle-bar" aria-hidden="true"></span>
+              </button>
+
+              <!-- Arrival banner illustration (visible only when mode === arrived) -->
+              <div class="arrival-hero" id="arrivalHero" hidden>
+                <div class="arrival-art" id="arrivalArt"></div>
+              </div>
+
+              <!-- Collapsed essentials ONLY: 1. When, 2. Who, 3. One progress line, 4. Call -->
+              <div class="track-core">
+                <div class="track-top">
+                  <!-- Block 1: When (Giant presence numeral with animated roller) -->
+                  <div class="track-when" id="trackWhen">
+                    <span class="eta-roller" id="etaRoller">
+                      <span class="eta-digit" id="etaDigit">4</span>
+                    </span>
+                    <span class="eta-unit" id="etaUnit">د</span>
+                  </div>
+                  <!-- Block 2: Who -->
+                  <div class="track-who" id="trackWho">كريم في الطريق</div>
+                </div>
+
+                <!-- Block 3: One single progress line -->
+                <div class="track-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" id="trackProgressBar">
+                  <div class="track-progress-fill" id="trackProgressFill" style="width: 62%"></div>
+                </div>
+
+                <!-- Block 4: Primary Call Action -->
+                <button type="button" class="btn-primary track-call" id="btnCallCourier">اتصل بكريم</button>
+              </div>
+
+              <!-- Expanded Details ONLY after tapping/pulling sheet -->
+              <div class="track-details" id="trackDetails" hidden>
+                <div class="detail-row">
+                  <span class="detail-k">الطلب</span>
+                  <span class="detail-v" id="trOrderText">فلتر زيت موتور + بوجيهين</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-k">الشراء من</span>
+                  <span class="detail-v" id="trShopText">محل قطع غيار الترعة – شارع الرشيدى</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-k">التوصيل إلى</span>
+                  <span class="detail-v">البيت – شارع سعد زغلول</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-k">الإجمالي</span>
+                  <span class="detail-v" id="trTotalText">190 ج.م • كاش عند الاستلام</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-k">المندوب</span>
+                  <span class="detail-v">كريم • 4.9 • 312 مشوار</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================ -->
+        <!-- SCREEN 4: COURIER — INCOMING OFFER                               -->
+        <!-- Single job: let courier accept or decline from one metre away.   -->
+        <!-- Earnings, distance, place giant; the rest hidden behind a tap.   -->
+        <!-- ================================================================ -->
+        <section class="screen" id="screenOffer" data-screen-id="offer" aria-label="عرض طلب للمندوب">
+          <div class="offer-layout">
+            <!-- Block 1: Hero earnings + countdown + custom illustration -->
+            <header class="offer-hero">
+              <div class="offer-timer-row">
+                <div class="offer-timer-track" aria-hidden="true">
+                  <div class="offer-timer-fill" id="offerTimerFill" style="width: 84%"></div>
+                </div>
+                <span class="offer-timer-sec" id="offerTimerSec">38 ث</span>
+              </div>
+              <div class="offer-earn" id="offerEarn">20 ج.م</div>
+              <div class="offer-hero-art" id="offerHeroArt"></div>
+            </header>
+
+            <!-- Block 2: Giant 1-metre distance & place -->
+            <div class="offer-body">
+              <div class="offer-glance">
+                <div class="offer-dist" id="offerDist">1.2 كم</div>
+                <div class="offer-place" id="offerPlace">محل قطع غيار الترعة</div>
+              </div>
+
+              <!-- Block 3: Rest on tap -->
+              <button type="button" class="offer-more-btn" id="btnOfferDetails" aria-expanded="false">
+                <span>تفاصيل الطلب</span>
+                <span class="offer-more-icon" id="offerMoreIcon" aria-hidden="true">+</span>
+              </button>
+
+              <div class="offer-drawer" id="offerDrawer" hidden>
+                <div class="offer-drawer-line">
+                  <span class="detail-k">المطلوب</span>
+                  <span class="detail-v">فلتر زيت موتور + بوجيهين</span>
+                </div>
+                <div class="offer-drawer-line">
+                  <span class="detail-k">المسافة</span>
+                  <span class="detail-v">398 م للمحل • 831 م للعميل</span>
+                </div>
+                <div class="offer-drawer-line">
+                  <span class="detail-k">التوصيل</span>
+                  <span class="detail-v">شارع سعد زغلول (سلمى)</span>
+                </div>
+                <div class="offer-drawer-line">
+                  <span class="detail-k">الميزانية</span>
+                  <span class="detail-v">120 ج.م • كاش</span>
+                </div>
+              </div>
+
+              <!-- Block 4: Accept & Decline -->
+              <div class="offer-actions">
+                <button type="button" class="btn-primary btn-offer-accept" id="btnOfferAccept">قبول الطلب</button>
+                <button type="button" class="btn-offer-decline" id="btnOfferDecline">رفض</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- EVERY SCREEN HAS: Loading / Empty / Error / Offline overlay (binding VISUAL_RULES) -->
+        <div class="state-overlay" id="phoneStateOverlay" hidden></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- SCREEN 5: DASHBOARD — ASSIGNING A COURIER (1440x900)                   -->
+  <!-- Single job: select a waiting order and assign the best free courier.   -->
+  <!-- Map >= 65% width; queue = name, place, wait ONLY; top 3 couriers next  -->
+  <!-- to selected order, others under "باقي المناديب".                       -->
+  <!-- ====================================================================== -->
+  <section class="dash-screen" id="screenDashboard" data-screen-id="dashboard" aria-label="لوحة التشغيل" hidden>
+    <!-- Right Dispatch Rail (468px = 32.5% -> Map is 972px = 67.5% >= 65%) -->
+    <aside class="dash-rail" id="dashRail">
+      <!-- Column A: Waiting Queue (name, place, wait ONLY) -->
+      <div class="dash-queue-col">
+        <header class="dash-rail-head">
+          <h1 class="dash-brand">مشوار</h1>
+          <span class="dash-count" id="dashQueueCount">6 طلبات</span>
+        </header>
+        <div class="dash-queue-list" id="dashQueueList" role="listbox" aria-label="طابور الطلبات"></div>
+        <!-- Compact direction + phone return switcher inside rail footer so map stays 100% pure -->
+        <div class="dash-proto-bar">
+          <button type="button" class="dash-proto-btn" id="btnDashToggleDir">تبديل الاتجاه</button>
+          <button type="button" class="dash-proto-btn" id="btnDashBackPhone">شاشات الموبايل</button>
+        </div>
+      </div>
+
+      <!-- Column B: Selected Order + Top 3 Best Couriers + "باقي المناديب" -->
+      <div class="dash-assign-col" id="dashAssignCol">
+        <div class="dash-sel-head">
+          <div class="dash-sel-name" id="dashSelName">سلمى</div>
+          <div class="dash-sel-meta" id="dashSelMeta">محل قطع غيار الترعة • 120 ج.م</div>
+        </div>
+
+        <div class="dash-top3-label">أفضل 3 مناديب</div>
+        <div class="dash-top3-list" id="dashTop3List"></div>
+
+        <button type="button" class="dash-others-toggle" id="btnDashOthers" aria-expanded="false">
+          <span id="dashOthersLabel">باقي المناديب (9)</span>
+          <span class="dash-others-arrow" aria-hidden="true">▾</span>
+        </button>
+        <div class="dash-others-list" id="dashOthersList" hidden></div>
+
+        <div class="dash-assign-foot">
+          <div class="dash-assign-status" id="dashAssignStatus" hidden></div>
+          <button type="button" class="btn-primary dash-assign-btn" id="btnDashAssign">تعيين كريم</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Live City Map (>= 67.5% width) -->
+    <div class="dash-map-wrap" id="dashMapWrap">
+      <canvas class="dash-map" id="dashMap" aria-label="خريطة تشغيل منيا القمح"></canvas>
+    </div>
+  </section>
+
+  <script>
+    window.__MINYA_OSM__ = /*__OSM_DATA__*/;
+  </script>
+  <script>
+/*__APP_BUNDLE__*/
+  </script>
+</body>
+</html>

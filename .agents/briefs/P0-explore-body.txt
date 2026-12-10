@@ -1,0 +1,42 @@
+TASK P0-explore
+
+GOAL
+The owner reviewed design/mockup: the flows work, but the look is too minimal and the screens are still cluttered. Both at once: white ground, hairlines and outlined boxes give no character, while each screen shows too many small pieces of equal weight. Make TWO clearly different directions on five key screens so the owner can choose. This is a redesign of those screens, not a recolour.
+
+READ FIRST
+design/mockup/shots/*.png (look at them: that is what the owner found too bare and too busy). docs/VISUAL_RULES.md: the sections Map, Words, and "Every screen has" stay binding; Idea, Colour, Type and "Shape and space" are open for this exploration. docs/ORDER_STATES.md for what is true at each step.
+
+ALLOWED PATHS: design/explore/** only. design/mockup stays untouched; copy from it what you reuse (map engine, road data, router, fonts).
+
+DELIVERABLE
+design/explore/index.html: one self-contained file, zero network requests, with a switch between direction A and B and between the five screens. Phone 390x844, dashboard 1440x900. Real interaction and motion as in the mockup.
+
+SCREENS, SAME CONTENT IN BOTH DIRECTIONS
+1. Home. 2. Writing a request. 3. Live tracking. 4. Courier: incoming offer. 5. Dashboard: assigning a courier.
+
+LESS CLUTTER, applies to both
+- One question or one decision per view. Before drawing a screen, write its single job in a comment; anything that does not serve it moves behind a tap or goes away.
+- Budget per phone view: 1 primary action, at most 2 secondary ones, at most 3 text sizes, at most 5 separate blocks of information.
+- Writing a request becomes three short steps: what (text, voice note button, photo), where from, budget and payment. Each fills the screen with large controls. The step before stays visible as one line.
+- Tracking, collapsed sheet: who, when, one progress line, call. Everything else only after expanding.
+- Offer: earnings, distance and the place are readable from one metre; the rest on tap.
+- Dashboard: the map takes at least 65% of the width. The queue shows name, place and waiting time only. The three best couriers appear next to the selected order, the others under "باقي المناديب".
+- Group by space and tone. Outlined boxes and hairlines only where grouping fails without them.
+
+MORE CHARACTER, applies to both
+- Custom illustration drawn as SVG for this product: the rider and motorcycle in side view, and everyday errand objects (bread, grocery bag, spare part, parcel, stationery). One consistent construction, confident shapes, two or three tones each, light from one side. They carry meaning: on Home as starting points for a request ("أكل", "بقالة", "قطع غيار", "أوراق", "حاجة تانية"), on the offer, on arrival. No stock look, no outline icons pretending to be illustration, no faces with generic smiles.
+- The map has life: canal, fields at the edge of town, railway and station, main roads stronger than lanes, the motorcycle larger with a soft contact shadow, headlight cone at night.
+- Type with presence: one very large element per screen (the question, the minutes left, the earnings).
+- Motion with weight: the sheet, the step change, the rider entering, the minutes changing.
+
+DIRECTION A: "سوق الصبح"
+Daylight, warm, generous. Yellow #FFC629 covers large fields (top of Home, offer, arrival) with ink type on it, beside white and one supporting colour taken from the delta landscape, a deep canal green-blue near #0F5C5C. Illustrated objects large and cropped by the edge of their field. Rounded, solid, tactile controls with a pressed state.
+
+DIRECTION B: "طريق بالليل"
+The city at night. Deep blue-black ground near #0E1420, roads softly lit, the active route and motorcycle the brightest things on screen, map tilted in perspective (Google Maps supports tilt and bearing, stay within that). Panels are solid raised surfaces in two or three depths, not glass. Yellow for light and action, a warm off-white for text. Illustrations are lit by the headlight. Must stay readable in sunlight: main text contrast at least 7:1. The motorcycle must not disappear.
+
+FORBIDDEN
+Purple, neon glow on everything, glassmorphism, gradient blobs, emoji, pill badges everywhere, cards inside cards, coloured side stripes, stock illustration, slogans.
+
+VERIFY
+shots.mjs as in the mockup (console errors, network, overflow, clipped text, touch targets of 48, contrast), all five screens in both directions, the three request steps, sheet collapsed and expanded, into design/explore/shots. Then put each new screen next to its old screenshot and answer for yourself: is it richer, and does it show fewer things? If either answer is no, redo it before reporting. Report per screen the number of information blocks before and after.
