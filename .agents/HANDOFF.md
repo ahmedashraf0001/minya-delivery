@@ -4,7 +4,7 @@
 - Branch `main`, public repo: https://github.com/ahmedashraf0001/minya-delivery. `minya-delivery` and "مشوار" are temporary names.
 - Plan: `docs/PLAN.md`. Contracts: `docs/REALTIME_PROTOCOL.md`, `docs/ORDER_STATES.md`. Load test: `docs/LOAD_TEST.md`.
 - Phase 1 code is done and reviewed: `supabase/` (330 pgTAP, 7 concurrency tests) and `edge/` (77 tests, 11 end-to-end checks against the local stack). Nothing is deployed.
-- Design: `design/v3/app/index.html` is the final candidate, built on `design/v3/kit`. Sent to the owner; NOT approved yet. No UI code before approval.
+- Design: the owner rejected `design/v3/app` as far too much and wants minimalist. `design/v4` (four calm screens) was sent to the owner and needs approval. The map and rider in `design/v3/kit` are reused. No UI code before approval.
 - Local stack: `npm run db:start` at the root (Docker Desktop must run). The hook secret is created in the ignored `supabase/.env.local`.
 
 ## Next

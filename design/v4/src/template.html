@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>مشوار منيا القمح</title>
+  <style>/*__FONTS_CSS__*/</style>
+  <style>/*__MAPLIBRE_CSS__*/</style>
+  <style>/*__STYLES_CSS__*/</style>
+</head>
+<body>
+  <div id="proto-shell" class="proto-shell">
+
+    <!-- Tiny switch on wide windows ONLY: screen + day/night. No other demo controls. -->
+    <nav class="tiny-switch" aria-label="تبديل الشاشة والإضاءة">
+      <button type="button" class="tiny-btn is-active" data-goto="home">الرئيسية</button>
+      <button type="button" class="tiny-btn" data-goto="tracking">متابعة</button>
+      <button type="button" class="tiny-btn" data-goto="offer">عرض المندوب</button>
+      <button type="button" class="tiny-btn" data-goto="dashboard">لوحة التحكم</button>
+      <span class="tiny-sep" aria-hidden="true"></span>
+      <button type="button" class="tiny-btn is-active" data-mode="day">نهار</button>
+      <button type="button" class="tiny-btn" data-mode="night">ليل</button>
+    </nav>
+
+    <!-- Phone viewport (100% on phone-width window; 390x844 on wide window) -->
+    <main id="phone-frame" class="phone-frame" aria-label="تطبيق مشوار">
+
+      <!-- 1. HOME -->
+      <section id="screen-home" class="screen is-active" data-screen="home">
+        <div class="home-wrap">
+          <div class="home-addr">
+            <span class="home-addr-mark" aria-hidden="true"></span>
+            <span>البيت · شارع سعد زغلول</span>
+          </div>
+
+          <div class="home-main">
+            <h1 class="home-question">عايز نجيبلك إيه؟</h1>
+
+            <textarea
+              id="home-input"
+              class="home-input"
+              rows="4"
+              aria-label="تفاصيل الطلب"
+              placeholder="اكتب اللي محتاجه، ومنين لو في محل معين"
+            ></textarea>
+
+            <div class="home-cats" role="group" aria-label="أقسام سريعة">
+              <button type="button" class="home-cat-word" data-cat="أكل" data-sample="ساندوتشات فول وطعمية من مطعم البلد">أكل</button>
+              <button type="button" class="home-cat-word" data-cat="بقالة" data-sample="لبن وجبنة بيضة من سوبر ماركت النور">بقالة</button>
+              <button type="button" class="home-cat-word" data-cat="قطع غيار" data-sample="فلتر زيت موتور + بوجيهين من محل الترعة">قطع غيار</button>
+              <button type="button" class="home-cat-word" data-cat="أوراق" data-sample="تصوير ورق من مكتبة المحطة">أوراق</button>
+            </div>
+
+            <button id="btn-home-send" type="button" class="btn-primary">ابعت الطلب</button>
+            <div id="home-feedback" class="home-feedback" aria-live="polite"></div>
+          </div>
+
+          <div class="home-spacer"></div>
+
+          <div class="home-last">
+            <span class="home-last-text">آخر طلب: عيش بلدي وجبنة قديمة</span>
+            <button id="btn-home-reorder" type="button" class="home-last-action">اطلب تاني</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. LIVE TRACKING (collapsed & expanded) -->
+      <section id="screen-tracking" class="screen is-map-screen" data-screen="tracking">
+        <div id="track-map-slot" class="track-map-slot"></div>
+
+        <button id="btn-track-cam" type="button" class="track-cam-toggle">نظرة عامة</button>
+
+        <div id="track-sheet" class="track-sheet">
+          <button id="btn-sheet-toggle" type="button" class="sheet-handle-btn" aria-label="عرض أو إخفاء تفاصيل الطلب" aria-expanded="false">
+            <span class="sheet-handle-bar"></span>
+          </button>
+
+          <div class="track-head">
+            <div class="track-status-wrap">
+              <span class="live-dot" aria-hidden="true"></span>
+              <h1 id="track-status" class="track-status">كريم في الطريق</h1>
+            </div>
+            <div class="track-eta" aria-label="الوقت المتبقي 4 دقائق">
+              <span id="track-eta-num" class="track-eta-num num">4</span>
+              <span class="track-eta-unit">د</span>
+            </div>
+          </div>
+
+          <div class="track-steps" aria-hidden="true">
+            <span class="track-step-seg is-done"></span>
+            <span class="track-step-seg is-live"></span>
+            <span class="track-step-seg"></span>
+          </div>
+
+          <button id="btn-track-call" type="button" class="btn-primary">اتصل بكريم</button>
+
+          <div id="track-details" class="track-details is-collapsed">
+            <div class="detail-row">
+              <span class="detail-key">الطلب</span>
+              <span class="detail-val">فلتر زيت موتور + بوجيهين</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-key">الشراء من</span>
+              <span class="detail-val">محل قطع غيار الترعة</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-key">الإجمالي</span>
+              <span class="detail-val num">190 ج.م · كاش</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-key">المندوب</span>
+              <span class="detail-val num">كريم · 312 مشوار</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. COURIER OFFER (strict 7:1 contrast) -->
+      <section id="screen-offer" class="screen screen-courier" data-screen="offer">
+        <div class="offer-layout">
+          <div id="offer-map-slot" class="offer-map-slot" aria-label="خريطة المشوار"></div>
+
+          <div class="offer-body">
+            <div class="offer-metrics">
+              <div class="offer-metric">
+                <span class="offer-metric-label">المسافة</span>
+                <span class="offer-metric-val num"><span class="offer-metric-num">1.2</span><span class="offer-metric-unit">كم</span></span>
+              </div>
+              <div class="offer-metric offer-metric-end">
+                <span class="offer-metric-label">رسوم التوصيل</span>
+                <span class="offer-metric-val num"><span class="offer-metric-num">25</span><span class="offer-metric-unit">ج.م</span></span>
+              </div>
+            </div>
+
+            <div class="offer-rows">
+              <div class="offer-row">
+                <span class="offer-place-name">محل قطع غيار الترعة</span>
+                <span class="offer-sub-line">شارع الرشيدي ← شارع سعد زغلول</span>
+              </div>
+              <div class="offer-row">
+                <span class="offer-place-name">فلتر زيت موتور + بوجيهين</span>
+                <span class="offer-sub-line num">كاش · الميزانية 120 ج.م</span>
+              </div>
+            </div>
+
+            <div class="offer-spacer"></div>
+
+            <div class="offer-actions">
+              <button id="btn-offer-accept" type="button" class="btn-primary btn-accept-hold" aria-label="اضغط مطولاً لقبول المشوار">
+                <span id="offer-countdown-line" class="accept-countdown" aria-hidden="true"></span>
+                <span id="offer-hold-fill" class="accept-hold-fill" aria-hidden="true"></span>
+                <span id="offer-accept-label" class="accept-label">قبول المشوار</span>
+                <span id="offer-sec" class="accept-sec num">38 ث</span>
+              </button>
+              <button id="btn-offer-decline" type="button" class="btn-decline">رفض</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Programmatic State Overlay (Loading / Empty / Error / Offline) -->
+      <div id="state-overlay" class="state-overlay" aria-live="polite"></div>
+    </main>
+
+    <!-- 4. DASHBOARD (1440x900): Map + ONE swapping column -->
+    <section id="dashboard-frame" class="dashboard-frame" data-screen="dashboard" aria-label="لوحة التحكم">
+      <div class="dash-layout">
+        <aside class="dash-col">
+          <!-- Column State A: Orders -->
+          <div id="dash-view-orders" class="dash-view">
+            <div class="dash-head">
+              <h1 class="dash-title">الطلبات</h1>
+              <span class="dash-count num">5</span>
+            </div>
+            <div id="dash-orders-list" class="dash-list"></div>
+          </div>
+
+          <!-- Column State B: Three best couriers for chosen order -->
+          <div id="dash-view-assign" class="dash-view is-active">
+            <div class="dash-head dash-head-assign">
+              <button id="btn-dash-back" type="button" class="dash-back-btn">→ الطلبات</button>
+              <div class="dash-order-meta">
+                <h1 id="dash-sel-name" class="dash-title">سلمى</h1>
+                <span id="dash-sel-wait" class="dash-order-sub num">14 د</span>
+              </div>
+              <span id="dash-sel-place" class="dash-order-sub num">محل قطع غيار الترعة · 120 ج.م</span>
+            </div>
+
+            <div class="dash-subhead">أفضل 3 مناديب</div>
+            <div id="dash-couriers-list" class="dash-list"></div>
+
+            <div class="dash-foot">
+              <button id="btn-dash-assign" type="button" class="btn-primary">ابعت الطلب لكريم</button>
+            </div>
+          </div>
+        </aside>
+
+        <div id="dash-map-slot" class="dash-map-slot"></div>
+      </div>
+
+      <div id="dash-state-overlay" class="state-overlay" aria-live="polite"></div>
+    </section>
+
+  </div>
+
+  <!-- Embedded offline MapLibre worker, OSM GeoJSON, Alexandria SDF glyphs, Atlas metadata -->
+  <script id="maplibre-worker-src" type="text/plain">/*__MAPLIBRE_WORKER__*/</script>
+  <script>
+    window.__APP_OSM__ = /*__OSM_GEOJSON__*/;
+    window.__APP_GLYPHS__ = /*__GLYPHS_PBF__*/;
+    window.__APP_ATLAS_INDEX__ = /*__ATLAS_INDEX__*/;
+  </script>
+  <script>/*__APP_BUNDLE__*/</script>
+</body>
+</html>

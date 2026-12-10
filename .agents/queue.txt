@@ -5,7 +5,8 @@ P05-cityhub done 197544d; results and open points in docs/LOAD_TEST.md
 P0-mockup2 done 230395b (flows accepted; look replaced by v3)
 P0-explore done a053686 (owner wants a better palette, map, courier figure and motion)
 P0-v3-kit done: rider and map accepted in review, owner has not approved yet
-P0-v3-app final candidate sent to the owner; waiting for approval
+P0-v3-app rejected by the owner as far too much; kept for its map and rider
+P0-v4-calm sent to the owner, waiting for approval. To fix when the rest is built: OpenStreetMap credit missing on tracking, map a little pale in follow mode, dead space on Home
 P1-db done (284 pgTAP + 6 concurrency)
 P1-worker-auth done (330 pgTAP, 77 tests, 11 e2e checks). Open for launch: SMS provider, CAPTCHA, FCM project
 P0-maps-check waiting: owner supplies 20 real addresses

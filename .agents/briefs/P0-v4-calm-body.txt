@@ -1,0 +1,32 @@
+TASK P0-v4-calm
+
+GOAL
+The owner looked at design/v3/app and said it became far too much; they want minimalist after all. Make a calm version of four screens for approval, reusing v3's map, rider sprite and code. Not a return to design/mockup, which they found too bare: the calm version has one strong thing per screen and silence around it.
+
+READ FIRST
+design/v3/app/src and design/v3/app/shots/p1-day-390-*.png (what is too much), design/mockup/shots (what was too bare), design/v3/PALETTE.md, docs/VISUAL_RULES.md sections Map, Words, "Every screen has".
+
+ALLOWED PATHS: design/v4/** only. Copy or import from design/v3; change nothing there.
+
+DELIVERABLE
+design/v4/index.html, self-contained, zero network requests. On a phone-width window it is the app; on a wide window the phone at 390x844 with a tiny switch for screen and day or night. No other demo controls.
+
+SCREENS: 1 Home. 2 Live tracking, collapsed and expanded. 3 Courier offer. 4 Dashboard, assigning a courier.
+
+RULES
+- White or near-white ground, `deep` for text and the primary button. Yellow #FFC21A only for what is live: the route, the rider's box, the current step. No yellow or dark colour fields, no coloured headers.
+- No 3D scenes, no rendered objects, no receipt art. The 3D rider appears only on the map, where it carries information, at 64 px in follow mode and 40 px in overview.
+- The map is the one rich element. Fewer labels, lower contrast, main roads, canal and route only at overview.
+- Home: one question, one large input, the saved address, the last order as one plain line. Categories become plain words in one row, or go away if the screen is better without them.
+- Tracking: map, then one sheet with the minutes, one status line, call. Details after expanding, as plain rows.
+- Offer: map of the trip on top, distance and delivery fee large, purchase place, accept and decline. Countdown is a thin line on the accept button. A tap with a short hold accepts; no riding bike in the button.
+- Dashboard: map, one column for orders. Choosing an order swaps that column to the three best couriers. One button.
+- Type does the work: two sizes plus one large number per screen, two weights. Spacing in steps of 8, generous. Hairlines only between rows. Radius 12 for controls, 20 for sheets. One soft shadow under the sheet, nothing else.
+- Motion: 200 to 280 ms, fades and short slides, the map camera eases, the rider moves along the road. No staged moments, no bounce.
+- Egyptian Arabic, RTL, Alexandria, Western digits. Touch targets at least 48, contrast 4.5:1, courier screens 7:1. Works at 360 wide and with 130% text.
+
+TEST FOR EVERY ELEMENT: remove it. If the screen still does its job, it stays out. List what you removed per screen compared with v3.
+
+VERIFY
+Screenshots of every state at 390x844 day and night, 360x800 day, dashboard 1440x900 day and night, into design/v4/shots. Zero console errors and network requests, no overflow or clipped text, touch targets and contrast checked. Then open each screenshot and check two things: is it calm, and does it still look designed and not unfinished? Redo any screen that fails either. One contact sheet, design/v4/shots/compare.png: mockup, v3 and v4 side by side for home, tracking, offer and dashboard.
+Keep temp files under E:\minya-delivery\.agents\runs\tmp and empty it at the end.

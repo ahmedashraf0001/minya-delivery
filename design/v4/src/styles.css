@@ -1,0 +1,1046 @@
+/* Minya Delivery v4 — Calm Minimalist Prototype
+   Strict system:
+   - Ground: white / near-white (day), darkened deep (night)
+   - Deep for text & primary button; #FFC21A ONLY for live elements (route, rider box, current step, countdown line, active edge)
+   - Type: 2 body/meta sizes (14px, 17px) + 1 large focal size (34px), 2 weights (400, 600)
+   - Spacing: strict steps of 8 (8, 16, 24, 32, 40, 48)
+   - Hairlines only between rows; radius 12 controls, 20 sheets; one soft shadow under sheet only */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --fs-sm: 0.875rem;   /* 14px */
+  --fs-md: 1.0625rem;  /* 17px */
+  --fs-xl: 2.125rem;   /* 34px */
+
+  --fw-reg: 400;
+  --fw-semi: 600;
+
+  --r-ctrl: 12px;
+  --r-sheet: 20px;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --t-fast: 200ms;
+  --t-base: 260ms;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  font-family: 'Alexandria', system-ui, -apple-system, sans-serif;
+  font-size: 100%;
+  font-weight: var(--fw-reg);
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--shell-bg);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button,
+textarea,
+input {
+  font-family: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Prototype Shell ---------- */
+
+.proto-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.proto-shell.is-dashboard {
+  display: block;
+}
+
+/* Phone frame: 100% on phone-width window; 390x844 on wide window */
+.phone-frame {
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.proto-shell.is-dashboard .phone-frame {
+  display: none;
+}
+
+@media (min-width: 720px) {
+  .proto-shell:not(.is-dashboard) {
+    gap: 16px;
+    padding: 24px;
+  }
+
+  .phone-frame {
+    width: 390px;
+    height: min(844px, calc(100vh - 96px));
+    border-radius: var(--r-sheet);
+    border: 1px solid var(--hairline);
+  }
+}
+
+/* Tiny switch: wide windows only, screen + day/night ONLY */
+.tiny-switch {
+  display: none;
+}
+
+@media (min-width: 720px) {
+  .tiny-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-ctrl);
+    z-index: 40;
+  }
+
+  .proto-shell.is-dashboard .tiny-switch {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+  }
+}
+
+.tiny-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  color: var(--text-muted);
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+  white-space: nowrap;
+}
+
+.tiny-btn:hover {
+  color: var(--text);
+}
+
+.tiny-btn.is-active {
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-weight: var(--fw-semi);
+}
+
+.tiny-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--hairline);
+  margin: 0 4px;
+}
+
+/* ---------- Screens ---------- */
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.screen.is-active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+  z-index: 2;
+}
+
+.screen.is-map-screen {
+  overflow: hidden;
+}
+
+/* Shared Primary Button */
+.btn-primary {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 24px;
+  border-radius: var(--r-ctrl);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semi);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+
+.btn-primary:active {
+  transform: scale(0.99);
+}
+
+/* Shared Map Layer */
+.shared-map-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--map-bg);
+}
+
+.shared-map-gl,
+.shared-map-overlay,
+.shared-map-v4-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.shared-map-overlay,
+.shared-map-v4-overlay {
+  pointer-events: none;
+}
+
+.shared-map-overlay {
+  opacity: 0;
+}
+
+.osm-attr {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--attr-bg);
+  color: var(--attr-text);
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+  z-index: 5;
+  direction: ltr;
+}
+
+.map-parking {
+  position: fixed;
+  width: 390px;
+  height: 844px;
+  left: -9999px;
+  top: -9999px;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+/* ============================================================
+   SCREEN 1: HOME
+   One question, one large input, saved address, last order as one plain line,
+   categories as plain words in one row. Generous silence around it.
+   ============================================================ */
+
+.home-wrap {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 32px 24px 24px;
+}
+
+.home-addr {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.home-addr-mark {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.home-main {
+  margin-top: 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.home-question {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semi);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.home-input {
+  width: 100%;
+  min-height: 136px;
+  padding: 16px;
+  border-radius: var(--r-ctrl);
+  background: var(--field-bg);
+  border: 1px solid var(--hairline-strong);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-reg);
+  line-height: 1.6;
+  color: var(--text);
+  resize: none;
+  transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+
+.home-input::placeholder {
+  color: var(--text-muted);
+}
+
+.home-input:focus {
+  border-color: var(--text);
+  background: var(--surface);
+}
+
+/* Categories: plain words in one calm row (no boxes, no tiles, >= 48px tap height) */
+.home-cats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin-top: -8px;
+}
+
+.home-cat-word {
+  min-height: 48px;
+  min-width: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  color: var(--text-muted);
+  position: relative;
+  transition: color var(--t-fast) var(--ease);
+}
+
+.home-cat-word:first-child {
+  justify-content: flex-start;
+}
+
+.home-cat-word:last-child {
+  justify-content: flex-end;
+}
+
+.home-cat-word:hover,
+.home-cat-word.is-active {
+  color: var(--text);
+  font-weight: var(--fw-semi);
+}
+
+.home-cat-word.is-active::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  bottom: 8px;
+  height: 2px;
+  background: var(--text);
+  border-radius: 1px;
+}
+
+.home-feedback {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  min-height: 24px;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+
+.home-feedback.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.home-spacer {
+  flex: 1;
+  min-height: 32px;
+}
+
+.home-last {
+  border-top: 1px solid var(--hairline);
+  padding-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.home-last-text {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  color: var(--text-muted);
+  line-height: 1.5;
+  min-width: 0;
+}
+
+.home-last-action {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 4px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   SCREEN 2: LIVE TRACKING (Collapsed & Expanded)
+   Map, then one sheet with minutes, one status line, call.
+   Details after expanding, as plain rows with hairlines.
+   ============================================================ */
+
+.track-map-slot {
+  position: absolute;
+  inset: 0;
+}
+
+.track-cam-toggle {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 16px;
+  border-radius: var(--r-ctrl);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+  transition: opacity var(--t-fast) var(--ease);
+}
+
+.track-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  background: var(--surface);
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  box-shadow: var(--sheet-shadow);
+  padding: 0 24px 24px;
+  display: flex;
+  flex-direction: column;
+  max-height: 78%;
+  overflow-y: auto;
+  transition: transform var(--t-base) var(--ease);
+}
+
+.sheet-handle-btn {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sheet-handle-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hairline-strong);
+}
+
+.track-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.track-status-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--live);
+  flex-shrink: 0;
+}
+
+.track-status {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.track-eta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--text);
+}
+
+.track-eta-num {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semi);
+  line-height: 1.05;
+}
+
+.track-eta-unit {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-reg);
+  color: var(--text-muted);
+}
+
+/* Live 3-step hairline: yellow #FFC21A marks ONLY the current step */
+.track-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.track-step-seg {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--hairline);
+}
+
+.track-step-seg.is-done {
+  background: var(--text);
+}
+
+.track-step-seg.is-live {
+  background: var(--live);
+}
+
+/* Expanded details as plain rows separated ONLY by hairlines */
+.track-details {
+  margin-top: 24px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease);
+}
+
+.track-details.is-collapsed {
+  display: none;
+}
+
+.detail-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.detail-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 8px;
+}
+
+.detail-key {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.detail-val {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-reg);
+  color: var(--text);
+  text-align: left;
+}
+
+/* ============================================================
+   SCREEN 3: COURIER OFFER (strict >= 7:1 contrast)
+   Map of trip on top, distance & delivery fee large, purchase place,
+   accept (thin yellow countdown line + tap-and-short-hold) & decline.
+   ============================================================ */
+
+.screen-courier {
+  --text-muted: var(--courier-muted);
+}
+
+.offer-layout {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.offer-map-slot {
+  width: 100%;
+  height: 35vh;
+  min-height: 224px;
+  max-height: 312px;
+  position: relative;
+  border-bottom: 1px solid var(--hairline);
+  flex-shrink: 0;
+}
+
+.offer-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+}
+
+.offer-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.offer-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.offer-metric-end {
+  align-items: flex-end;
+  text-align: left;
+}
+
+.offer-metric-label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  color: var(--courier-muted);
+}
+
+.offer-metric-val {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.offer-metric-num {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semi);
+  line-height: 1.1;
+}
+
+.offer-metric-unit {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-reg);
+  color: var(--courier-muted);
+}
+
+.offer-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.offer-row {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.offer-row:last-child {
+  border-bottom: 0;
+}
+
+.offer-place-name {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.offer-sub-line {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  color: var(--courier-muted);
+  line-height: 1.5;
+}
+
+.offer-spacer {
+  flex: 1;
+  min-height: 24px;
+}
+
+.offer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Accept button: thin yellow countdown line on top + short-hold fill, no riding bike */
+.btn-accept-hold {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  justify-content: space-between;
+  padding: 0 24px;
+}
+
+.btn-accept-hold .accept-countdown {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 4px;
+  width: 92%;
+  background: var(--live);
+  border-bottom: 1px solid var(--countdown-edge);
+  transform-origin: right center;
+  transition: width 200ms linear;
+}
+
+.btn-accept-hold .accept-hold-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--hold-sheen);
+  transform: scaleX(0);
+  transform-origin: right center;
+  pointer-events: none;
+}
+
+.btn-accept-hold .accept-label,
+.btn-accept-hold .accept-sec {
+  position: relative;
+  z-index: 1;
+}
+
+.btn-accept-hold .accept-sec {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  opacity: 0.9;
+}
+
+.btn-decline {
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--r-ctrl);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semi);
+  color: var(--courier-error);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity var(--t-fast) var(--ease);
+}
+
+.btn-decline:hover {
+  opacity: 0.8;
+}
+
+/* ============================================================
+   SCREEN 4: DASHBOARD (1440x900)
+   Map + ONE column for orders. Choosing an order swaps that column
+   to the three best couriers. One button.
+   ============================================================ */
+
+.dashboard-frame {
+  display: none;
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+  position: relative;
+}
+
+.proto-shell.is-dashboard .dashboard-frame {
+  display: flex;
+}
+
+.dash-layout {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: row;
+}
+
+.dash-col {
+  width: 384px;
+  flex-shrink: 0;
+  height: 100%;
+  background: var(--surface);
+  border-left: 1px solid var(--hairline);
+  position: relative;
+  overflow: hidden;
+}
+
+.dash-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-8px);
+  transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease);
+}
+
+.dash-view.is-active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+  z-index: 2;
+}
+
+.dash-head {
+  padding: 24px 24px 16px;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dash-head-assign {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.dash-back-btn {
+  min-height: 48px;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  color: var(--text-muted);
+  margin: -12px 0 -4px;
+}
+
+.dash-back-btn:hover {
+  color: var(--text);
+}
+
+.dash-title {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.dash-count {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semi);
+  line-height: 1.05;
+  color: var(--text);
+}
+
+.dash-order-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dash-order-sub {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.dash-subhead {
+  padding: 16px 24px 8px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  color: var(--text-muted);
+}
+
+.dash-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 24px;
+}
+
+.dash-row {
+  width: 100%;
+  min-height: 72px;
+  padding: 16px 12px 16px 0;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: right;
+  position: relative;
+  transition: opacity var(--t-fast) var(--ease);
+}
+
+.dash-row:last-child {
+  border-bottom: 0;
+}
+
+.dash-row::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background var(--t-fast) var(--ease);
+}
+
+.dash-row.is-selected::before {
+  background: var(--live);
+}
+
+.dash-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dash-row-name {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.dash-row-sub {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-reg);
+  color: var(--text-muted);
+}
+
+.dash-row-metric {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dash-row.is-selected .dash-row-metric-hero {
+  font-size: var(--fs-xl);
+  line-height: 1.05;
+}
+
+.dash-foot {
+  padding: 24px;
+  border-top: 1px solid var(--hairline);
+}
+
+.dash-map-slot {
+  flex: 1;
+  height: 100%;
+  position: relative;
+}
+
+/* ============================================================
+   SCREEN STATES OVERLAY (Loading / Empty / Error / Offline)
+   Programmatic support per VISUAL_RULES.md; zero demo controls in UI.
+   ============================================================ */
+
+.state-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: var(--surface);
+  padding: 40px 24px;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+}
+
+.state-overlay.is-visible {
+  display: flex;
+}
+
+.state-title {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.state-msg {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.state-skel {
+  height: 16px;
+  border-radius: 8px;
+  background: var(--field-bg);
+}
+
+.state-skel.w-60 {
+  width: 60%;
+}
+
+.state-skel.w-100 {
+  width: 100%;
+  height: 88px;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}
