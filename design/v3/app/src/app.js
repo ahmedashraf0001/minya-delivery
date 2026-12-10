@@ -210,9 +210,9 @@ function boot() {
   const stateOverlay = document.getElementById('state-overlay');
   const dashStateOverlay = document.getElementById('dash-state-overlay');
 
-  function getSheetSafePadding(sheetEl, topPad = 82, margin = 24) {
+  function getSheetSafePadding(sheetEl, topPad = 82, margin = 24, sidePad = 24) {
     const h = sheetEl ? Math.ceil(sheetEl.getBoundingClientRect().height) : 0;
-    return { top: topPad, bottom: h > 0 ? h + margin : 240, left: 24, right: 24 };
+    return { top: topPad, bottom: h > 0 ? h + margin : 240, left: sidePad, right: sidePad };
   }
 
   // Realistic photographed receipt canvas strictly using palette tokens (B1 & B4)
@@ -424,8 +424,11 @@ function boot() {
     const budgetCatImg = document.getElementById('budget-cat-img');
     if (budgetCatImg) budgetCatImg.src = baker.getCategoryImage(state.category, state.paletteId, state.mode, 180);
     document.getElementById('offer-cat-img').src = baker.getCategoryImage(state.category, state.paletteId, state.mode, 200);
+    const receiptUrl = renderReceiptPhotoUrl(state.paletteId, state.mode, state.actualPrice);
     const receiptImg = document.getElementById('receipt-photo-img');
-    if (receiptImg) receiptImg.src = renderReceiptPhotoUrl(state.paletteId, state.mode, state.actualPrice);
+    if (receiptImg) receiptImg.src = receiptUrl;
+    const approvalReceiptImg = document.getElementById('approval-receipt-img');
+    if (approvalReceiptImg) approvalReceiptImg.src = receiptUrl;
     stage3d.setConfig({ paletteId: state.paletteId, mode: state.mode, category: state.category });
     updateOfferRouteCountdown(state.offerRemainSec / 45);
   }
@@ -581,38 +584,44 @@ function boot() {
 
   // ---------- M1..M7 Motion Choreographers (Both Live & Deterministic Scrub) ----------
 
-  // M1 Sending (1.4s) — A1 continuous shot from pressed button:
-  // 0.00..0.24: old controls exit downward & fade; yellow header expands smoothly into 46% stage.
-  //             NOTHING of the old screen remains after 0.25!
-  // 0.14..0.42: closed delivery box rises into the grown stage and opens its lid.
-  // 0.36..0.66: chosen 3D object & request note fly in and drop into the box.
-  // 0.66..0.84: lid closes with settle squash.
-  // 0.78..1.00: box lifts to resting spot while "بنراجع طلبك" rises cleanly underneath.
+  // M1 Sending (1.4s) — P7 full-screen yellow field during the shot, shrinking cleanly when "بنراجع طلبك" arrives:
+  // 0.00..0.16: old controls exit downward & fade; yellow field expands smoothly from header to full screen.
+  // 0.16..0.72: yellow field covers full screen while closed box rises, opens, receives 3D item & slip, and closes.
+  // 0.72..0.96: yellow field shrinks to its final 46% height as "بنراجع طلبك" rises cleanly underneath.
   function applyM1Frame(u) {
     const t = Math.max(0, Math.min(1, u));
     const waitBody = screens.waiting.querySelector('.wait-body');
     const phoneH = document.getElementById('phone-frame').getBoundingClientRect().height || 844;
-    const startBandH = 158;
+    const startBandH = 148;
     const targetStageH = Math.max(310, Math.round(phoneH * 0.46));
 
-    // Grow yellow stage smoothly from exact .step-band height (158px) -> 46% stage height across 0.00..0.26
-    const growP = easeOutCubic(Math.min(1, t / 0.26));
-    const curStageH = Math.round(startBandH + (targetStageH - startBandH) * growP);
-    const curRadius = Math.round(24 + 8 * growP);
+    let curStageH;
+    let curRadius;
+    if (t < 0.16) {
+      const growP = easeOutCubic(t / 0.16);
+      curStageH = Math.round(startBandH + (phoneH - startBandH) * growP);
+      curRadius = Math.round(24 * (1 - growP));
+    } else if (t < 0.72) {
+      curStageH = Math.round(phoneH);
+      curRadius = 0;
+    } else {
+      const shrinkP = easeOutCubic(Math.min(1, (t - 0.72) / 0.24));
+      curStageH = Math.round(phoneH + (targetStageH - phoneH) * shrinkP);
+      curRadius = Math.round(32 * shrinkP);
+    }
 
-    if (t < 0.18) {
+    if (t < 0.16) {
       activateScreenDom('req-budget');
       screens['req-budget'].style.opacity = '1';
-      // Press feedback on send button at t=0, then old controls exit cleanly by 0.16 (zero remnants well before 25%!)
       const sendBtn = document.getElementById('btn-send-order');
       if (sendBtn) sendBtn.style.transform = t <= 0.04 ? 'scale(0.97)' : '';
-      const exitP = easeOutCubic(Math.min(1, t / 0.15));
+      const exitP = easeOutCubic(Math.min(1, t / 0.14));
       if (reqBudgetBody) {
         reqBudgetBody.style.opacity = String(Math.max(0, 1 - exitP));
         reqBudgetBody.style.transform = `translateY(${(exitP * 38).toFixed(1)}px)`;
       }
       if (reqBudgetBand) {
-        const hdrFade = Math.max(0, 1 - Math.min(1, t / 0.12));
+        const hdrFade = Math.max(0, 1 - Math.min(1, t / 0.11));
         reqBudgetBand.style.opacity = String(hdrFade);
       }
       if (waitBody) {
@@ -620,7 +629,6 @@ function boot() {
         waitBody.style.transform = 'translateY(28px)';
       }
     } else {
-      // Strictly >= 0.18: ZERO remnants of req-budget ("إنستاباي", "ابعت الطلب")!
       activateScreenDom('waiting');
       const sendBtn = document.getElementById('btn-send-order');
       if (sendBtn) sendBtn.style.transform = '';
@@ -633,11 +641,11 @@ function boot() {
       waitSlot.style.visibility = t >= 0.99 ? 'visible' : 'hidden';
 
       if (waitBody) {
-        if (t < 0.78) {
+        if (t < 0.76) {
           waitBody.style.opacity = '0';
           waitBody.style.transform = 'translateY(28px)';
         } else {
-          const bodyP = easeOutCubic(Math.min(1, (t - 0.78) / 0.20));
+          const bodyP = easeOutCubic(Math.min(1, (t - 0.76) / 0.22));
           waitBody.style.opacity = String(bodyP);
           waitBody.style.transform = `translateY(${((1 - bodyP) * 28).toFixed(1)}px)`;
         }
@@ -683,14 +691,14 @@ function boot() {
     });
   }
 
-  // M2 Courier Accepted (2.0s) — A2 zero transparency, exact 1-frame 3D-to-sprite swap + A4 safe padding:
+  // M2 Courier Accepted (2.0s) — A2 zero transparency, exact 1-frame 3D-to-sprite swap + P3 32px safe margin:
   function applyM2Frame(u) {
     const t = Math.max(0, Math.min(1, u));
     activateScreenDom('track-collapsed');
     setSheetExpanded(false);
     setEtaMinutes(5);
     document.getElementById('track-status-title').textContent = t < 0.65 ? 'كريم وافق على الطلب' : 'كريم في الطريق للمحل';
-    const safePad = getSheetSafePadding(trackSheet, 82, 24);
+    const safePad = getSheetSafePadding(trackSheet, 76, 32, 32);
     appMap.mountInto(document.getElementById('track-map-slot'), 'm2', safePad);
     const targetInfo = appMap.setM2Progress(t, safePad);
 
@@ -1334,6 +1342,9 @@ function boot() {
   const updateBudgetUi = () => {
     document.getElementById('val-budget').textContent = `${state.budget} ج.م`;
     document.getElementById('wait-budget-val').textContent = `${state.budget} ج.م`;
+    document.querySelectorAll('[data-budget-step]').forEach((btn) => {
+      btn.classList.toggle('is-selected', Number(btn.dataset.budgetStep) === state.budget);
+    });
   };
   document.getElementById('btn-budget-minus').addEventListener('click', () => {
     state.budget = Math.max(20, state.budget - 10);
@@ -1342,6 +1353,12 @@ function boot() {
   document.getElementById('btn-budget-plus').addEventListener('click', () => {
     state.budget = Math.min(2000, state.budget + 10);
     updateBudgetUi();
+  });
+  document.querySelectorAll('[data-budget-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.budget = Number(btn.dataset.budgetStep);
+      updateBudgetUi();
+    });
   });
 
   document.querySelectorAll('[data-pay]').forEach((btn) => {
@@ -1381,8 +1398,11 @@ function boot() {
   // Screen 9: Courier actual price & honest server-driven CTA
   const updateActualPriceUi = () => {
     document.getElementById('val-actual-price').textContent = `${state.actualPrice} ج.م`;
+    const receiptUrl = renderReceiptPhotoUrl(state.paletteId, state.mode, state.actualPrice);
     const receiptImg = document.getElementById('receipt-photo-img');
-    if (receiptImg) receiptImg.src = renderReceiptPhotoUrl(state.paletteId, state.mode, state.actualPrice);
+    if (receiptImg) receiptImg.src = receiptUrl;
+    const approvalReceiptImg = document.getElementById('approval-receipt-img');
+    if (approvalReceiptImg) approvalReceiptImg.src = receiptUrl;
     const diff = state.actualPrice - state.budget;
     const statusEl = document.getElementById('actual-price-status');
     const submitBtn = document.getElementById('btn-purchase-submit');

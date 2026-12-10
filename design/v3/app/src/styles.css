@@ -631,31 +631,65 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 
 .step-body-budget {
-  gap: 18px;
+  gap: 14px;
 }
 
 .budget-field-lg {
   flex: 1;
-  min-height: 185px;
+  min-height: 220px;
   justify-content: center;
-  padding: 28px 18px;
-  gap: 14px;
-}
-
-.stepper-btn-lg {
-  width: 64px;
-  height: 64px;
-  min-width: 64px;
-  min-height: 64px;
-}
-
-.choice-stack-lg {
+  padding: 16px 16px 14px;
   gap: 12px;
 }
 
+.budget-obj-img {
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.budget-quick-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.budget-quick-btn {
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.budget-quick-btn.is-selected {
+  background: var(--support);
+  color: var(--on-support);
+}
+
+.stepper-btn-lg {
+  width: 58px;
+  height: 58px;
+  min-width: 58px;
+  min-height: 58px;
+}
+
+.choice-stack-lg {
+  gap: 10px;
+}
+
 .choice-row-lg {
-  min-height: 70px;
-  padding: 16px 20px;
+  min-height: 58px;
+  padding: 12px 18px;
   font-size: 1.25rem;
 }
 
@@ -883,6 +917,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.price-receipt-slot {
+  flex: 1;
+  min-height: 168px;
+  padding: 12px 14px;
+  gap: 8px;
+}
+
+.price-receipt-frame {
+  min-height: 132px;
 }
 
 /* ---------- Screen 5: Live Tracking (M2, M3, M4) ---------- */
@@ -1428,6 +1473,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
+}
+
+.dash-assign-col .btn-primary {
+  white-space: nowrap;
+  font-size: 1.04rem;
+  padding: 12px 12px;
 }
 
 .dash-col-head {

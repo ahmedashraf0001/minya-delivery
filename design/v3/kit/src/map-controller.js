@@ -594,21 +594,21 @@ export function createMapController({
   function mercY(lat) {
     return (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))) / 360;
   }
-  const routeSpanX = Math.max(0.0001, (maxLon - minLon) / 360);
-  const routeSpanY = Math.max(0.0001, Math.abs(mercY(minLat) - mercY(maxLat)));
+  const routeSpanX = Math.max(1e-7, (maxLon - minLon) / 360);
+  const routeSpanY = Math.max(1e-7, Math.abs(mercY(minLat) - mercY(maxLat)));
 
   function computeOverviewZoom(rect, pad) {
     if (pad.top === 0 && pad.bottom === 0 && pad.left === 0 && pad.right === 0) {
       return rect.width > 800 ? 14.45 : 13.95;
     }
-    // Keep route + both pins + callout labels + bike strictly inside uncovered map area with >=24px margin
-    const extraX = 88;
-    const extraY = 120;
+    // Fit rider, purchase place and home into the free area above the sheet with 32 px margin
+    const extraX = 64;
+    const extraY = 74;
     const availW = Math.max(120, rect.width - pad.left - pad.right - extraX);
     const availH = Math.max(120, rect.height - pad.top - pad.bottom - extraY);
     const zx = Math.log2(availW / (512 * routeSpanX));
     const zy = Math.log2(availH / (512 * routeSpanY));
-    return Math.max(12.2, Math.min(zx, zy, rect.width > 800 ? 14.45 : 14.1));
+    return Math.max(12.2, Math.min(zx, zy, rect.width > 800 ? 14.6 : 15.6));
   }
 
   function makeStyle(palId, md) {

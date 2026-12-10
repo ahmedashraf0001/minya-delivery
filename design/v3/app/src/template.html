@@ -153,16 +153,21 @@
               <h1 class="t-title">الميزانية والدفع</h1>
               <span id="budget-item-cue" class="t-body">فلتر زيت موتور + بوجيهين</span>
             </div>
-            <img id="budget-cat-img" class="step-obj-img step-obj-img-sm" alt="الطلب المختار" />
           </div>
         </div>
 
         <div id="req-budget-body" class="step-body step-body-budget">
           <div class="budget-field budget-field-lg">
+            <img id="budget-cat-img" class="budget-obj-img" alt="الطلب المختار" />
             <div class="budget-stepper">
               <button id="btn-budget-minus" type="button" class="stepper-btn stepper-btn-lg" aria-label="تقليل الميزانية">−</button>
               <span id="val-budget" class="t-hero-num num">120 ج.م</span>
               <button id="btn-budget-plus" type="button" class="stepper-btn stepper-btn-lg" aria-label="زيادة الميزانية">+</button>
+            </div>
+            <div class="budget-quick-row" role="group" aria-label="خطوات سريعة للميزانية">
+              <button type="button" class="budget-quick-btn num" data-budget-step="50">50 ج.م</button>
+              <button type="button" class="budget-quick-btn num" data-budget-step="100">100 ج.م</button>
+              <button type="button" class="budget-quick-btn num" data-budget-step="200">200 ج.م</button>
             </div>
             <span class="t-body t-muted">رسوم التوصيل <span class="num">25 ج.م</span></span>
           </div>
@@ -247,6 +252,13 @@
             <div class="quote-row">
               <span>الإجمالي بالتوصيل</span>
               <span class="t-title num">190 ج.م</span>
+            </div>
+          </div>
+
+          <div class="receipt-slot price-receipt-slot">
+            <span class="t-body t-muted">صورة الفاتورة</span>
+            <div class="receipt-photo-frame price-receipt-frame">
+              <img id="approval-receipt-img" class="receipt-photo-img" alt="صورة فاتورة محل قطع غيار الترعة بإجمالي 165 ج.م" />
             </div>
           </div>
 

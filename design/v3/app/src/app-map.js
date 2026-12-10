@@ -227,6 +227,11 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
         staticSourceIds.add(srcId);
         const feats = src.data?.features || [];
         for (const f of feats) {
+          // P1: Culverts on lanes (residential/service) are not drawn as bridges
+          if (srcId === 'bridges') {
+            const cls = f.properties?.cls;
+            if (cls !== 'primary' && cls !== 'secondary' && cls !== 'tertiary') continue;
+          }
           mergedFeatures.push({
             type: 'Feature',
             geometry: f.geometry,
@@ -239,9 +244,9 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
       style.sources['static-osm'] = {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: mergedFeatures },
-        maxzoom: 12,
-        buffer: 24,
-        tolerance: 0.6,
+        maxzoom: 14,
+        buffer: 32,
+        tolerance: 0.375,
       };
 
       const optimizedLayers = [];
@@ -271,23 +276,17 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
             }
             continue;
           }
-          // Consolidate 6 tiny bridge tier layers into 2 (casing + fill) to cut 4 redundant WebGL passes per frame
-          if (layer.id === 'bridges-lane-casing' || layer.id === 'bridges-lane-fill' || layer.id === 'bridges-street-casing' || layer.id === 'bridges-street-fill') {
+          // P1: Culverts on lanes are not drawn; street & main bridges keep their own road-class colour, width & casing
+          if (layer.id === 'bridges-lane-casing' || layer.id === 'bridges-lane-fill') {
             continue;
           }
-          if (layer.id === 'bridges-main-casing' || layer.id === 'bridges-main-fill') {
-            layer.filter = ['==', ['get', '_src'], 'bridges'];
-          }
-          // Trim redundant dense collision placements along short lanes while keeping every named street crisp
+          // Trim redundant dense collision placements along short lanes while keeping main road names as in the kit (P2)
           if (layer.id === 'road-labels-local' && layer.layout) {
             layer.layout['symbol-spacing'] = 500;
             layer.minzoom = 16.4;
             if (layer.paint) {
               layer.paint['text-opacity'] = ['interpolate', ['linear'], ['zoom'], 16.4, 0.0, 16.7, 0.92];
             }
-          }
-          if (layer.id === 'road-labels-major' && layer.layout) {
-            layer.layout['symbol-spacing'] = 460;
           }
           if (layer.id === 'poi-landmarks') {
             layer.minzoom = 16.2;
@@ -368,14 +367,14 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
     ctx.closePath();
   }
 
-  function drawCallout(ctx, sx, sy, text, th, offsetY = -24, accent = false, muted = false) {
+  function drawCalloutAt(ctx, cx, cy, text, th, accent = false, muted = false) {
     ctx.save();
     ctx.font = '600 12px Alexandria, sans-serif';
     const tw = ctx.measureText(text).width;
     const pw = tw + 18;
     const ph = 26;
-    const px = sx - pw / 2;
-    const py = sy + offsetY - ph / 2;
+    const px = cx - pw / 2;
+    const py = cy - ph / 2;
     ctx.shadowColor = th.isNight ? 'rgba(0,0,0,0.55)' : 'rgba(6,24,28,0.18)';
     ctx.shadowBlur = 8;
     ctx.shadowOffsetY = 2;
@@ -394,9 +393,65 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
       : (accent ? th.ui.onBrand : th.ui.primaryText);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, sx, py + ph / 2 + 0.5);
+    ctx.fillText(text, cx, py + ph / 2 + 0.5);
     ctx.restore();
+    return { x: px, y: py, w: pw, h: ph };
   }
+
+  function drawCallout(ctx, sx, sy, text, th, offsetY = -24, accent = false, muted = false) {
+    return drawCalloutAt(ctx, sx, sy + offsetY, text, th, accent, muted);
+  }
+
+  function rectOverlapArea(a, b, pad = 4) {
+    const ox = Math.min(a.x + a.w + pad, b.x + b.w + pad) - Math.max(a.x - pad, b.x - pad);
+    const oy = Math.min(a.y + a.h + pad, b.y + b.h + pad) - Math.max(a.y - pad, b.y - pad);
+    return ox > 0 && oy > 0 ? ox * oy : 0;
+  }
+
+  function placeCalloutFreeSide(ctx, sx, sy, text, halfSprite, obstacles, bounds) {
+    ctx.save();
+    ctx.font = '600 12px Alexandria, sans-serif';
+    const pw = ctx.measureText(text).width + 18;
+    const ph = 26;
+    ctx.restore();
+
+    const gap = 8;
+    const dxSide = halfSprite + pw / 2 + gap;
+    const dyVert = halfSprite + ph / 2 + gap;
+    const candidates = [
+      [sx + dxSide, sy],
+      [sx - dxSide, sy],
+      [sx, sy + dyVert],
+      [sx, sy - dyVert],
+      [sx + dxSide - 4, sy + halfSprite * 0.72],
+      [sx - dxSide + 4, sy + halfSprite * 0.72],
+      [sx + dxSide - 4, sy - halfSprite * 0.72],
+      [sx - dxSide + 4, sy - halfSprite * 0.72],
+    ];
+
+    let best = candidates[0];
+    let bestScore = Infinity;
+    const margin = 10;
+    for (const [cx, cy] of candidates) {
+      const rect = { x: cx - pw / 2, y: cy - ph / 2, w: pw, h: ph };
+      let score = 0;
+      if (rect.x < margin) score += (margin - rect.x) * 200;
+      if (rect.y < margin) score += (margin - rect.y) * 200;
+      if (rect.x + rect.w > bounds.width - margin) score += (rect.x + rect.w - (bounds.width - margin)) * 200;
+      if (rect.y + rect.h > bounds.height - margin) score += (rect.y + rect.h - (bounds.height - margin)) * 200;
+      for (const obs of obstacles) {
+        score += rectOverlapArea(rect, obs, 4);
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = [cx, cy];
+        if (score === 0) break;
+      }
+    }
+    return best;
+  }
+
+  const townPlaces = (osmData.layers.places?.features || []).filter((f) => f.properties?.kind === 'town');
 
   function drawPlannedSecondLeg(ctx, pts, th) {
     if (!pts || pts.length < 2) return;
@@ -431,8 +486,8 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
     }
     const center = [(minLon + maxLon) * 0.5, (minLat + maxLat) * 0.5];
     const mercY = (lat) => (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))) / 360;
-    const spanX = Math.max(0.0001, (maxLon - minLon) / 360);
-    const spanY = Math.max(0.0001, Math.abs(mercY(minLat) - mercY(maxLat)));
+    const spanX = Math.max(1e-7, (maxLon - minLon) / 360);
+    const spanY = Math.max(1e-7, Math.abs(mercY(minLat) - mercY(maxLat)));
     const availW = Math.max(100, rect.width - pad.left - pad.right);
     const availH = Math.max(100, rect.height - pad.top - pad.bottom);
     const zx = Math.log2(availW / (512 * spanX));
@@ -535,10 +590,10 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
       const pCust = ctrl.map.project(custMainPt);
 
       drawDiamond(ctx, pShop.x, pShop.y, th);
-      drawCallout(ctx, pShop.x, pShop.y, 'محل الشراء', th, 24);
+      const shopCalloutRect = drawCalloutAt(ctx, pShop.x + 56, pShop.y, 'محل الشراء', th, false, false);
 
       drawCustomerCircle(ctx, pCust.x, pCust.y, th);
-      drawCallout(ctx, pCust.x, pCust.y, 'الزبون', th, -22);
+      const custCalloutRect = drawCallout(ctx, pCust.x, pCust.y, 'الزبون', th, -22);
 
       const spec0 = getSpriteSpec(0);
       const hIdx = Math.round(((kareem.heading % 360) + 360) % 360 / 5) % 72;
@@ -551,7 +606,19 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
       ctx.globalAlpha = 1.0;
       ctx.drawImage(sp, pCourier.x - sz * 0.5, pCourier.y - sz * spec0.anchorY, sz, sz);
       ctx.restore();
-      drawCallout(ctx, pCourier.x, pCourier.y, 'موقعك', th, -26, true);
+      const offerObstacles = [
+        shopCalloutRect,
+        custCalloutRect,
+        { x: pShop.x - 14, y: pShop.y - 14, w: 28, h: 28 },
+        { x: pCust.x - 14, y: pCust.y - 14, w: 28, h: 28 },
+        { x: pCourier.x - sz * 0.42, y: pCourier.y - sz * 0.45, w: sz * 0.84, h: sz * 0.84 },
+        ...townPlaces.map((f) => {
+          const tp = ctrl.map.project(f.geometry.coordinates);
+          return { x: tp.x - 56, y: tp.y - 17, w: 112, h: 34 };
+        }),
+      ];
+      const [ocx, ocy] = placeCalloutFreeSide(ctx, pCourier.x, pCourier.y, 'موقعك', sz * 0.42, offerObstacles, rect);
+      drawCalloutAt(ctx, ocx, ocy, 'موقعك', th, true, false);
       return;
     }
 
@@ -632,16 +699,21 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
 
       // Pins: Purchase Diamond + Customer Circle ("الزبون")
       drawDiamond(ctx, pShop.x, pShop.y, th);
-      drawCallout(ctx, pShop.x, pShop.y, 'محل قطع غيار الترعة', th, 26);
+      const shopRect = drawCallout(ctx, pShop.x, pShop.y, 'محل قطع غيار الترعة', th, 26);
 
       drawCustomerCircle(ctx, pCust.x, pCust.y, th);
-      drawCallout(ctx, pCust.x, pCust.y, 'الزبون · سلمى', th, -24);
+      const custRect = drawCallout(ctx, pCust.x, pCust.y, 'الزبون · سلمى', th, -24);
 
-      // Draw all 3D couriers on Minya roads using kit's DPR-2 p0 atlas!
-      for (const c of dashboardCouriers) {
+      const spec0 = getSpriteSpec(0);
+      const projectedCouriers = dashboardCouriers.map((c) => {
         const p = ctrl.map.project(c.pt);
         const isActive = c.id === activeId;
         const size = isActive ? 68 : 54;
+        return { c, p, isActive, size };
+      });
+
+      // Draw all 3D couriers first so labels never get covered by sprites
+      for (const { c, p, isActive, size } of projectedCouriers) {
         const headingIdx = Math.round(((c.heading % 360) + 360) % 360 / 5) % 72;
 
         if (isActive) {
@@ -656,7 +728,6 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
           ctx.restore();
         }
 
-        const spec0 = getSpriteSpec(0);
         const sh = atlasStore.getFrame({ paletteId: mapState.paletteId, mode: mapState.mode, pitchDeg: 0, leanIdx: 1, headingIdx, shadowOnly: true, signalLost: false });
         const sp = atlasStore.getFrame({ paletteId: mapState.paletteId, mode: mapState.mode, pitchDeg: 0, leanIdx: 1, headingIdx, shadowOnly: false, signalLost: c.busy });
         ctx.save();
@@ -665,12 +736,31 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
         ctx.globalAlpha = c.busy ? 0.78 : 1.0;
         ctx.drawImage(sp, p.x - size * 0.5, p.y - size * spec0.anchorY, size, size);
         ctx.restore();
+      }
 
-        if (c.busy) {
-          drawCallout(ctx, p.x, p.y, `${c.name} · مشغول`, th, -30, false, true);
-        } else {
-          drawCallout(ctx, p.x, p.y, c.name, th, -30, isActive, false);
-        }
+      // P4: Place courier name tags on a free side so they never cover each other, any rider, pins, or town name
+      const obstacles = [
+        shopRect,
+        custRect,
+        { x: pShop.x - 16, y: pShop.y - 16, w: 32, h: 32 },
+        { x: pCust.x - 16, y: pCust.y - 16, w: 32, h: 32 },
+        ...townPlaces.map((f) => {
+          const tp = ctrl.map.project(f.geometry.coordinates);
+          return { x: tp.x - 58, y: tp.y - 18, w: 116, h: 36 };
+        }),
+        ...projectedCouriers.map(({ p, size }) => ({
+          x: p.x - size * 0.44,
+          y: p.y - size * 0.48,
+          w: size * 0.88,
+          h: size * 0.88,
+        })),
+      ];
+
+      for (const { c, p, isActive, size } of projectedCouriers) {
+        const label = c.busy ? `${c.name} · مشغول` : c.name;
+        const [cx, cy] = placeCalloutFreeSide(ctx, p.x, p.y, label, size * 0.44, obstacles, rect);
+        const placedRect = drawCalloutAt(ctx, cx, cy, label, th, !c.busy && isActive, c.busy);
+        obstacles.push(placedRect);
       }
     }
   }
@@ -741,7 +831,7 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
       const kareem = dashboardCouriers.find((c) => c.id === 'kareem') || dashboardCouriers[0];
       const allPts = [...(kareem?.routeToShop?.pts || []), ...ctrl.route.pts];
       const rect = glDiv.getBoundingClientRect();
-      const view = computeFitView(allPts, rect.width > 0 ? rect : { width: 358, height: 220 }, { top: 44, bottom: 44, left: 54, right: 54 }, 14.3);
+      const view = computeFitView(allPts, rect.width > 0 ? rect : { width: 358, height: 220 }, { top: 44, bottom: 58, left: 42, right: 42 }, 14.3);
       ctrl.map.jumpTo({ center: view.center, zoom: view.zoom, pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
       updateOfferRoutes();
     } else if (modeKey === 'tracking') {
@@ -755,9 +845,10 @@ export function createAppMap({ maplibregl, osmData, atlasIndex, paletteId = 'nil
       ctrl.seekTo(21.5, true);
     } else if (modeKey === 'dashboard') {
       ctrl.setCustomerLabel('الزبون');
-      const allPts = [...ctrl.route.pts, ...dashboardCouriers.map((c) => c.pt)];
+      const best3 = dashboardCouriers.filter((c) => !c.busy).slice(0, 3);
+      const allPts = [...ctrl.route.pts, ...best3.map((c) => c.pt)];
       const rect = glDiv.getBoundingClientRect();
-      const view = computeFitView(allPts, rect.width > 0 ? rect : { width: 980, height: 850 }, { top: 64, bottom: 64, left: 74, right: 74 }, 14.55);
+      const view = computeFitView(allPts, rect.width > 0 ? rect : { width: 980, height: 850 }, { top: 72, bottom: 72, left: 96, right: 96 }, 14.55);
       ctrl.map.jumpTo({ center: view.center, zoom: view.zoom, pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
       updateDashboardRoutes();
     }

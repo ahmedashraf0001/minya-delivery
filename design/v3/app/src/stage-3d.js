@@ -143,7 +143,7 @@ export function createAssetBaker() {
       // Side profile facing left (-X) for M6 RTL swipe-to-accept road track!
       'swipe-bike': { w: 220, h: 170, fov: 29, yawDeg: 270, pitchDeg: 78, dist: 3.55, targetY: 0.72, leanDeg: 0, steerDeg: 0, lidOpen: 0 },
       // Rear 3/4 open box still (for reduced motion M5)
-      'arrived-open': { w: 520, h: 420, fov: 30, yawDeg: 34, pitchDeg: 66, dist: 3.45, targetY: 0.76, leanDeg: 0, steerDeg: -8, lidOpen: 0.92 },
+      'arrived-open': { w: 520, h: 420, fov: 30, yawDeg: 34, pitchDeg: 66, dist: 4.45, targetY: 0.80, leanDeg: 0, steerDeg: -8, lidOpen: 0.92 },
     };
     const sp = specs[variant] || specs['home-hero'];
 
@@ -295,7 +295,9 @@ export function createMotionStage3D(canvas) {
     camera.clearViewOffset();
     const aspect = state.lastW > 0 && state.lastH > 0 ? state.lastW / state.lastH : 1;
     camera.aspect = aspect;
-    camera.fov = 31;
+    // Keep horizontal framing constant as M1 yellow stage expands to full screen and shrinks to 46%
+    const baseTanHalf = Math.tan((31 * 0.5 * Math.PI) / 180);
+    camera.fov = (2 * Math.atan(baseTanHalf / Math.min(1, aspect)) * 180) / Math.PI;
     camera.updateProjectionMatrix();
 
     const flyP = t > 0.84 ? easeInOutCubic((t - 0.84) / 0.16) : 0;
@@ -534,12 +536,12 @@ export function createMotionStage3D(canvas) {
       noseDiveRad = (env * 0.115 + rebound * 0.055); // ~+6 deg forward pitch on brake dive!
     }
 
-    // 2. Camera orbit to rear 3/4 view (0.36..0.72), framed big & close inside the taller 66% arrival stage
+    // 2. Camera orbit to rear 3/4 view (0.36..0.72), keeping whole bike + open box inside frame with >=16px margin (P5)
     const orbitP = t > 0.36 ? easeInOutCubic(Math.min(1, (t - 0.36) / 0.36)) : 0;
     const yawDeg = 112 + (34 - 112) * orbitP;
     const pitchDeg = 75 + (66 - 75) * orbitP;
-    const distance = 4.15 + (3.68 - 4.15) * orbitP;
-    const targetY = 0.88 + (0.98 - 0.88) * orbitP;
+    const distance = 4.55 + (5.35 - 4.55) * orbitP;
+    const targetY = 0.88 + (1.02 - 0.88) * orbitP;
 
     // 3. Hinged delivery box lid opens smoothly (0.68..0.90)
     let lidOpen = 0;
@@ -549,10 +551,11 @@ export function createMotionStage3D(canvas) {
     }
 
     // Move along bike's actual forward heading (nose = +Z rotated by -yawDeg around Y)
+    // Slight +X centering shift as camera orbits to rear 3/4 so open box & rear wheel stay well clear of left edge
     const yawRad = (-yawDeg * Math.PI) / 180;
     const fwdX = Math.sin(yawRad);
     const fwdZ = Math.cos(yawRad);
-    rig.root.position.set(-fwdX * travelBehind, 0, -fwdZ * travelBehind);
+    rig.root.position.set(-fwdX * travelBehind + 0.14 * orbitP, 0, -fwdZ * travelBehind);
     rig.root.scale.setScalar(1.0);
     // Apply yaw first, then pitch nose forward around bike's local X axis during braking!
     rig.root.rotation.order = 'YXZ';
