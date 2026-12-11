@@ -1,0 +1,118 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>الخريطة الحية</title>
+<link rel="stylesheet" href="/dashboard/node_modules/maplibre-gl/dist/maplibre-gl.css">
+<script type="importmap">{"imports":{"three":"/design/v3/kit/node_modules/three/build/three.module.js","three/addons/":"/design/v3/kit/node_modules/three/examples/jsm/"}}</script>
+<style>
+@font-face{font-family:Alexandria;src:url(/dashboard/src/assets/fonts/alexandria-arabic.woff2);font-weight:400 700;unicode-range:U+0600-06FF,U+FB50-FEFF}
+@font-face{font-family:Alexandria;src:url(/dashboard/src/assets/fonts/alexandria-latin.woff2);font-weight:400 700}
+*{box-sizing:border-box;margin:0}html,body{width:100%;height:100%;overflow:hidden}
+body{font:400 15px/1.55 Alexandria;color:#14171C;display:flex;background:#FAF8F2;font-variant-numeric:tabular-nums}
+main{flex:1;position:relative;overflow:hidden}#map,#riders,#tags{position:absolute;inset:0}#riders,#tags{pointer-events:none}
+.osm{position:absolute;left:10px;top:10px;font-size:11px;background:rgba(247,245,239,.92);border-radius:4px;padding:1px 6px;direction:ltr;z-index:5}
+/* list */
+aside{width:372px;flex:none;display:flex;flex-direction:column;padding:22px 14px 14px;z-index:3;box-shadow:-1px 0 0 #E6DFCE}
+.top{display:flex;align-items:baseline;justify-content:space-between;padding:0 12px 10px}.top h1{font-size:24px;font-weight:700}.top span{color:#3D464E}
+.g{display:flex;align-items:center;gap:8px;padding:16px 12px 6px;font-weight:600;font-size:15px}.g i{font-style:normal;color:#3D464E;font-weight:400}
+.o{display:grid;grid-template-columns:1fr auto;gap:0 14px;padding:11px 12px 12px;border-radius:16px;position:relative}
+.o+.o:not(.on)::before{content:"";position:absolute;top:0;left:12px;right:12px;height:1px;background:#E9E3D5}.o.on+.o::before{display:none}
+.o b{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.65}.o .s{color:#3D464E;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.o .t{font-weight:600;font-size:15px;text-align:left;line-height:1.75}.o .p{font-size:14px;color:#3D464E;text-align:left}
+.o.late .t{color:#B91C1C}.o.on{background:#FFC629}.o.on .s,.o.on .p{color:#14171C}.o.on .t{color:#14171C}
+.way{margin-top:auto;display:flex;justify-content:space-between;align-items:center;border-radius:16px;background:#F2EDE1;padding:13px 16px;font-weight:600}
+
+.card{position:absolute;left:20px;right:20px;bottom:20px;margin:auto;width:560px;background:#fff;border-radius:22px;box-shadow:0 10px 32px rgba(20,23,28,.16);padding:18px 20px;z-index:4;transition:transform .32s cubic-bezier(.2,0,0,1),opacity .2s}
+.card.off{transform:translateY(130%);opacity:0}.card .r{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.card h2{font-size:21px;font-weight:700;line-height:1.5}.card p{color:#3D464E}.card .min{font-size:38px;font-weight:700;line-height:1.2;white-space:nowrap}.card .min small{font-size:16px;font-weight:600}
+.bar{height:6px;border-radius:3px;background:#F2EDE1;margin:14px 0 16px;overflow:hidden}.bar i{display:block;height:100%;border-radius:3px;background:#0F5C5C}
+.two{display:grid;grid-template-columns:1fr auto;gap:10px}.two div{height:52px;border-radius:16px;display:grid;place-items:center;font-weight:600;font-size:17px;padding:0 22px}.two .k{background:#14171C;color:#fff;box-shadow:0 3px 0 rgba(20,23,28,.24)}.two .w{background:#F2EDE1}
+.tag,.who{will-change:transform;left:0;top:0}.tag{position:absolute;background:#14171C;color:#fff;border-radius:10px;padding:4px 12px 5px;font-weight:600;font-size:14px;white-space:nowrap;line-height:1.5}
+.who{position:absolute;background:#fff;border-radius:99px;padding:3px 13px 4px;font-weight:600;font-size:14px;line-height:1.5;box-shadow:0 2px 8px rgba(20,23,28,.18);white-space:nowrap}.who.on{background:#0F5C5C;color:#fff}
+body.phone aside{display:none}body.phone .card{left:0;right:0;bottom:0;width:100%;border-radius:24px 24px 0 0;padding:20px 18px 24px}body.phone .osm{top:auto;bottom:268px}
+</style>
+<aside></aside><main><div id="map"></div><canvas id="riders"></canvas><div id="tags"></div><div class="osm">© OpenStreetMap contributors</div>
+<div class="card off"><div class="r"><div><h2></h2><p></p></div><div class="min"></div></div><div class="bar"><i></i></div><div class="two"><div class="k"></div><div class="w"></div></div></div></main>
+<script type="module">
+import * as ml from '/dashboard/node_modules/maplibre-gl/dist/maplibre-gl.mjs';
+import { makeRider } from './rider.js';
+const maplibregl=ml.default??ml, Q=new URLSearchParams(location.search), phone=Q.get('v')==='phone', rec=Q.has('rec');
+if(phone)document.body.className='phone';
+const O=(t,n,w,p,c='')=>`<div class="o ${c}"><b>${t}</b><span class="t">${w} د</span><span class="s">${n}</span><span class="p">${p} ج.م</span></div>`;
+document.querySelector('aside').innerHTML=`<div class="top"><h1>مشوار</h1><span>6 مستنيينك</span></div>
+<div class="g">محتاج مندوب <i>2</i></div>${O('فلتر زيت موتور + بوجيهين','سلمى، محل قطع غيار الترعة',14,120,'late')}${O('كشكول 100 ورقة + أقلام','ندى، مكتبة المحطة',8,65)}
+<div class="g">محتاج مراجعة <i>4</i></div>${O('2 كيلو سكر + زيت + شاي','هشام، سوبر ماركت النور',11,185,'late')}${O('لمبة ليد 12 وات','تامر، محل أدوات الكهرباء',5,90)}${O('عيش بلدي وجبنة قديمة','مريم، فرن البلد',3,55)}${O('كمون وكزبرة ربع كيلو','خالد، عطارة السوق',1,70)}
+<div class="way"><span>في الطريق</span><span>7</span></div>`;
+const st=await (await fetch('/map/style.json')).json(), town=await (await fetch('/map/data/town.geojson')).json();
+st.sources.town.data=town;st.sprite=location.origin+'/map/sprites/sprite';st.glyphs=location.origin+'/map/glyphs/{fontstack}/{range}.pbf';
+st.layers=st.layers.filter(l=>l.id!=='buildings-3d'&&l.id!=='pins-icon');for(const k of Object.keys(st.sources))if(/build/.test(k))delete st.sources[k];delete st.light;
+const L=id=>st.layers.find(l=>l.id===id), set=(id,p)=>{const l=L(id);if(l)l.paint={...l.paint,...p}}, E=(...a)=>['interpolate',['exponential',1.6],['zoom'],...a];
+set('bg-fields',{'background-color':'#E6EBDB'});set('land-farmland',{'fill-color':'#E6EBDB'});set('town-footprint-fill',{'fill-color':'#F5F2EA'});set('parks-fill',{'fill-color':'#D3E3C4'});set('parks-outline',{'line-opacity':0});
+set('canal-casing',{'line-opacity':0});set('canal-core',{'line-color':'#A5D0CE'});
+for(const k of ['road','bridge']){set(k+'-residential-casing',{'line-opacity':0});set(k+'-residential-fill',{'line-color':'#FFFFFF'});
+ for(const c of ['secondary','tertiary'])set(`${k}-${c}-casing`,{'line-color':'#E4DDCE'});set(k+'-primary-casing',{'line-color':'#EBD6A2'});set(k+'-primary-fill',{'line-color':'#FFF0C9'})}
+set('route-ahead-casing',{'line-opacity':0});set('rail-line',{'line-color':'#B9B5AB'});set('route-ahead-casing',{'line-color':'#14171C','line-width':9});set('route-ahead-fill',{'line-color':'#FFC629','line-width':5.5});
+for(const id of ['road-labels-major','road-labels-local'])set(id,{'text-color':'#7A7F7E','text-halo-color':'#FFFFFF'});
+{const l=L('road-labels-major');l.layout={...l.layout,'symbol-spacing':900,'text-size':12.5}}{const l=L('place-town');if(l)l.layout={...l.layout,visibility:'none'}}
+const gj=f=>({type:'FeatureCollection',features:f});
+const norm=f=>f.geometry.coordinates;
+// real route along named roads: nearest-vertex graph over the road layer
+const roads=town.features.filter(f=>f.properties.layer==='road'||f.properties.layer==='bridge');
+const key=c=>c[0].toFixed(5)+','+c[1].toFixed(5), nodes=new Map(), D=(a,b)=>Math.hypot((a[0]-b[0])*95900,(a[1]-b[1])*111200);
+for(const f of roads){const w={primary:.8,secondary:.85,tertiary:.95}[f.properties.cls]??1.3;const c=norm(f);for(let i=1;i<c.length;i++){const a=key(c[i-1]),b=key(c[i]),d=D(c[i-1],c[i])*w;if(!nodes.has(a))nodes.set(a,{c:c[i-1],n:[]});if(!nodes.has(b))nodes.set(b,{c:c[i],n:[]});nodes.get(a).n.push([b,d]);nodes.get(b).n.push([a,d])}}
+const near=p=>{let m=1e9,r;for(const [k,v] of nodes){const d=D(v.c,p);if(d<m&&v.n.length){m=d;r=k}}return r};
+const route=(a,b)=>{const s=near(a),t=near(b),dist=new Map([[s,0]]),prev=new Map(),done=new Set();while(true){let u,m=1e9;for(const [k,d] of dist)if(!done.has(k)&&d<m){m=d;u=k}if(!u||u===t)break;done.add(u);for(const [v,w] of nodes.get(u).n){const d=m+w;if(d<(dist.get(v)??1e9)){dist.set(v,d);prev.set(v,u)}}}const r=[];for(let k=t;k;k=prev.get(k))r.unshift(nodes.get(k).c);return r};
+const named=(n,t=.5)=>{const f=roads.filter(f=>(f.properties.name||'').includes(n)).sort((a,b)=>norm(b).length-norm(a).length)[0];if(!f)return null;const c=norm(f);return c[Math.floor((c.length-1)*t)]};
+const town0=town.features.find(f=>f.properties.kind==='town').geometry.coordinates;
+const shop=named('الرشيد',.9)??town0, home=named('وجيه',.5)??town0;
+const trip=route(shop,home); const mid=trip[Math.floor(trip.length/2)];
+
+const smooth=(c,n=3)=>{for(;n--;){const o=[c[0]];for(let i=1;i<c.length;i++){const a=c[i-1],b=c[i],d=D(a,b),t=Math.min(.25,14/d);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],[b[0]-(b[0]-a[0])*t,b[1]-(b[1]-a[1])*t])}o.push(c.at(-1));c=o}return c};
+
+const V=(a,b)=>[(b[0]-a[0])*95900,(b[1]-a[1])*111200];
+const path=(a,b)=>{const c=smooth(route(a,b)),o=[c[0]];let s=[0];for(let i=1;i<c.length;i++){const d=D(c[i-1],c[i]),n=Math.max(1,Math.round(d/4));for(let k=1;k<=n;k++){o.push([c[i-1][0]+(c[i][0]-c[i-1][0])*k/n,c[i-1][1]+(c[i][1]-c[i-1][1])*k/n]);s.push(s.at(-1)+d/n)}}return{c:o,s,len:s.at(-1)}};
+const at=(p,d)=>{d=Math.max(0,Math.min(p.len,d));let i=Math.min(p.c.length-2,Math.floor(d/p.len*(p.c.length-1)));while(i>0&&p.s[i]>d)i--;while(i<p.c.length-2&&p.s[i+1]<d)i++;const f=(d-p.s[i])/(p.s[i+1]-p.s[i]||1);return[p.c[i][0]+(p.c[i+1][0]-p.c[i][0])*f,p.c[i][1]+(p.c[i+1][1]-p.c[i][1])*f]};
+const head=(p,d)=>{const v=V(at(p,d-9),at(p,d+9));return Math.atan2(v[0],v[1])*180/Math.PI};
+const N=(n,t)=>named(n,t)??town0, pl=[N('الرشيد',.9),N('وجيه',.5),N('الرشاح',.1),N('الرشاح',.9),N('سعد زغلول',.05),N('سعد زغلول',.95),N('الزقازيق',.2),N('الزقازيق',.8),N('الفدان',.1),N('الفدان',.8),N('الثورة',.5)];
+const mk=(name,a,b,s0,v,busy,to)=>({name,p:path(pl[a],pl[b]),s0,v,busy,to});
+const C=[mk('كريم',0,1,150,9,1,'سلمى'),mk('محمود',2,3,120,8,0),mk('مصطفى',4,5,260,9,1,'هدى'),mk('علي',7,6,200,10,0),mk('سيد',9,8,90,7,0),mk('حسن',5,10,300,8,1,'منى'),mk('أيمن',3,0,200,8,0),mk('وليد',6,4,80,9,1,'رامي'),mk('طارق',10,2,60,8,0)].filter(c=>c.p.len>150);
+// decoration: flat trees on green ground only
+const poly=f=>f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates, inside=(p,r)=>{let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p[1])!==(r[j][1]>p[1])&&p[0]<(r[j][0]-r[i][0])*(p[1]-r[i][1])/(r[j][1]-r[i][1])+r[i][0])k=!k;return k};
+const foot=town.features.filter(f=>f.properties.layer==='town_footprint').flatMap(poly), park=town.features.filter(f=>/park/.test(f.properties.layer)).flatMap(poly);
+const cell=new Map(),ck=(x,y)=>Math.floor(x*95900/30)+','+Math.floor(y*111200/30);for(const f of town.features)if(/road|bridge|waterway|rail/.test(f.properties.layer)&&f.geometry.type==='LineString'){const c=f.geometry.coordinates;for(let i=1;i<c.length;i++){const n=Math.ceil(D(c[i-1],c[i])/12);for(let k=0;k<=n;k++)cell.set(ck(c[i-1][0]+(c[i][0]-c[i-1][0])*k/n,c[i-1][1]+(c[i][1]-c[i-1][1])*k/n),1)}}
+let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647, trees=[];const bx=[31.335,31.385,30.497,30.535];
+for(let x=bx[0];x<bx[1];x+=.00033)for(let y=bx[2];y<bx[3];y+=.00029){const p=[x+rnd()*.0003,y+rnd()*.00026],k=rnd();let free=true;for(const a of[-.00022,0,.00022])for(const b of[-.0002,0,.0002])if(cell.has(ck(p[0]+a,p[1]+b)))free=false;if(!free)continue;const g=park.some(r=>inside(p,r[0]))||!foot.some(r=>inside(p,r[0])&&!r.slice(1).some(h=>inside(p,h)));if(g&&k<.55)trees.push({p,r:.75+rnd()*.6,c:rnd()})}
+const map=new maplibregl.Map({container:'map',style:st,center:town0,zoom:15,pitch:0,maxZoom:18,attributionControl:false,fadeDuration:rec?0:200,canvasContextAttributes:{antialias:true,preserveDrawingBuffer:true}});
+await new Promise(r=>map.once('load',r));
+const R=makeRider(),cv=document.getElementById('riders'),mn=document.querySelector('main'),tags=document.getElementById('tags'),dpr=devicePixelRatio,buf=document.createElement('canvas');buf.width=buf.height=384;
+const home0={c:[(pl[0][0]+pl[1][0])/2,(pl[0][1]+pl[1][1])/2],z:phone?14.6:15}; let t=0,foc=null,since=-9,from=null,cam={c:home0.c.slice(),z:home0.z},tap=null;
+const ease=x=>x<0?0:x>1?1:x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2, mix=(a,b,f)=>a+(b-a)*f, sm=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
+const pos=c=>{const L=c.p.len*2-2,d=(c.s0+c.v*t)%L;return d<c.p.len?{d,q:at(c.p,d),h:head(c.p,d)}:{d:L-d,q:at(c.p,L-d),h:head(c.p,L-d)+180}};
+const els=new Map(),el=(k,cls,txt)=>{let e=els.get(k);if(!e){e=document.createElement('div');els.set(k,e);tags.append(e)}if(e.className!==cls)e.className=cls;if(e.textContent!==txt)e.textContent=txt;return e};
+const card=document.querySelector('.card'),$=q=>card.querySelector(q);
+function focus(c){from={c:cam.c.slice(),z:cam.z};since=t;foc=c;if(!c){card.classList.add('off');return}card.classList.remove('off');$('h2').textContent=c.busy?`${c.name} رايح ل${c.to}`:`${c.name} فاضي`;$('.k').textContent=phone?`اتصل ب${c.name}`:`كلّم ${c.name}`;$('.w').textContent=phone?'تفاصيل الطلب':'الخريطة كلها'}
+window.focusOn=n=>focus(C.find(c=>c.name===n)??null);window.tapAt=n=>{const c=C.find(c=>c.name===n),s=map.project(pos(c).q);tap={x:s.x,y:s.y,t}};
+function camera(dt){const k=foc?1.25:1,f=ease((t-since)/k);let c=home0.c,z=home0.z;if(foc){const s=pos(foc),a=foc.look??(foc.look=s.h);let dh=((s.h-a+540)%360)-180;foc.look=a+dh*Math.min(1,dt*1.6);const r=foc.look*Math.PI/180,up=phone?55:34;c=[s.q[0]+Math.sin(r)*46/95900,s.q[1]+(Math.cos(r)*46-up)/111200];z=phone?16.75:16.9}
+ if(from&&f<1){const w=Math.sin(Math.PI*f)*.22;cam={c:[mix(from.c[0],c[0],f),mix(from.c[1],c[1],f)],z:mix(from.z,z,f)-w}}else cam={c:c.slice(),z};map.jumpTo({center:cam.c,zoom:cam.z})}
+function line(g,pts){g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y))}
+function draw(){const w=mn.clientWidth,h=mn.clientHeight;if(cv.width!==w*dpr||cv.height!==h*dpr){cv.width=w*dpr;cv.height=h*dpr;cv.style.width=w+'px';cv.style.height=h+'px'}const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);g.lineJoin=g.lineCap='round';g.imageSmoothingQuality='high';
+ const z=map.getZoom(),near=sm(15.5,16.5,z),pr=c=>map.project(c),used=new Set(),put=(k,cls,txt,x,y)=>{const e=el(k,cls,txt);used.add(k);e.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%)`};
+ const tv=sm(15.3,16,z);if(tv>0){const u=Math.pow(2,z-16.9)*13;g.globalAlpha=tv;for(const q of trees){const s=pr(q.p);if(s.x<-40||s.y<-40||s.x>w+40||s.y>h+40)continue;const r=u*q.r,sw=Math.sin(t*1.3+q.c*9)*r*.05;g.fillStyle='rgba(60,80,50,.13)';g.beginPath();g.ellipse(s.x+r*.5,s.y+r*.3,r*1.05,r*.6,0,0,7);g.fill();g.fillStyle=q.c>.5?'#A9C793':'#B7D0A0';g.beginPath();g.arc(s.x+sw,s.y-r*.45,r,0,7);g.fill();g.fillStyle=q.c>.5?'#BCD6A7':'#C8DDB4';g.beginPath();g.arc(s.x+sw-r*.22,s.y-r*.68,r*.6,0,7);g.fill()}g.globalAlpha=1}
+ if(foc){const s=pos(foc),o=sm(.25,1,t-since),reveal=ease((t-since-.45)/1.1),fwd=((foc.s0+foc.v*t)%(foc.p.len*2-2))<foc.p.len,seg=(a,b)=>{const r=[];for(let d=a;d<=b;d+=4)r.push(pr(at(foc.p,d)));r.push(pr(at(foc.p,b)));return r},lw=mix(5.5,11,near);g.globalAlpha=o;
+  const L=Math.min(300,s.d);if(L>8){const r=[];for(let d=s.d-L;d<s.d;d+=4)r.push(pr(at(foc.p,d)));r.push(pr(s.q));const gr=g.createLinearGradient(r[0].x,r[0].y,r.at(-1).x,r.at(-1).y);gr.addColorStop(0,'rgba(23,144,138,0)');gr.addColorStop(1,'rgba(23,144,138,.6)');line(g,r);g.strokeStyle=gr;g.lineWidth=lw*.8;g.stroke()}g.lineCap='round';
+  if(foc.busy){const r=seg(s.d,s.d+(foc.p.len-s.d)*reveal);line(g,r);g.strokeStyle='#14171C';g.lineWidth=lw+4;g.stroke();g.strokeStyle='#FFC629';g.lineWidth=lw;g.stroke();g.setLineDash([2,26]);g.lineDashOffset=-t*34;g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=lw*.42;g.stroke();g.setLineDash([]);
+   const e=pr(at(foc.p,foc.p.len)),pu=(t%1.8)/1.8;if(reveal>.95){g.strokeStyle=`rgba(20,23,28,${.35*(1-pu)})`;g.lineWidth=3;g.beginPath();g.arc(e.x,e.y,9+pu*22,0,7);g.stroke();g.fillStyle='#14171C';g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.arc(e.x,e.y,9,0,7);g.fill();g.stroke();put('to','tag',foc.to,e.x,e.y-30)}}g.globalAlpha=1}
+ if(tap&&t-tap.t<.5){const f=(t-tap.t)/.5;g.strokeStyle=`rgba(20,23,28,${.5*(1-f)})`;g.lineWidth=3;g.beginPath();g.arc(tap.x,tap.y,10+f*30,0,7);g.stroke()}
+ for(const c of C.map(c=>({c,...pos(c)})).map(o=>({...o,s:pr(o.q)})).sort((a,b)=>a.s.y-b.s.y)){const{c:k,s,h:hd,d}=c;if(s.x<-80||s.y<-80||s.x>w+80||s.y>h+80)continue;const me=foc===k;
+  if(near<1){const a=1-near;g.globalAlpha=a;g.save();g.translate(s.x,s.y);g.rotate(hd*Math.PI/180);const e=1+near*.8;g.scale(e,e);const q=8.5,tip=15.5;g.beginPath();g.moveTo(0,-tip);g.quadraticCurveTo(3.4,-10.5,q*.78,-q*.62);g.arc(0,0,q,-.67,Math.PI+.67);g.quadraticCurveTo(-3.4,-10.5,0,-tip);g.closePath();g.lineWidth=5;g.strokeStyle='#fff';g.stroke();g.fillStyle=k.busy?'#A3A9A4':'#0F5C5C';g.fill();if(k.busy){g.beginPath();g.arc(0,0,3.6,0,7);g.fillStyle='#fff';g.fill()}g.restore();g.globalAlpha=1}
+  if(near>0){const S=mix(40,me?124:100,near),dh=((head(k.p,d+10)-head(k.p,d-10)+540)%360)-180,tilt=Math.max(-16,Math.min(16,dh*.45));g.globalAlpha=near;
+   if(me){const pu=.5+.5*Math.sin(t*3);g.strokeStyle='#0F5C5C';g.fillStyle='rgba(23,144,138,.14)';g.lineWidth=3;g.beginPath();g.ellipse(s.x,s.y-S*.02,S*(.3+.012*pu),S*(.25+.01*pu),0,0,7);g.fill();g.stroke()}
+   g.save();g.translate(s.x+S*.03,s.y+S*.02);g.rotate(hd*Math.PI/180);g.filter='blur(2px)';g.fillStyle='rgba(38,44,51,.28)';g.beginPath();g.ellipse(0,0,S*.1,S*.29,0,0,7);g.fill();g.restore();g.filter='none';
+   R.render(hd,tilt,Math.sin(t*17+k.s0)*.008);const x=s.x-S*R.anchor[0],y=s.y-S*R.anchor[1],b=buf.getContext('2d');b.globalCompositeOperation='source-over';b.clearRect(0,0,384,384);b.drawImage(R.canvas,0,0);b.globalCompositeOperation='source-in';b.fillStyle='#fff';b.fillRect(0,0,384,384);for(let i=0;i<12;i++){const a=i*Math.PI/6;g.drawImage(buf,x+Math.cos(a)*2.2,y+Math.sin(a)*2.2,S,S)}g.drawImage(R.canvas,x,y,S,S);g.globalAlpha=1;
+   if(near>.6)put(k.name,'who'+(me?' on':''),k.name,s.x,s.y-S*.66)}}
+ for(const[k,e]of els)if(!used.has(k)){e.remove();els.delete(k)}
+ if(foc){const s=pos(foc),left=foc.p.len-s.d;$('p').textContent=foc.busy?`باقي ${Math.round(left/10)*10} م`:'أقرب طلب مستني: محل قطع غيار الترعة';$('.min').innerHTML=foc.busy?`<small>حوالي</small> ${Math.max(1,Math.round(left/333))} <small>د</small>`:'';$('.bar i').style.width=foc.busy?`${100*s.d/foc.p.len}%`:'0'}}
+
+window.step=async dt=>{t+=dt;camera(dt);map.redraw();draw()};
+camera(0);map.redraw();draw();if(phone)document.querySelector('.osm').textContent='© OpenStreetMap contributors';
+mn.addEventListener('click',e=>{if(e.target.closest('.card')){if(e.target.closest('.w')&&!phone)focus(null);return}const r=mn.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;const hit=C.map(c=>({c,s:map.project(pos(c).q)})).map(o=>({...o,d:Math.hypot(o.s.x-x,o.s.y-12-y)})).sort((a,b)=>a.d-b.d)[0];if(hit.d<44){tap={x:hit.s.x,y:hit.s.y,t};focus(hit.c)}});
+if(!rec){if(phone)setTimeout(()=>focus(C[0]),1200);let l=performance.now();const f=n=>{step(Math.min(.05,(n-l)/1000));l=n;requestAnimationFrame(f)};requestAnimationFrame(f)}
+map.once('idle',()=>document.title='ready');
+</script></html>

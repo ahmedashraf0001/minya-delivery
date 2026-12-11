@@ -64,10 +64,24 @@ Flat, seen from straight above, north up, on phones too. No buildings, no tilt, 
 - Trip: yellow 5.5 wide with a thin ink edge, corners rounded, always along streets. Route done: soft teal dashes.
 - Place of purchase is a white diamond, the customer an ink dot, both with an ink name tag. A tag never covers a courier, a number or the trip.
 - A courier who does not matter for the current question is a small drop pointing where they go: teal when free, grey with a white eye when busy. Signal lost: grey outline, dashed.
-- A courier who matters (the three candidates, the courier of a chosen order, the customer's own courier) is the 3D rider of `design/v3/kit/export` (nile, day, p50) centred in a white disc of 54, with a name tag above it: white with an ink number, or teal with a yellow number and a teal ring for the chosen one. One rider never stands free on the map.
+- A courier who matters (the candidates, a chosen courier, the customer's own courier), and every courier close up, is the toy-like rider of `design/live-map/rider.js`: few solid shapes, matte palette colours, a thin white outline, a soft shadow on the ground in the direction of travel. It stands on the road at its real position, with the name above it. The older rider of `design/v3/kit` is not used any more.
 - Never fake movement. The word for a state is always in the list or tag too.
 - "© OpenStreetMap contributors" is always visible on every map.
 - A customer sees only the courier of their own active order.
+
+## Live map
+
+Asked for by the owner on 2026-12-11: the map should feel like a game, in the dashboard and in both apps. Reference: `design/live-map/live-desktop.mp4`, `live-phone.mp4` and `design/live-map/index.html`.
+
+- Choosing a courier anywhere (map, tray, list) flies the camera to them in about 1.2 s with a slight pull-back on the way, then follows them, looking ahead in the direction of travel. North stays up, no tilt.
+- Two scales: from far, small drops; from zoom 15.5 to 16.5 a drop grows into the rider. Nothing pops.
+- The chosen courier's track: behind them a teal trail of the last 300 m that fades out, ahead of them the yellow trip, which draws itself from the courier to the destination once, with small white dashes moving along it. A soft ring breathes under the courier. The destination pulses slowly.
+- The rider turns smoothly and leans into bends, up to 16 degrees.
+- Green ground close up has flat trees that sway a little. They are decoration: only on fields and parks, never on a street, a building or water.
+- One card shows who they are, where they go, distance and estimated minutes. Dashboard: "الخريطة كلها" goes back. Touching the map stops following; one button brings it back.
+- Who sees what: the admin can choose anyone; the customer's map follows their own courier by itself; the courier's map follows the courier with the route to the next stop.
+- Movement is only what the positions say. No position, no movement: rider grey, ring dashed, dashes on the route stop.
+- Reduced motion: the camera jumps, no pulse, sway or dashes. The map stops drawing when nothing moves and when the screen is hidden. Target 60 fps on the dashboard and on a mid-range phone; trees and dashes go first when frames are late.
 
 ## Motion
 

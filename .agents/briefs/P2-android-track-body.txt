@@ -4,8 +4,8 @@ GOAL
 The customer follows their courier live on the approved flat map, from acceptance to the door.
 
 READ FIRST
-docs/VISUAL_RULES.md (Map, Motion), docs/REALTIME_PROTOCOL.md (customer role, client rules), docs/CUSTOMER_API.md, map/README.md (rider sprites), android/core/map, android/feature/order.
-The look: design/dashboard-v2/pick.png for the map and the courier's disc, design/explore/shots/a-03a, a-03b, a-03c for the sheet and arrival, design/mockup/shots/04c for lost signal (state only).
+docs/VISUAL_RULES.md (Map, Live map, Motion), docs/REALTIME_PROTOCOL.md (customer role, client rules), docs/CUSTOMER_API.md, map/README.md (rider sprites), android/core/map, android/feature/order.
+The look: design/live-map/live-phone.mp4 and index.html?v=phone for the map, camera and courier, design/explore/shots/a-03a, a-03b, a-03c for the sheet and arrival, design/mockup/shots/04c for lost signal (state only).
 
 ALLOWED PATHS: android/**, and the deletion in item 8.
 
@@ -13,7 +13,7 @@ REQUIRED
 1. core/realtime: one socket per visible tracking screen. Ticket, protocol header, frames, close codes and reconnect exactly as the protocol says. evt frames only trigger a refetch; old or known versions are ignored. Closed in the background. If the socket cannot connect, the order itself still refreshes every 20 s.
 2. The rider moves between real samples over their real time, turns the short way, never runs ahead of the last sample and never goes backwards on a late one. Lost: grey, dashed ring, "آخر ظهور من ...", no movement.
 3. Street route on the phone from the bundled town streets: pure Kotlin in core/domain, one-way streets respected where the data has them, from the courier to the shop before purchase and to the customer after. Worked out off the main thread, again only when the courier leaves it by more than 60 m. No route found: no line and no minutes, never a straight line through houses.
-4. Camera keeps courier and destination above the sheet and looks ahead. Touching the map stops it; one button brings it back.
+4. Camera and track exactly as Live map: opens on the whole trip, flies to the courier, follows and looks ahead, trail behind, trip drawing itself ahead. Touching the map stops it; one button brings it back.
 5. Sheet as a-03a and a-03b: estimated minutes with "حوالي", the state in words, progress, call button (opens the dialer), details. Courier's name only; no rating or trip count, the server has none.
 6. Arrival as a-03c with the amount to pay. Delivered: a closing screen with the total, then home.
 7. Moments "courier accepted" and "arrival" from VISUAL_RULES, under 900 ms, off with reduced motion.

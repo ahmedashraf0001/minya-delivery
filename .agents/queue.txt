@@ -14,7 +14,8 @@ P2-admin-api done (350 pgTAP, 83 tests); Sonnet: safe to commit
 P2-dash-base built, all gates pass; Haiku found 6 things, they are item 12 of P2-dash-tray, not committed yet
 P2-dash-tray built, replaced by P2-dash-v2 (owner: no buildings, no tilt, better design)
 P2-dash-v2 running (gemini-4-neon-high)
-P2-dash-live right after P2-dash-v2 (owner asked for it): sign-in, queue, review, offer, realtime
+P2-dash-motion after P2-dash-v2 (gemini-4-neon-high): live map and new rider
+P2-dash-live right after P2-dash-motion (owner asked for it): sign-in, queue, review, offer, realtime
 P2-android-base done (42 unit tests, emulator tests pass); Sonnet recheck running
 P2-customer-api running (gemini-4-neon-medium): docs/CUSTOMER_API.md
 P2-android-order running (gemini-4-neon-high)

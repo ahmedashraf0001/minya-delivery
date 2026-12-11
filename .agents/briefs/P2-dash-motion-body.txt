@@ -1,0 +1,21 @@
+TASK P2-dash-motion
+
+GOAL
+The live map of docs/VISUAL_RULES.md in the dashboard, and the new rider in the shared map package. Starts after P2-dash-v2.
+
+READ FIRST
+docs/VISUAL_RULES.md (Map, Live map, Motion). Watch design/live-map/live-desktop.mp4 frame by frame and open design/live-map/index.html and rider.js (prototype: take its values and the rider's shapes, not its code style). dashboard/src/features/map, map/scripts/build-sprites.mjs, map/README.md.
+
+ALLOWED PATHS: dashboard/**, map/**.
+
+REQUIRED
+1. map/: the rider of design/live-map/rider.js rendered to sprite sheets by the build: 72 headings, leans -16, -8, 0, 8, 16, states free, busy and lost, white outline included, shadow separate, anchor at the ground point, sharp at 124 px on a 3x phone screen. Sheets together under 1.5 MB. The old rider's sprites and code are gone. Same files on every build. README says how a client picks a frame.
+2. Dashboard map: scales, flight, follow with look-ahead, fading trail from stored positions, trip that draws itself, ring, pulse, lean, trees, as Live map says.
+3. Choosing works from the map, from the tray's couriers, from "باقي المناديب" and from the opened "في الطريق" row. The courier already preselected by the system does not move the camera; a choice by the admin does. Escape or "الخريطة كلها" returns to the trip, or to the town when no order is chosen. This replaces the earlier rule that choosing a courier never moves the camera.
+4. Courier card as in the film, used when no order tray is open. With an order tray open the tray stays and the map shows the courier.
+5. Dragging or zooming the map stops following; a button "ارجع لكريم" brings it back.
+6. Trees come from a deterministic build step in map/ (points with size), not from the browser.
+7. Camera and marks run outside React. Nothing is drawn when nothing changes or the tab is hidden.
+
+TESTS: unit tests for camera path (no jump at the hand-over from flight to follow), look-ahead, trail, lean, lost signal freezing everything. UI tests: choose from each place, switch couriers in mid flight, drag stops following, return. Frame times with 100 couriers while flying and following, also 4x CPU throttling. Film the same story as live-desktop.mp4 into dashboard/test/shots/live.mp4, look at it frame by frame beside the reference, and fix what differs.
+GATES (map): npm run build twice, same files. (dashboard): npm run typecheck; npm run lint; npm test; npm run test:ui; npm run build
