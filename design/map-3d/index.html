@@ -1,0 +1,62 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تجربة خريطة 3D</title>
+<link rel="stylesheet" href="/dashboard/node_modules/maplibre-gl/dist/maplibre-gl.css">
+<style>
+@font-face{font-family:Alexandria;src:url(/dashboard/src/assets/fonts/alexandria-arabic.woff2);font-weight:400 700;unicode-range:U+0600-06FF,U+FB50-FEFF}
+@font-face{font-family:Alexandria;src:url(/dashboard/src/assets/fonts/alexandria-latin.woff2);font-weight:400 700}
+html,body,#map{margin:0;width:100%;height:100%;overflow:hidden}body{font-family:Alexandria}
+#tags{position:absolute;inset:0;overflow:hidden;pointer-events:none}#riders{position:absolute;inset:0;pointer-events:none}
+.tag{position:absolute;background:#14171C;color:#fff;border-radius:10px;padding:4px 12px 5px;font-weight:600;font-size:14px;transform:translate(-50%,-100%);white-space:nowrap}
+.num{position:absolute;width:24px;height:24px;border-radius:50%;background:#14171C;color:#fff;border:2px solid #fff;font-weight:600;font-size:13px;display:grid;place-items:center;line-height:1;transform:translate(-50%,-100%)}.num.on{background:#FFC629;color:#14171C;border-color:#14171C}
+.osm{position:absolute;left:8px;top:8px;font-size:11px;background:rgba(246,243,236,.92);border-radius:4px;padding:1px 6px;direction:ltr;z-index:5}
+</style><div id="map"></div><canvas id="riders"></canvas><div id="tags"></div><div class="osm">© OpenStreetMap contributors</div>
+<script type="module">
+import * as ml from '/dashboard/node_modules/maplibre-gl/dist/maplibre-gl.mjs';
+const maplibregl=ml.default??ml; const Q=new URLSearchParams(location.search); const pitch=+(Q.get('pitch')??52), size=+(Q.get('size')??58), zoom=+(Q.get('zoom')??14.75), bld=Q.get('b')==='1';
+const st=await (await fetch('/map/style.json')).json(); const town=await (await fetch('/map/data/town.geojson')).json();
+st.sources.town.data=town; st.sprite=location.origin+'/map/sprites/sprite'; st.glyphs=location.origin+'/map/glyphs/{fontstack}/{range}.pbf';
+const L=id=>st.layers.find(l=>l.id===id), E=(...a)=>['interpolate',['exponential',1.65],['zoom'],...a];
+const set=(id,p)=>{const l=L(id);if(l)Object.assign(l.paint,p)};
+set('bg-fields',{'background-color':'#DCE6D0'});set('town-footprint-fill',{'fill-color':'#F6F3EC'});set('town-footprint-edge',{'line-opacity':0});
+set('canal-casing',{'line-color':'#7FB9B6'});set('canal-core',{'line-color':'#8CC5C1'});st.layers=st.layers.filter(l=>!['canal-highlight','couriers-halo','couriers-icon','couriers-tag','pins-tag'].includes(l.id));
+for(const k of ['road','bridge']){
+ set(k+'-primary-casing',{'line-color':'#E3C88A','line-width':E(12,3.2,14,8,16,16,18,30)});set(k+'-primary-fill',{'line-color':'#FFE9B0','line-width':E(12,2.2,14,6.4,16,13.6,18,27)});
+ set(k+'-secondary-casing',{'line-color':'#D8D0BF','line-width':E(12,2.8,14,6.8,16,13.6,18,25)});set(k+'-secondary-fill',{'line-color':'#FFFFFF','line-width':E(12,1.8,14,5.4,16,11.6,18,22.6)});
+ set(k+'-tertiary-casing',{'line-color':'#DDD6C7','line-width':E(12,2.2,14,5.4,16,11.4,18,21)});set(k+'-tertiary-fill',{'line-color':'#FFFFFF','line-width':E(12,1.4,14,4.2,16,9.6,18,18.8)});
+ set(k+'-residential-casing',{'line-color':'#E6E0D3'});set(k+'-residential-fill',{'line-color':'#FFFFFF'})}
+set('route-ahead-casing',{'line-color':'#B87D00','line-width':['interpolate',['linear'],['zoom'],13,6.4,17,11]});set('route-ahead-fill',{'line-width':['interpolate',['linear'],['zoom'],13,4.6,17,8.6]});
+{const l=L('place-station');for(const k of Object.keys(l.layout))if(k.startsWith('icon'))delete l.layout[k];l.layout['text-size']=12;l.paint={'text-color':'#0F5C5C','text-halo-color':'#F6F3EC','text-halo-width':1.5}}
+for(const l of st.layers)if(l.id.startsWith('road-labels')){l.paint['text-color']='#6A6F70';l.paint['text-halo-color']='#F6F3EC'}
+const gj=f=>({type:'FeatureCollection',features:f});
+const norm=f=>f.geometry.coordinates;
+// real route along named roads: nearest-vertex graph over the road layer
+const roads=town.features.filter(f=>f.properties.layer==='road'||f.properties.layer==='bridge');
+const key=c=>c[0].toFixed(5)+','+c[1].toFixed(5), nodes=new Map(), D=(a,b)=>Math.hypot((a[0]-b[0])*95900,(a[1]-b[1])*111200);
+for(const f of roads){const w={primary:.8,secondary:.85,tertiary:.95}[f.properties.cls]??1.3;const c=norm(f);for(let i=1;i<c.length;i++){const a=key(c[i-1]),b=key(c[i]),d=D(c[i-1],c[i])*w;if(!nodes.has(a))nodes.set(a,{c:c[i-1],n:[]});if(!nodes.has(b))nodes.set(b,{c:c[i],n:[]});nodes.get(a).n.push([b,d]);nodes.get(b).n.push([a,d])}}
+const near=p=>{let m=1e9,r;for(const [k,v] of nodes){const d=D(v.c,p);if(d<m&&v.n.length){m=d;r=k}}return r};
+const route=(a,b)=>{const s=near(a),t=near(b),dist=new Map([[s,0]]),prev=new Map(),done=new Set();while(true){let u,m=1e9;for(const [k,d] of dist)if(!done.has(k)&&d<m){m=d;u=k}if(!u||u===t)break;done.add(u);for(const [v,w] of nodes.get(u).n){const d=m+w;if(d<(dist.get(v)??1e9)){dist.set(v,d);prev.set(v,u)}}}const r=[];for(let k=t;k;k=prev.get(k))r.unshift(nodes.get(k).c);return r};
+const named=(n,t=.5)=>{const f=roads.filter(f=>(f.properties.name||'').includes(n)).sort((a,b)=>norm(b).length-norm(a).length)[0];if(!f)return null;const c=norm(f);return c[Math.floor((c.length-1)*t)]};
+const town0=town.features.find(f=>f.properties.kind==='town').geometry.coordinates;
+const shop=named('الرشيد',.9)??town0, home=named('وجيه',.5)??town0;
+const trip=route(shop,home); const mid=trip[Math.floor(trip.length/2)];
+const map=new maplibregl.Map({container:'map',style:st,center:[(shop[0]+home[0])/2,(shop[1]+home[1])/2],zoom,pitch,bearing:+(Q.get('bearing')??0),attributionControl:false,canvasContextAttributes:{antialias:true,preserveDrawingBuffer:true},maxPitch:65});map.setPadding({bottom:+(Q.get('pad')??0),top:40,left:0,right:0});
+const img=s=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src='/design/v3/kit/export/'+s});
+const flat=pitch<20, sh=await img(`rider-nile-day-p${flat?0:50}.webp`), sd=await img(`rider-shadow-p${flat?0:50}.webp`), an=flat?[.5,.491]:[.5,.659];
+await new Promise(r=>map.once('load',r));
+map.getSource('route-ahead').setData(gj([{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:trip}}]));
+if(bld){const b=await (await fetch('buildings.geojson')).json();map.addSource('b',{type:'geojson',data:b});map.addLayer({id:'b3',type:'fill-extrusion',source:'b',paint:{'fill-extrusion-color':'#F0EADD','fill-extrusion-height':['interpolate',['linear'],['zoom'],14.2,['*',.35,['get','h']],16.2,['get','h']],'fill-extrusion-opacity':.85,'fill-extrusion-vertical-gradient':false}},st.layers.find(l=>l.id.startsWith('route')).id);map.setLight({anchor:'viewport',color:'#fff',intensity:.16,position:[1.3,200,35]})}
+const on=(n,t,busy,label)=>{const f=roads.filter(f=>(f.properties.name||'').includes(n)).sort((a,b)=>norm(b).length-norm(a).length)[0];if(!f)return;const c=norm(f),i=Math.max(0,Math.min(c.length-2,Math.floor((c.length-1)*t)));const a=c[i],b=c[i+1];return{p:[(a[0]+b[0])/2,(a[1]+b[1])/2],h:(Math.atan2((b[0]-a[0])*.863,b[1]-a[1])*180/Math.PI+360)%360,busy,label}};
+const tA=trip[Math.floor(trip.length*.2)],tB=trip[Math.floor(trip.length*.2)+1];
+const R=[{p:tA,h:(Math.atan2((tB[0]-tA[0])*.863,tB[1]-tA[1])*180/Math.PI+360)%360,label:'1'},on('الرشاح',.45,0,'2'),on('سعد زغلول',.12,0,'3'),on('الزقازيق',.5,1),on('وجيه',.2,1),on('الفدان',.15,1),on('الثورة',.5,0)].filter(Boolean);
+const cv=document.getElementById('riders'),dpr=devicePixelRatio,tags=document.getElementById('tags');
+function draw(){cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;cv.style.width='100%';cv.style.height='100%';const g=cv.getContext('2d');g.scale(dpr,dpr);g.imageSmoothingQuality='high';tags.innerHTML='';
+ const pr=c=>map.project(c); const ps=pr(shop),ph=pr(home);
+ g.fillStyle='#fff';g.strokeStyle='#0F5C5C';g.lineWidth=4;g.save();g.translate(ps.x,ps.y);g.rotate(Math.PI/4);g.beginPath();g.roundRect(-7,-7,14,14,3);g.fill();g.stroke();g.restore();
+ g.fillStyle='#14171C';g.strokeStyle='#FFC629';g.beginPath();g.arc(ph.x,ph.y,8,0,7);g.fill();g.stroke();
+ const tag=(p,t,c='tag',dy=-16)=>{const e=document.createElement('div');e.className=c;e.textContent=t;e.style.left=p.x+'px';e.style.top=p.y+dy+'px';tags.append(e)};
+ tag(ps,'محل قطع غيار الترعة','tag',44);tag(ph,'سلمى');
+ for(const r of R.map(r=>({...r,s:pr(r.p)})).sort((a,b)=>a.s.y-b.s.y)){const hi=Math.round(((r.h-map.getBearing()+360)%360)/5)%72,i=72+hi,cx=i%12,cy=Math.floor(i/12),x=r.s.x-size*an[0],y=r.s.y-size*an[1];
+  if(r.label==='1'){g.beginPath();g.ellipse(r.s.x,r.s.y,size*.46,size*.46*Math.cos(pitch*Math.PI/180),0,0,7);g.fillStyle='rgba(255,198,41,.35)';g.fill();g.lineWidth=2.5;g.strokeStyle='#E5AE18';g.stroke()}
+  const f=sd.width/12;g.drawImage(sd,cx*f,cy*f,f,f,x,y,size,size);if(r.busy)g.filter='saturate(.25) opacity(.75)';g.drawImage(sh,cx*192,cy*192,192,192,x,y,size,size);g.filter='none';
+  if(r.label)tag(r.s,r.label,'num'+(r.label==='1'?' on':''),-size*.62)}}
+map.on('render',draw);map.once('idle',()=>{draw();document.title='ready'});draw();
+</script></html>

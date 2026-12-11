@@ -1,0 +1,70 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تخطيط الداشبورد: شكلين للاختيار</title>
+<style>
+@font-face{font-family:Alexandria;src:url(../../dashboard/src/assets/fonts/alexandria-arabic.woff2);font-weight:400 700;unicode-range:U+0600-06FF,U+FB50-FEFF,U+200C-200E}
+@font-face{font-family:Alexandria;src:url(../../dashboard/src/assets/fonts/alexandria-latin.woff2);font-weight:400 700}
+*{box-sizing:border-box;margin:0}
+body{font:400 15px/1.55 Alexandria;color:#14171C;background:#FAF8F2;width:1440px;height:900px;overflow:hidden;display:flex;font-variant-numeric:tabular-nums}
+.side{height:900px;background:#FAF8F2;padding:20px 16px;display:flex;flex-direction:column;box-shadow:-8px 0 28px rgba(20,23,28,.1);z-index:3;flex:none}
+.map{flex:1;position:relative;overflow:hidden;background:#D5E3C6}
+.map>.in{position:absolute;transform-origin:0 0}
+h1{font-size:24px;font-weight:700;line-height:1.4}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.muted{color:#3D464E;font-size:14px}.grp{font-size:14px;font-weight:600;color:#3D464E;margin:14px 4px 8px;display:flex;justify-content:space-between}
+.o{background:#fff;border-radius:18px;padding:11px 16px;margin-bottom:8px;display:grid;grid-template-columns:1fr auto;align-items:center}
+.o b{font-size:17px;font-weight:600}.o .t{font-weight:600;font-size:15px}.o .s{grid-column:1/3;color:#3D464E;font-size:14px;padding-bottom:2px}
+.o.on{background:#FFC629}.o.on .s{color:#14171C}
+.fold{background:#F2EDE1;border-radius:16px;padding:12px 16px;display:flex;justify-content:space-between;font-weight:600;font-size:15px;margin-top:auto}
+.btn{background:#14171C;color:#fff;border-radius:16px;height:56px;font:600 18px Alexandria;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 rgba(20,23,28,.24)}
+.c{background:#F2EDE1;border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.c .n{width:30px;height:30px;border-radius:50%;background:#14171C;color:#fff;display:grid;place-items:center;font-weight:600;font-size:15px;line-height:1;flex:none}
+.c .w{flex:1}.c b{display:block;font-size:17px;font-weight:600;line-height:1.45}.c .w span{font-size:14px;color:#3D464E;display:block;line-height:1.6}
+.c .d{font-weight:700;font-size:17px;white-space:nowrap}
+.c.on{background:#0F5C5C;color:#fff}.c.on .w span{color:#fff}.c.on .n{background:#FFC629;color:#14171C}
+.tag{position:absolute;transform:translate(-50%,-50%);background:#14171C;color:#fff;border-radius:10px;padding:3px 12px 4px;font-weight:600;font-size:14px;white-space:nowrap}
+.num{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:#14171C;color:#fff;display:grid;place-items:center;font-weight:600;font-size:14px;line-height:1;border:2px solid #fff}
+.num.on{background:#FFC629;color:#14171C;border-color:#14171C}
+.mk{position:absolute;width:48px;height:48px;margin:-24px;background:url(../../map/sprites/sprite@3x.png);background-size:calc(var(--w)*1px) auto}
+.osm{position:absolute;left:8px;font-size:11px;background:rgba(242,238,227,.92);border-radius:4px;padding:1px 6px;direction:ltr}
+/* A */
+.back{display:flex;justify-content:space-between;align-items:center;background:#F2EDE1;border-radius:16px;padding:0 16px;height:48px;font-weight:600;margin-bottom:16px}
+.back i{font-style:normal;background:#FFC629;border-radius:99px;padding:1px 11px;font-size:14px}
+.sum{background:#FFC629;border-radius:22px;padding:16px 18px 18px;margin-bottom:8px}.sum .h{display:flex;justify-content:space-between;align-items:baseline}
+.sum .h b{font-size:26px;font-weight:700;line-height:1.5}.sum .h span{font-weight:600;font-size:17px}.sum p{font-size:15px}.sum p.q{font-weight:600;font-size:17px;margin:4px 0 6px}
+/* B */
+.tray{position:absolute;left:16px;right:16px;bottom:16px;background:#fff;border-radius:22px;box-shadow:0 8px 28px rgba(20,23,28,.2);padding:16px;z-index:2}
+.tray .q{display:flex;align-items:baseline;gap:14px;margin:0 6px 12px}.tray .q b{font-size:20px;font-weight:700}.tray .q span{color:#3D464E}
+.tray .r{display:grid;grid-template-columns:repeat(3,1fr) 216px;gap:10px}.tray .c{margin:0}.tray .btn{height:auto;min-height:64px}
+</style><body>
+<script>
+const V=new URLSearchParams(location.search).get('v')||'b';
+const O=(n,t,s,on)=>`<div class="o ${on?'on':''}"><b>${n}</b><span class="t">${t} د</span><span class="s">${s}</span></div>`;
+const C=(i,n,f,d,on)=>`<div class="c ${on?'on':''}"><span class="n">${i}</span><div class="w"><b>${n}</b><span>عهدة ${f} ج.م</span></div><span class="d">${d} م</span></div>`;
+const list=on=>`<div class="top"><h1>مشوار</h1><span class="muted">6 مستنيينك</span></div>
+<div class="grp"><span>محتاج مندوب</span><span>2</span></div>${O('سلمى',14,'محل قطع غيار الترعة',on)}${O('ندى',8,'مكتبة المحطة')}
+<div class="grp"><span>محتاج مراجعة</span><span>4</span></div>${O('هشام',11,'سوبر ماركت النور')}${O('تامر',5,'محل أدوات الكهرباء')}${O('مريم',3,'فرن البلد')}${O('خالد',1,'عطارة السوق')}
+<div class="fold"><span>في الطريق</span><span>7</span></div>`;
+const cs=C(1,'كريم',450,140,1)+C(2,'محمود',180,224)+C(3,'مصطفى',320,427);
+const one=`<div class="back"><span>→ كل الطلبات</span><i>5 مستنيين</i></div>
+<div class="sum"><div class="h"><b>سلمى</b><span>14 د</span></div><p class="q">فلتر زيت موتور + بوجيهين</p><p>من محل قطع غيار الترعة</p><p>لشارع سعد زغلول</p><p>120 ج.م، كاش عند الاستلام</p></div>
+<div class="grp"><span>مين ياخد الطلب؟</span><span>الأقرب للمحل</span></div>${cs}<div class="fold" style="margin:0"><span>باقي المناديب</span><span>9</span></div>
+<div class="btn" style="margin-top:auto">ابعت الطلب لكريم</div>`;
+const tray=`<div class="tray"><div class="q"><b>مين ياخد طلب سلمى؟</b><span>فلتر زيت موتور + بوجيهين، 120 ج.م كاش</span></div><div class="r">${cs}<div class="btn">ابعت لكريم</div></div></div>`;
+const W=V=='b'||V=='c'?328:V=='a0'?328:392, chosen=V!='a0';
+document.body.innerHTML=`<aside class="side" style="width:${W}px">${V=='a'?one:list(V=='b'||V=='c')}</aside><main class="map"><div class="in"></div></main>`;
+const K=1.08, mw=1440-W, cx=V=='b'?1330:1330, x0=cx-mw/2/K, y0=V=='b'?112:40;
+const R=[[1212,690],[1205,658],[1193,632],[1172,602],[1145,582],[1152,530],[1162,480],[1172,453],[1205,441],[1230,413],[1270,393],[1305,370],[1345,350],[1395,325],[1425,295],[1463,249],[1505,196]];
+const p=(x,y)=>[(x-x0)*K,(y-y0)*K];
+const at=(x,y)=>`left:${p(x,y)[0]}px;top:${p(x,y)[1]}px`;
+const m=document.querySelector('.map'); let h=`<img src="map-b.png" style="position:absolute;left:${-x0*K}px;top:${-y0*K}px;width:${2396*K}px">`;
+const pts=R.map(a=>p(...a).map(v=>v.toFixed(1)).join()).join(' ');
+if(chosen)h+=`<svg style="position:absolute;inset:0;width:100%;height:100%" fill="none" stroke-linejoin="round" stroke-linecap="round"><polyline points="${pts}" stroke="#14171C" stroke-width="12"/><polyline points="${pts}" stroke="#FFC629" stroke-width="7"/></svg>`;
+const mk=(x,y,r,col,s=1)=>`<div class="mk" style="${at(x,y)};--w:376;background-position:${-(6+150*col)/3}px -2px;transform:rotate(${r}deg) scale(${s})"></div>`;
+h+=`<div class="tag" style="${at(1005,422)};background:#0F5C5C;padding:7px 42px 8px">محطة منيا القمح</div>`;
+h+=mk(1100,290,215,0)+mk(960,395,40,1)+mk(1490,470,215,1)+mk(1560,340,320,0)+mk(930,690,80,0)+mk(1395,640,35,1);
+if(chosen)h+=`<div style="position:absolute;${at(1262,655)};width:58px;height:58px;margin:-29px;border-radius:50%;background:rgba(255,198,41,.25);border:3px solid #FFC629"></div>`;
+h+=mk(1262,655,300,0)+mk(1290,575,120,0)+mk(1085,672,80,0);
+if(chosen){h+=`<div class="tag" style="${at(1212,722)}">محل قطع غيار الترعة</div><div class="tag" style="${at(1505,164)}">سلمى</div>
+<svg style="position:absolute;inset:0;width:100%;height:100%"><circle cx="${p(1505,196)[0]}" cy="${p(1505,196)[1]}" r="10" fill="#14171C" stroke="#FFC629" stroke-width="5"/><rect x="${p(1212,690)[0]-8}" y="${p(1212,690)[1]-8}" width="16" height="16" rx="3" fill="#fff" stroke="#0F5C5C" stroke-width="4" transform="rotate(45 ${p(1212,690)})"/></svg>
+<div class="num on" style="${at(1290,630)}">1</div><div class="num" style="${at(1318,552)}">2</div><div class="num" style="${at(1085,640)}">3</div>`}
+h+=`<div class="osm" style="${V=='b'?'top:8px':'bottom:8px'}">© OpenStreetMap contributors</div>`;
+m.innerHTML=V=='c'?`<iframe src="../map-3d/index.html?pitch=52&size=50&zoom=14.75&pad=190&b=1" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>`+tray:h+(V=='b'?tray:'');
+</script></body></html>
