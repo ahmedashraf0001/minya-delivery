@@ -1,0 +1,30 @@
+# Customer API
+
+Contract between the Worker and the customer app. Sign-in, errors, correlation id and idempotency follow the existing routes. Money is integer piastres. Points are `{"lat": number, "lng": number}`. Every route needs a customer's bearer token; another role gets 403. Positions never go in a URL.
+
+| Route | Request | Response |
+|---|---|---|
+| `GET /v1/service` | | `{"city_id","city_name","payment_methods":[...],"max_budget_piastres","courier_speed_kmh"}`. `max_budget_piastres` is this customer's own limit (first order or later). One active city for now; none is 404 `not_found`. |
+| `POST /v1/service/check` | `{"city_id","lat","lng"}` | `{"inside":true,"zone_name","delivery_fee_piastres"}` or `{"inside":false}`. Same zone rule as `create_order`. |
+| `GET /v1/addresses` | | `{"addresses":[{"id","street","landmark","point","zone_name","delivery_fee_piastres"}]}`, last used first, at most 20. Outside every active zone: `zone_name` and `delivery_fee_piastres` are null. |
+| `POST /v1/addresses` | exists | unchanged |
+| `POST /v1/uploads` | `{"idempotency_key","content_type","size_bytes"}` | `{"order_id","path","upload_url","expires_at"}` |
+| `POST /v1/orders` | exists | unchanged |
+| `GET /v1/orders` | exists | unchanged |
+| `GET /v1/orders/:id` | exists | adds `address_point`, `purchase_point` (null when not given) and `photos`: `[{"url","expires_at"}]` for the customer's own order |
+| `POST /v1/orders/:id/commands` | exists | `answer_clarification`, `approve_price`, `cancel` |
+| `POST /v1/realtime/ticket` | exists, `{"orderId"}` | unchanged |
+
+## Photos
+
+- The order id is `uuid_v5(user id, idempotency key)`, so a photo can be uploaded before the order exists. `idempotency_key` is the key the app will send with `POST /v1/orders`.
+- `path` is `orders/<order_id>/<random uuid>.<ext>`. The app sends the paths in `request_attachment_paths`, at most 3 from the app.
+- `image/jpeg`, `image/png`, `image/webp`, at most 2 MB. The storage bucket enforces both too.
+- The bucket is private. Nobody reads or writes it directly: upload and read use short-lived signed addresses made by the Worker.
+- An upload for an order that already exists is refused with 409.
+
+## What the app shows
+
+- Only methods in `payment_methods` appear. Prepaid methods stay disabled in the city's settings until the transfer screens exist.
+- Buttons come from `allowed_actions`. The app never copies the state rules.
+- Minutes left are always written as an estimate: remaining street distance divided by `courier_speed_kmh`.

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_phone_title">سجّل برقم موبايلك</string>
+    <string name="auth_phone_label">رقم الموبايل</string>
+    <string name="auth_phone_placeholder">010 1234 5678</string>
+    <string name="auth_phone_submit">ابعت كود التأكيد</string>
+    <string name="auth_phone_submitting">جاري إرسال الكود…</string>
+
+    <string name="auth_otp_title">اكتب كود التأكيد</string>
+    <string name="auth_otp_subtitle">بعتنا كود من 6 أرقام في رسالة على رقمك.</string>
+    <string name="auth_otp_label">الكود المكوّن من 6 أرقام</string>
+    <string name="auth_otp_change_phone">تغيير الرقم</string>
+    <string name="auth_otp_submit">تأكيد الرقم</string>
+    <string name="auth_otp_submitting">جاري التأكيد…</string>
+    <string name="auth_otp_resend">ابعت الكود تاني</string>
+    <string name="auth_otp_countdown">إعادة إرسال الكود بعد %1$s</string>
+
+    <string name="auth_err_invalid_phone_title">رقم الموبايل مش صح</string>
+    <string name="auth_err_invalid_phone_body">مفيش أي رسالة اتبعتت. اكتب رقم مصري يبدأ بـ 010 أو 011 أو 012 أو 015.</string>
+
+    <string name="auth_err_invalid_otp_title">الكود مش صحيح</string>
+    <string name="auth_err_invalid_otp_body">متسجلش أي دخول أو طلب. راجع آخر رسالة واكتب الـ 6 أرقام صح أو اطلب كود جديد.</string>
+
+    <string name="auth_err_expired_otp_title">صلاحية الكود خلصت</string>
+    <string name="auth_err_expired_otp_body">متسجلش أي دخول أو طلب. اطلب كود جديد واكتبه أول ما يوصلك.</string>
+
+    <string name="auth_err_too_many_title">حاولت كتير في وقت قصير</string>
+    <string name="auth_err_too_many_body_seconds">متسجلش أي دخول أو طلب. استنى %1$d ثانية وجرّب تاني.</string>
+    <string name="auth_err_too_many_body_generic">متسجلش أي دخول أو طلب. استنى شوية وجرّب تاني.</string>
+
+    <string name="auth_err_courier_not_registered_title">الرقم ده مش متسجّل كمندوب</string>
+    <string name="auth_err_courier_not_registered_body">مفيش حساب اتعمل ولا رسالة اتبعتت. تواصل مع الشركة عشان تسجّل رقمك كمندوب.</string>
+
+    <string name="auth_err_wrong_role_courier_title">الحساب ده مش حساب مندوب</string>
+    <string name="auth_err_wrong_role_courier_body">تم تسجيل الخروج ومفيش أي طلبات اتغيرت. ادخل برقم مندوب متسجّل أو تواصل مع الشركة.</string>
+
+    <string name="auth_err_wrong_role_customer_title">الحساب ده مش حساب عميل</string>
+    <string name="auth_err_wrong_role_customer_body">تم تسجيل الخروج ومفيش أي طلبات اتغيرت. استخدم تطبيق المندوب أو ادخل برقم عميل.</string>
+
+    <string name="auth_err_offline_title">مفيش اتصال بالإنترنت</string>
+    <string name="auth_err_offline_body">متبعتش أي حاجة واللي كتبته لسه محفوظ. شغّل النت وجرّب تاني.</string>
+
+    <string name="auth_err_not_configured_title">إعدادات السيرفر ناقصة</string>
+    <string name="auth_err_not_configured_body">متسجلش أي دخول أو طلب. راجع إعدادات الاتصال وجرّب تاني.</string>
+
+    <string name="auth_err_server_title">حصلت مشكلة من السيرفر</string>
+    <string name="auth_err_server_body">متسجلش أي دخول أو طلب واللي كتبته لسه محفوظ. جرّب تاني بعد لحظات.</string>
+
+    <string name="auth_role_check_title">التحقق من الحساب</string>
+    <string name="auth_role_check_banner_title">مقدرناش نتحقق من حسابك دلوقتي</string>
+    <string name="auth_role_check_banner_body">رقمك اتأكد ومش محتاج كود جديد. شغّل النت أو جرّب تاني بعد لحظات.</string>
+    <string name="auth_role_check_retry">جرّب تاني</string>
+    <string name="auth_role_check_retrying">جاري التحقق…</string>
+    <string name="auth_role_check_sign_out">تسجيل الخروج</string>
+</resources>

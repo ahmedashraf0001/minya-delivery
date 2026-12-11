@@ -1,0 +1,28 @@
+TASK P2-android-order
+
+GOAL
+The customer can order for real: home, three request steps, delivery address, and every state until a courier is on the way. With the approved 3D town map. Live tracking is the next task.
+
+READ FIRST
+docs/VISUAL_RULES.md, docs/CUSTOMER_API.md, docs/ORDER_STATES.md, docs/adr/0001-maplibre-with-bundled-map.md, map/README.md, the existing android/ modules.
+The look: design/explore/shots/a-01-home.png, a-02a, a-02b, a-02c, design/explore/src/illustrations.js, and design/map-3d/b-near.png for the map. Which states exist (not their look): design/mockup/shots 03, 06, 07, 08, 09, 12, 12b, 13, 13b, 16.
+
+ALLOWED PATHS: android/** only. map/ is read-only and another task is still changing it: the build copies its output, nothing from it is committed under android/.
+
+REQUIRED
+1. core/map: MapLibre Native with the bundled style, data, glyphs and buildings from map/, fully offline, tilted as VISUAL_RULES says, attribution always visible. A component to show points and one to pick a point: the map moves under a fixed pin. Nothing else yet.
+2. Home: yellow header with the rider and the question, the main button "اكتب طلبك", the five category cards with the illustrations as vectors, the current address in the header, "اطلب تاني" for the last finished order. A running order replaces the last-order row with its state and opens it. A category only starts the request with its hint; it is not sent as data.
+3. Request, three steps as in a-02a to a-02c: what (text up to 1000, up to 3 photos from the system photo picker or camera, made smaller than 2 MB without location data), where from (a place in words, "أي مكان قريب", or a point on the map), budget and payment (steps of 5 ج.م, typing allowed, the customer's limit and the delivery fee from the server). No voice button. A draft survives rotation, process death and closing the app until sent or cleared.
+4. Delivery address: saved ones, or a new one by map pin plus street and landmark. "مكاني دلوقتي" asks for location only when pressed and works with a refusal. Outside the service area says so before the customer writes more.
+5. Send: one idempotency key per draft. A lost answer followed by a retry makes one order. The photos' progress and failure are visible and retry alone. The "request sent" moment of VISUAL_RULES.
+6. Order screen until the courier is on the way: waiting for review, admin's question with an answer field, approved and looking for a courier, courier accepted and buying, price above budget (old budget, real price, total, approve or cancel), unavailable, cancelled, refused, failed. Price, names and buttons only from the server. Cancelling asks once and says whether money moved. Refresh: on opening, on return to the app, after each command and every 20 s while visible and running; stops in the background.
+7. My orders: list with state, date and total, opens the order.
+8. A version conflict reloads and shows the new state, never an error wall.
+9. Split core/network/NetworkContracts.kt by subject while adding the order client. Follow the existing module rules: feature/order depends on core only; the Konsist test covers the new modules.
+10. Local debug builds: Android 17 blocks an app from reaching 10.0.2.2. Use http://127.0.0.1 with adb reverse in gradle.properties.example, the debug network security files and the README.
+
+TESTS: unit tests with MockWebServer for the order client, draft, send with lost answer, upload retry, refresh stop and start, conflict. Compose UI tests on the emulator: full request to waiting, question answered, price approved, price refused, outside the area, offline in each step. Screenshots into android/shots of every screen and state, normal and largest font and 360dp. Open each and compare with the a-*.png look and VISUAL_RULES; redo what looks like default Material, is cut or overlaps.
+Report APK size, and on the emulator cold start and map frame times.
+
+ENVIRONMENT: as in P2-android-base-body.txt. A demo phone runs on another adb server (port 5038, emulator 5600). Do not touch it; start Medium_Phone_API_37.0 yourself and close it at the end. Never run gradlew --stop. Temp files under E:\minya-delivery\.agents\runs\tmp-android.
+GATES (android): gradlew.bat lint; testDebugUnitTest; assembleDebug; assembleRelease; connectedDebugAndroidTest

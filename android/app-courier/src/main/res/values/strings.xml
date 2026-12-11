@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مشوار المندوب</string>
+    <string name="town_name">منيا القمح</string>
+    <string name="courier_auth_phone_subtitle">هنبعتلك كود من 6 أرقام في رسالة عشان تدخل على حساب المندوب.</string>
+    <string name="courier_off_shift_badge">خارج الوردية</string>
+    <string name="courier_off_shift_title">لسه مابدأتش الوردية</string>
+    <string name="courier_off_shift_card_title">مفيش وردية شغالة دلوقتي</string>
+    <string name="courier_off_shift_card_body">مش هيوصلك طلبات وأنت خارج الوردية. لما تبدأ ورديتك، الطلبات القريبة هتظهر هنا.</string>
+    <string name="courier_signed_in_phone">مسجّل برقم &#x2066;%1$s&#x2069;</string>
+    <string name="action_sign_out">تسجيل الخروج</string>
+    <string name="signing_out">جاري الخروج…</string>
+</resources>

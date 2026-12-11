@@ -1,0 +1,24 @@
+TASK P2-customer-api
+
+GOAL
+Build the server part the customer app needs: docs/CUSTOMER_API.md, exactly.
+
+READ FIRST
+docs/CUSTOMER_API.md (contract), docs/ORDER_STATES.md, supabase/README.md, the migrations for zones, addresses, settings, orders and order_detail, edge/src/modules/orders, edge/src/modules/identity (route and adapter pattern), edge/src/index.ts, edge/e2e/run.ts.
+
+ALLOWED PATHS: supabase/**, edge/**. Earlier migrations are committed: add new ones, never edit old ones.
+
+REQUIRED
+1. Migration: settings.courier_speed_kmh (integer, 5 to 60, default 20), the database functions or views behind service, service/check and the address list, and the new order_detail fields for the customer's own order. The zone rule lives in one place and create_order uses it too.
+2. A private bucket for order photos, size and type limits set, no policy for anon or authenticated. Works after db:reset.
+3. The routes of the contract, following the existing pattern: method, auth, rate limit, handler, typed errors. Uploads have their own rate limit. The storage service key is used only in the one adapter that signs addresses, never logged, never in a response.
+4. POST /v1/orders refuses a photo path that has no uploaded file (422 guard_failed:attachment_missing). Admin and courier get photos of orders they may already read through order_detail, through the same adapter.
+5. Seed: payment_methods of the dev city is cash only where that does not break existing tests; say what you did.
+6. Photos uploaded but never attached to an order are removed after 24 h by the existing scheduled job.
+
+TESTS
+pgTAP: another customer's addresses, orders, points and photos are unreachable; first-order limit changes after a delivered order; inside, outside and on the edge of a zone; courier and admin fields unchanged. Worker unit tests per route: success, wrong role, bad input, upstream failure without leaking its text. e2e against the local stack: service, check, upload a real small image, order with it, read it back as its owner, refused for another customer.
+
+GATES (root): npm run db:reset; npm run db:test. (edge): npm run typecheck; npm test; npm run depcruise; npm run test:e2e; wrangler dry-run as in package.json.
+Port 8799 may be held by a local demo. Before test:e2e delete the file C:/Users/lyr1csan/AppData/Local/Temp/claude/s/360478793398/scratchpad/demo/hook-on and wait 3 s; create it again (empty) after. Do not stop any other process.
+Other tasks work in android/, dashboard/ and map/. Do not touch them.

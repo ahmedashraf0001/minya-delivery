@@ -11,6 +11,12 @@ P1-db done (284 pgTAP + 6 concurrency)
 P1-worker-auth done (330 pgTAP, 77 tests, 11 e2e checks). Open for launch: SMS provider, CAPTCHA, FCM project
 P0-maps-check waiting: owner supplies 20 real addresses
 P2-admin-api done (350 pgTAP, 83 tests); Sonnet: safe to commit
-P2-dash-base running (gemini-4-neon-high)
+P2-dash-base built, all gates pass; Haiku found 6 things, they are item 12 of P2-dash-tray, not committed yet
+P2-dash-tray running (gemini-4-neon-high): approved layout and 3D map with buildings (approved 2026-12-11)
 P2-dash-live next: sign-in, queue, review, offer, realtime
-P2-android waiting for the Android Studio install (installer started 2026-12-11)
+P2-android-base: second run fixed all but one race; third run running (gemini-4-neon-medium), brief P2-android-base-fix2
+P2-customer-api next (gemini-4-neon-medium): docs/CUSTOMER_API.md; starts when P2-android-base's third run ends (shared local database)
+P2-android-order next (gemini-4-neon-high), beside P2-customer-api
+P2-android-track after P2-android-order (gemini-4-neon-high)
+P2-android-courier later
+NOTE Android 17 (targetSdk 37) blocks an app from reaching 10.0.2.2. Local debug builds must use http://127.0.0.1 with "adb reverse" for both ports; fix gradle.properties.example, the debug network_security_config files and android/README.md in P2-android-order.

@@ -1,0 +1,28 @@
+TASK P2-android-base
+
+GOAL
+The base of the two real Android apps, customer and courier, in one Gradle project: modules, design system, sign-in, and a typed connection to our server. Later tasks add orders, the map and the courier's work. Production code.
+
+READ FIRST
+docs/VISUAL_RULES.md, docs/PLAN.md sections "Clean Architecture" (Android) and "الحدود دي تتفرض آليًا", docs/adr/0001-maplibre-with-bundled-map.md, edge/src/shared/http.ts and edge/src/modules/orders/http (error shape, headers), edge/src/modules/identity (sign-in rules, phone format), supabase/tests/canonical-phone-cases.json, design/mockup/shots/10-auth-phone.png and 11*-auth-otp*.png (which states exist, not the look), design/explore/shots/a-*.png and design/explore/src/illustrations.js (the look).
+
+ENVIRONMENT
+SDK: C:\Users\lyr1csan\AppData\Local\Android\Sdk (platform android-37.0, build-tools 36.0.0, emulator, AVD Medium_Phone_API_37.0). JDK 17: E:\Android\jdk\jdk-17.0.21.1+2. Java of Android Studio: C:\Program Files\Android\Android Studio\jbr. Pick the versions that work together, look them up, do not guess. android/local.properties is gitignored. Do not accept new SDK licences; if a missing package needs one, stop and report it. Close the emulator you start.
+
+ALLOWED PATHS: android/**, .gitignore (add Android build output only).
+
+REQUIRED
+1. android/ with app-customer, app-courier, core/domain, core/data, core/network, core/designsystem, feature/auth. Create no empty module. Kotlin, Jetpack Compose, version catalog, exact versions, Gradle wrapper, minSdk 26. Application ids com.minyadelivery.customer and com.minyadelivery.courier. App names are a string resource, because the final name is not decided.
+2. core/designsystem: every token of VISUAL_RULES, Alexandria bundled, RTL, light theme. Components used by the sign-in and the two start screens only: main button with the closing lip, secondary button, text field, code field, yellow header field, message for error and offline. The flat rider of illustrations.js as a vector, whole, wheels not cut. Colour literals exist only here.
+3. feature/auth, shared by both apps: phone, then 6-digit code. Same phone rules as the server, proven with canonical-phone-cases.json. Resend with a countdown, wrong code, expired code, too many tries, no network: each has its own message and keeps what was typed. SMS code autofill without the SMS permission.
+4. Session: Supabase Auth over its REST API or its official Kotlin client, whichever leaves less code. Tokens encrypted at rest with the Android Keystore, refreshed once at a time even with parallel calls, removed on sign-out. Excluded from backup.
+5. core/network: one client with bearer token, X-Correlation-Id, Idempotency-Key supplied by the caller, timeouts, and the server's error codes mapped to typed errors. Tokens, phones and codes are never logged.
+6. After sign-in: customer sees Home's yellow header with the question (no categories yet), courier sees an off-shift screen. Both with a sign-out. No buttons that do nothing.
+7. State flows one way: ViewModel with one StateFlow per screen. Dependency injection by the simplest way that works. Survives rotation and process death while typing the code.
+8. Server addresses and the publishable key come from Gradle properties with an example file. Cleartext traffic only in debug builds and only to the emulator's host.
+9. Architecture test (Konsist): features do not depend on each other, domain has no Android or network imports, colour literals only in designsystem.
+
+TESTS: unit tests for phone rules, session refresh with parallel calls, error mapping and the sign-in ViewModel (MockWebServer, no real server). Compose UI tests of the sign-in path on the emulator. Screenshots from the emulator of every state for both apps at normal and largest font size, and at 360dp width, into android/shots. Open each one and compare it with VISUAL_RULES and the a-*.png look. Redo what looks like default Material.
+
+GATES (android): gradlew.bat lint; testDebugUnitTest; assembleDebug; assembleRelease (unsigned, with R8); connectedDebugAndroidTest
+Other tasks are working in dashboard/ and map/ and use the local database. Do not touch or start them. Keep temp files under E:\minya-delivery\.agents\runs\tmp-android and empty it at the end; leave the Gradle cache in its default place on C.

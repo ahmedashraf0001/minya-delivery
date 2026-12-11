@@ -1,0 +1,20 @@
+P2-android-base, SECOND RUN. Screens and structure are accepted in review. Fix what is listed, change nothing else. Allowed paths: android/**, edge/src/modules/identity, edge/src/index.ts, edge/test, edge/e2e, supabase/migrations (one NEW file), supabase/tests, supabase/README.md.
+
+SERVER
+S1 New GET /v1/me for any signed-in user: role, name, city_id from the user's own profile, nothing else. New api function or view, own row only, anon denied. Same auth, read rate limit, error shape, correlation id and no-store as GET /v1/admin/queue. pgTAP for every role and anon, Worker tests for 200, 401, 405, 429, one end-to-end read.
+
+ANDROID
+A1 A refresh that fails for network, timeout, 5xx or 429 keeps the session and the stored tokens, and the request fails as offline or server error. Only a definite rejection of the refresh token signs out. Sign-out during a running refresh stays signed out.
+A2 Auth errors are mapped by error_code and by which call was made. A refused refresh is never shown as a wrong code.
+A3 Storage: a failing save retries once with a new key, then keeps the session in memory, and never crashes. load deletes the file only when it cannot be decrypted or parsed, not on a temporary Keystore error. The file is replaced atomically.
+A4 The courier app never creates a user (create_user false); an unknown number gets its own message: the number is not registered as a courier, contact the company. The customer app creates users.
+A5 After sign-in, and at start when online, each app reads /v1/me. A non-courier in the courier app, or a non-customer in the customer app, gets one clear message and is signed out. Offline at start: continue with the role stored from the last check. The role is stored next to the session.
+A6 The SMS consent request starts again after each resend.
+A7 Auth POSTs (/otp, /verify) are not silently retried by the HTTP client.
+A8 Remove states that can never occur: SessionState.Loading if it is never emitted, signOutFailed. A 403 maps by its code first.
+A9 Yellow "0 0 9 2 8 4" order: the code reads left to right, 4 8 2 9 0 0, as the cells already show; keep it that way and assert it in the UI test.
+
+Tests for A1 to A7, each failing without the fix: MockWebServer, a throwing storage, and a Keystore test on the emulator.
+
+GATES (root): npm run db:reset; npm run db:test. (edge): npm run typecheck; npm test; npm run depcruise; npm run test:e2e. (android): gradlew.bat lint; testDebugUnitTest; assembleRelease; connectedDebugAndroidTest
+Also install the release build signed with the debug key on the emulator and open both apps once: no crash at start with R8. Do not commit signing settings for that.

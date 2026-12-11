@@ -1,0 +1,9 @@
+P2-android-base, THIRD RUN, small. Allowed paths: android/core/data/**, android/core/network/**, android/feature/auth/**, android/app-*/src/**, supabase/tests/09_me_view.test.sql.
+
+B1 SessionManager.verifySessionRole: a result that belongs to an old session must never touch the current one. Every branch that signs out or changes state (role mismatch, 401, other failures, save) acts only if the session generation is still the one it started with; session and generation are read together under the mutex. Test: hold /v1/me, sign out, sign in again, release it with a wrong role and then with a 401; the new session survives and no wrong-role message shows. The test fails without the guard.
+B2 When the code was right but /v1/me cannot be reached (network, timeout, 5xx, 429), the user does not need a new SMS: the verified session is kept as "role not checked yet", no home screen opens, the screen says the account could not be checked and offers to try again, and it also tries again when the network returns. It survives a restart in that state. A wrong role found later signs out as before. Tests for both apps' path.
+B3 A 401 from /v1/me straight after a successful token refresh counts as a server error, not as a sign-out.
+B4 09_me_view.test.sql: assert that anon has no SELECT privilege on api.me itself.
+B5 Against the real local Supabase: one check that an unknown number with create_user false gives an error the app maps to UserNotRegistered. Put it where the existing tests against the local stack live (edge/e2e is allowed for this one check).
+
+GATES (root): npm run db:test. (edge): npm run test:e2e. (android): gradlew.bat lint; testDebugUnitTest; assembleRelease; connectedDebugAndroidTest. Close the emulator at the end.

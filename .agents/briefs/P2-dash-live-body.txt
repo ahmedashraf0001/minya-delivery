@@ -4,15 +4,15 @@ GOAL
 Connect dashboard/ to the real server, so an admin can take one order from submitted to offered to a courier, and watch it finish. Production code, no sample data.
 
 READ FIRST
-docs/VISUAL_RULES.md, docs/ORDER_STATES.md, docs/REALTIME_PROTOCOL.md (all of it), edge/src/modules/orders/http and domain/commands.ts (exact payloads, Idempotency-Key, expected version, error codes), edge/src/modules/identity/http, edge/e2e/run.ts (how local users sign in), the code already in dashboard/, design/mockup/shots/24-dashboard-review.png (which facts a review needs, not the look), design/explore/shots/a-05-dashboard.png (the look).
+docs/VISUAL_RULES.md, docs/ORDER_STATES.md, docs/REALTIME_PROTOCOL.md (all of it), edge/src/modules/orders/http and domain/commands.ts (exact payloads, Idempotency-Key, expected version, error codes), edge/src/modules/identity/http, edge/e2e/run.ts (how local users sign in), the code already in dashboard/, design/mockup/shots/24-dashboard-review.png (which facts a review needs, not the look), design/dashboard-layout/layout-b.png and layout-a0.png (the approved look).
 
 ALLOWED PATHS: dashboard/**.
 
 REQUIRED
 1. Sign-in: phone number, then code, through Supabase Auth. Session refreshes by itself. A user who is not an admin sees one clear screen and is signed out. Wrong code, expired code, too many tries and no network each have their own message.
 2. Server access in one typed client: bearer token, correlation id, a fresh Idempotency-Key per user action that is reused on retry of the same action, timeouts. Reads through TanStack Query. Responses are validated at the edge of the app with zod.
-3. Orders column from GET /v1/admin/queue, oldest first, waiting time counting up. Orders that need the admin (submitted, in_review, approved) come first; the rest sit under one collapsed row with their count.
-4. Choosing an order shows its request, place, address, budget, payment, customer name and a call link. The actions shown are exactly `allowed_actions` from the server; the client never decides what is allowed. Review: take it, set fee and budget and approve, ask a question, or refuse with a reason.
+3. Orders column from GET /v1/admin/queue, oldest first, waiting time counting up. Groups as the list already has them; the state of the order decides its group.
+4. Choosing an order shows, in the tray, its request, place, address, budget, payment, customer name and a call link. The actions shown are exactly `allowed_actions` from the server; the client never decides what is allowed. Review: take it, set fee and budget and approve, ask a question, or refuse with a reason.
 5. Approved order: the three best couriers on shift, free and online, nearest first. Distance is measured to the purchase pin when there is one, else to the customer's address, and the label says which. The rest are behind one row. Sending the order shows the offer's countdown, and an expired or declined offer returns to the choice with a word about what happened.
 6. Realtime: ticket, then WebSocket, with every client rule of the protocol (jitter, close codes, `dev` id, new ticket after 4003). `evt` refetches that order only when its version is newer. After a reconnect everything is refetched. While the socket is down the map says so, and the queue falls back to a refetch every 20 s. Orders can still be assigned without the map.
 7. A version conflict reloads the order and tells the admin someone else changed it. No optimistic success: the interface changes when the server confirms.

@@ -1,0 +1,11 @@
+# Copy these properties into your local gradle.properties (or pass via -P on the Gradle command line).
+# Do NOT commit real production keys.
+
+# Worker API base URL (use http://10.0.2.2:8787 for local emulator debug builds)
+MINYA_API_BASE_URL=http://10.0.2.2:8787
+
+# Supabase Auth base URL (use http://10.0.2.2:54321 for local emulator debug builds)
+MINYA_SUPABASE_URL=http://10.0.2.2:54321
+
+# Supabase publishable (anon) key for Auth REST API
+MINYA_SUPABASE_PUBLISHABLE_KEY=replace-with-local-publishable-key

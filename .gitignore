@@ -4,3 +4,12 @@ node_modules/
 dist/
 .agents/runs/
 edge/sim/results/
+android/local.properties
+android/.gradle/
+android/.idea/
+android/build/
+android/**/build/
+android/captures/
+android/*.iml
+android/**/*.iml
+

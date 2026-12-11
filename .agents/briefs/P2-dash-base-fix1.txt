@@ -1,0 +1,12 @@
+P2-dash-base, SECOND RUN. The first run hung: page.evaluate waited forever because the map never loaded. The cause (URL encoding of {fontstack}) is fixed in LiveMap.tsx. The look is accepted in review; change nothing that is not listed. Allowed paths: map/**, dashboard/**.
+
+F1 test/run-ui-tests.mjs can never hang: every wait has a time limit, the whole run ends within 120 s, and on failure it prints the page's console errors and failed requests with their URLs, then stops the server and browser.
+F2 Keyboard test fails: after the map selected c-2, focusing c-1 and pressing ArrowDown left c-1 selected. Arrow keys move from the focused row, and focus, selection and the tab stop stay together.
+F3 One request returns 404 and makes the run fail. Find it and fix its cause, do not filter it.
+F4 Tags on the map (customer, purchase place, station): the text sits above its box. Text is centred in the box, dots and tails included, at 1x, 2x and 3x. Check the courier's tag the same way.
+F5 In order, summary and courier rows the tails of Arabic letters in the second line ("ج.م") are cut at the bottom. See the line height rule.
+F6 The customer's tag and the station tag hide street names under them; street labels give way to tags. In the overview show names of main and middle roads only; small numbered streets ("شارع 3", "شارع 31") appear when zoomed in.
+F7 The route's line is jagged along the main road. Smooth joins, one clean casing.
+F8 map/README and the build scripts are complete: a clean rebuild gives the same files.
+
+Finish every item and gate of P2-dash-base-body that the first run did not reach. Open each screenshot. Report frame time with 100 couriers as measured.

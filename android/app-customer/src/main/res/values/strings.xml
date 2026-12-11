@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مشوار</string>
+    <string name="town_name">منيا القمح</string>
+    <string name="customer_auth_phone_subtitle">هنبعتلك كود من 6 أرقام في رسالة عشان تتابع طلباتك.</string>
+    <string name="customer_home_question">عايز نجيبلك\nإيه؟</string>
+    <string name="customer_ready_title">حسابك جاهز</string>
+    <string name="customer_ready_body">أول ما الطلبات تفتح في منيا القمح، هتقدر تطلب من هنا على طول.</string>
+    <string name="customer_signed_in_phone">مسجّل برقم &#x2066;%1$s&#x2069;</string>
+    <string name="action_sign_out">تسجيل الخروج</string>
+    <string name="signing_out">جاري الخروج…</string>
+</resources>

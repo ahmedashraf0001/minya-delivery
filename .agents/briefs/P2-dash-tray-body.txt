@@ -1,0 +1,29 @@
+TASK P2-dash-tray
+
+GOAL
+Change dashboard/ from two columns to the layout the owner approved: one order list, the map, and a tray over the map's bottom edge; and change the map to the approved tilted 3D one.
+
+READ FIRST
+docs/VISUAL_RULES.md (sections Dashboard and Map), design/map-3d/dashboard-3d-buildings.png (THE target picture), design/map-3d/b-near.png (close), design/map-3d/index.html (map values; a prototype, do not copy its code), design/map-3d/buildings.py, design/v3/kit/README.md (courier sprites), design/dashboard-layout/layout-b.png (order chosen), layout-a0.png (nothing chosen), design/dashboard-layout/index.html (sizes and wording; a picture, do not copy its code), dashboard/src.
+
+ALLOWED PATHS: dashboard/**, map/**.
+
+REQUIRED
+1. List, 328 wide: groups "محتاج مندوب" and "محتاج مراجعة" with counts, oldest first, scrolls when long while the title and the closed row "في الطريق" stay in place. That row opens in the same list. Header shows how many orders need the admin.
+2. Tray for an order that needs a courier: question with the customer's name, the request and the amount on one line (cut with an ellipsis, full text on hover and focus), three courier cards with number, name, float when given, distance, and one button naming the chosen courier. "باقي المناديب" with the count opens more cards in the same tray. It must not cover the attribution.
+3. Tray for an order that needs review: the same frame with the request, place, address, payment, inputs for delivery fee and budget, the main button, and two quiet actions (ask a question, refuse). Choosing one of those swaps the tray's content for one text field and its button. The component takes data and callbacks as props; which actions show is decided by a prop.
+4. Numbers 1 to 3 on the map next to those couriers, following them as they move, the chosen one yellow. Clicking a courier on the map or a card selects the same one. Digits 1, 2, 3 select, Enter sends, Escape closes the tray. Keys do nothing while typing in a field.
+5. The map fits customer, purchase place and the three couriers into the part left free by the tray, again when the tray changes height, with one camera move of 280 ms. It does not move when couriers move.
+6. Tray opens and changes with the standard motion; reduced motion respected. Switching between orders keeps the tray open and changes its content.
+7. Loading, empty, error and offline states of the list and the tray. Nobody available: the tray says so in one sentence.
+8. Remove the old courier column, its styles, props and tests completely.
+9. Works from 1180 to 1920 wide and at 720 high. At 1180 nothing wraps or overlaps.
+
+10. Map package: town buildings as their own file, built by a script in map/scripts from the source file (path as argument, the download stays out of the repository) and committed as output; courier sprites from the 3D rider for 72 headings at the two pitches used, free, busy and lost, with shadow, small enough for a phone; the new colours, widths, light and building layer in style.json; the flat motorcycle and its scripts are gone. The style stays loadable by MapLibre Native on Android.
+11. Couriers are drawn back to front, anchored at the wheels, at the sizes in VISUAL_RULES, between overview and close. Their tag, number and ring follow. 100 moving couriers with buildings stay at 60 fps on this PC; report the numbers also with 4x CPU throttling.
+12. Review findings of the first version, to be gone in this one: listbox roles hold options only, or the lists are plain buttons with one keyboard model; choosing a courier never moves the camera; no unused store methods (getRevision, getSize), sample fields (speedDmps, accuracyM) or props without a caller (ordersErrorMessage, couriersErrorMessage, primaryActionDisabled, routeDone, safePadding unless the tray uses it); a courier in both `gone` and `c` is settled by the contract's meaning; redraws are coalesced to one per frame; the load listener is cleaned up; tests for the pose staying frozen offline and after a repeated timestamp.
+
+TESTS: Vitest for grouping and order. The UI test covers selection from card, map and keyboard, the free-area fit (every pin inside it, measured), each state, and no React re-render on location frames. Screenshots at 1440x900, 1180x720 and 1920x1080 into dashboard/test/shots; delete the old ones. Open each one and compare it with dashboard-3d-buildings.png; add one close-up and compare it with b-near.png.
+
+GATES (map): npm run build twice, same files. (dashboard): npm run typecheck; npm run lint; npm test; npm run test:ui; npm run build
+Other tasks are working in android/. Do not touch it. Keep temp files under E:\minya-delivery\.agents\runs\tmp-dash and empty it at the end.
