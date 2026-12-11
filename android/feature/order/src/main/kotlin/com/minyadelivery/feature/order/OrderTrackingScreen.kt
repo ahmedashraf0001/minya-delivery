@@ -67,6 +67,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -169,6 +171,7 @@ fun OrderTrackingContent(
 }
 
 private val FLOATING_SIZE = 48.dp
+private const val CLOSED_SHARE = 0.66f
 private val SHEET_SHAPE = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
 @Composable
@@ -223,7 +226,8 @@ private fun TrackingSheet(
             .shadow(16.dp, SHEET_SHAPE)
             .clip(SHEET_SHAPE)
             .background(colors.surface)
-            .heightIn(max = maxHeight)
+            // Closed, the sheet keeps half the screen for the map even at the largest font; its content scrolls.
+            .heightIn(max = if (isOpen) maxHeight else maxHeight * CLOSED_SHARE)
             .navigationBarsPadding(),
     ) {
         Box(
@@ -357,14 +361,22 @@ private fun Headline(order: OrderDetail, state: OrderTrackingUiState, courierNam
             }
             state.minutesLeft?.let { minutes ->
                 Row(
-                    verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s4),
                     modifier = Modifier.testTag("tracking_minutes"),
                 ) {
                     val small = MinyaTheme.typography.body
-                    Text(stringResource(R.string.order_track_about), style = small, color = colors.ink2)
-                    Text("$minutes", style = MinyaTheme.typography.largeNumber, color = colors.ink)
-                    Text(stringResource(R.string.order_track_minutes_short), style = small, color = colors.ink2)
+                    Text(stringResource(R.string.order_track_about), style = small, color = colors.ink2, modifier = Modifier.alignByBaseline())
+                    // Number and unit in one text, joined by a no-break space, so «د» stays with its number.
+                    val unit = stringResource(R.string.order_track_minutes_short)
+                    Text(
+                        text = buildAnnotatedString {
+                            append("$minutes")
+                            withStyle(small.toSpanStyle().copy(color = colors.ink2)) { append("\u00A0$unit") }
+                        },
+                        style = MinyaTheme.typography.largeNumber,
+                        color = colors.ink,
+                        modifier = Modifier.alignByBaseline(),
+                    )
                 }
             }
             Text(

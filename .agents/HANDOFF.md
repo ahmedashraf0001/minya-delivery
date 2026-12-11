@@ -11,7 +11,7 @@
 
 ## Next
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.
-2. Track (customer) is done. Seen on the emulator; open polish: at the largest font the sheet leaves little map and the rider sits near its edge; «حوالي 4 د» puts «د» apart from the number.
+2. Track (customer) is done. Open question to the owner: cap the rider at 88 dp instead of 124 dp when zoomed in (`LiveTripPainter.kt`).
 3. Payments, courier float and settlements (phase 4) wait for the owner's answers below.
 
 ## Known gaps
