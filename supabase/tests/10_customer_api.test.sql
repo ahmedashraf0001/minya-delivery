@@ -377,10 +377,11 @@ SELECT is(
 SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000011');
 SELECT is(
   (
-    SELECT jsonb_agg(elem->>'kind')
+    -- Sorted: both rows share one transaction's created_at, so their order in the list is by random id.
+    SELECT jsonb_agg(elem->>'kind' ORDER BY elem->>'kind')
     FROM jsonb_array_elements((SELECT photo_items FROM api.order_detail((SELECT v::uuid FROM pg_temp.ctx WHERE k = 'o1')))) elem
   ),
-  '["request", "receipt"]'::jsonb,
+  '["receipt", "request"]'::jsonb,
   'order_detail photo_items preserves request and receipt kinds'
 );
 

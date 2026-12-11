@@ -18,6 +18,7 @@ export {
   handleCheckServiceZone,
   handleCreateAddress,
   handleCreateOrder,
+  handleCreateCourierUpload,
   handleCreateUpload,
   handleEndShift,
   handleGetAdminCouriers,

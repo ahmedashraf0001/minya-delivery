@@ -18,6 +18,7 @@ import {
   handleCheckServiceZone,
   handleCreateAddress,
   handleCreateOrder,
+  handleCreateCourierUpload,
   handleCreateUpload,
   handleEndShift,
   handleGetAdminCouriers,
@@ -53,6 +54,7 @@ const REALTIME_RE = /^\/v1\/realtime\/([^/]+)$/;
 const METRICS_RE = /^\/v1\/metrics\/([^/]+)$/;
 const ORDER_COMMANDS_RE = /^\/v1\/orders\/([^/]+)\/commands$/;
 const ORDER_BY_ID_RE = /^\/v1\/orders\/([^/]+)$/;
+const ORDER_UPLOADS_RE = /^\/v1\/orders\/([^/]+)\/uploads$/;
 
 const jwksProviders = new Map<string, CachedJwksProvider>();
 const jwtVerifier = new WebCryptoJwtSignatureVerifier();
@@ -208,6 +210,7 @@ export default {
       const metricsMatch = METRICS_RE.exec(pathname);
       const orderCmdMatch = ORDER_COMMANDS_RE.exec(pathname);
       const orderByIdMatch = ORDER_BY_ID_RE.exec(pathname);
+      const orderUploadsMatch = ORDER_UPLOADS_RE.exec(pathname);
 
       if (pathname === "/v1/me") {
         routePattern = "/v1/me";
@@ -330,6 +333,30 @@ export default {
                 orderId,
                 auth,
                 deps,
+                correlationId,
+              );
+            }
+          }
+        }
+      } else if (orderUploadsMatch?.[1]) {
+        routePattern = "/v1/orders/:id/uploads";
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const orderId = safeDecodePathParam(orderUploadsMatch[1]);
+          if (orderId === null) {
+            response = jsonError(400, "invalid_payload:path");
+          } else {
+            const auth = await authenticateRequest(request, env);
+            if (!auth.ok) {
+              response = jsonError(401, "unauthenticated");
+            } else {
+              userId = auth.userId;
+              response = await handleCreateCourierUpload(
+                request,
+                orderId,
+                auth,
+                buildOrderDeps(env, ctx),
                 correlationId,
               );
             }

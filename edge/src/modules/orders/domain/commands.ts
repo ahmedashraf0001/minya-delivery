@@ -74,6 +74,16 @@ export const createUploadBodySchema = z
 
 export type CreateUploadInput = z.infer<typeof createUploadBodySchema>;
 
+/** A courier's price or receipt photo for the order they carry; the order comes from the path. */
+export const createCourierUploadBodySchema = z
+  .object({
+    content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
+    size_bytes: z.number().int().min(1).max(MAX_ORDER_PHOTO_BYTES),
+  })
+  .strict();
+
+export type CreateCourierUploadInput = z.infer<typeof createCourierUploadBodySchema>;
+
 const SAFE_ATTACHMENT_PATH_RE =
   /^orders\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[^/?#\\]+$/i;
 

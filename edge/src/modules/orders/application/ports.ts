@@ -65,6 +65,10 @@ export interface OrderRepository {
     accessToken: string,
     idempotencyKey: string,
   ): Promise<{ order_id: string }>;
+  prepareCourierUpload(
+    accessToken: string,
+    orderId: string,
+  ): Promise<{ order_id: string }>;
 }
 
 export interface CommandRateLimiter {

@@ -4,6 +4,7 @@ import {
   normalizeOrderPoint,
   type CreateAddressInput,
   type CreateOrderInput,
+  type CreateCourierUploadInput,
   type CreateUploadInput,
   type OrderCommandInput,
   type ServiceCheckInput,
@@ -317,6 +318,36 @@ export async function createUploadUseCase(
     actor.accessToken,
     input.idempotency_key,
   );
+  const ext = ORDER_PHOTO_MIME_TO_EXT[input.content_type];
+  const path = `orders/${order_id}/${crypto.randomUUID()}.${ext}`;
+  const signed = await deps.photoStorage.createSignedUploadUrl(path);
+  return {
+    order_id,
+    path,
+    upload_url: signed.uploadUrl,
+    expires_at: signed.expiresAt,
+  };
+}
+
+/** A signed slot for the assigned courier's price or receipt photo, under this order's folder. */
+export async function createCourierUploadUseCase(
+  actor: AuthenticatedActor,
+  orderId: string,
+  input: CreateCourierUploadInput,
+  deps: Pick<OrderUseCaseDeps, "repo" | "photoStorage" | "uploadRateLimiter">,
+): Promise<{
+  order_id: string;
+  path: string;
+  upload_url: string;
+  expires_at: string;
+}> {
+  if (deps.uploadRateLimiter) {
+    await assertRateLimit(deps.uploadRateLimiter, actor.userId);
+  }
+  if (!deps.photoStorage) {
+    throw new Error("photo_storage_not_configured");
+  }
+  const { order_id } = await deps.repo.prepareCourierUpload(actor.accessToken, orderId);
   const ext = ORDER_PHOTO_MIME_TO_EXT[input.content_type];
   const path = `orders/${order_id}/${crypto.randomUUID()}.${ext}`;
   const signed = await deps.photoStorage.createSignedUploadUrl(path);

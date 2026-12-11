@@ -17,6 +17,7 @@ import {
   getAdminCouriersUseCase,
   getAdminQueueUseCase,
   getCourierCurrentUseCase,
+  createCourierUploadUseCase,
   getCustomerServiceUseCase,
   getOrderUseCase,
   listCustomerAddressesUseCase,
@@ -28,6 +29,7 @@ import {
 import {
   createAddressBodySchema,
   createOrderBodySchema,
+  createCourierUploadBodySchema,
   createUploadBodySchema,
   emptyBodySchema,
   orderCommandBodySchema,
@@ -360,6 +362,29 @@ export async function handleCreateUpload(
 
   try {
     const data = await createUploadUseCase(actor, parsed.data, deps);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleCreateCourierUpload(
+  request: Request,
+  orderId: string,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readJsonPayload(request, false);
+  if (!body.ok) return body.response;
+
+  const parsed = createCourierUploadBodySchema.safeParse(body.value);
+  if (!parsed.success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+
+  try {
+    const data = await createCourierUploadUseCase(actor, orderId, parsed.data, deps);
     return jsonOk(data, 200);
   } catch (err) {
     return handleError(err, correlationId);

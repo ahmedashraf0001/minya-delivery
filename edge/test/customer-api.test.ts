@@ -718,6 +718,61 @@ describe("P2 Customer API routes", () => {
     }
   });
 
+  it("POST /v1/orders/:id/uploads gives the assigned courier a slot under that order and maps 404/403", async () => {
+    const { jwk, token } = await makeEs256Identity(crypto.randomUUID());
+    let rpcBody: unknown = null;
+    const json = { "Content-Type": "application/json" };
+    let rpcAnswer: { status: number; body: unknown } = { status: 200, body: { order_id: ORDER_ID } };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/.well-known/jwks.json")) {
+        return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+      }
+      if (url.includes("/rest/v1/rpc/prepare_courier_upload")) {
+        rpcBody = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify(rpcAnswer.body), { status: rpcAnswer.status, headers: json });
+      }
+      if (url.includes("/storage/v1/object/upload/sign/order-photos/")) {
+        return new Response(
+          JSON.stringify({ url: `/object/upload/sign/order-photos/orders/${ORDER_ID}/file.webp?token=tok` }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const post = (body: unknown, id = ORDER_ID) =>
+      SELF.fetch(`https://example.com/v1/orders/${id}/uploads`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const ok = await post({ content_type: "image/webp", size_bytes: 2048 });
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as { order_id: string; path: string; upload_url: string };
+    expect(rpcBody).toEqual({ p_order_id: ORDER_ID });
+    expect(body.order_id).toBe(ORDER_ID);
+    expect(body.path).toMatch(new RegExp(`^orders/${ORDER_ID}/[0-9a-f-]{36}\\.webp$`));
+    expect(JSON.stringify(body)).not.toContain("test-service-role-key");
+
+    // The order id comes from the path only.
+    expect((await post({ content_type: "image/jpeg", size_bytes: 10, order_id: "x" })).status).toBe(400);
+    expect((await post({ content_type: "image/gif", size_bytes: 10 })).status).toBe(400);
+
+    rpcAnswer = { status: 404, body: { code: "PT404", message: "not_found" } };
+    expect((await post({ content_type: "image/jpeg", size_bytes: 10 })).status).toBe(404);
+    rpcAnswer = { status: 403, body: { code: "PT403", message: "transition_not_allowed" } };
+    expect((await post({ content_type: "image/jpeg", size_bytes: 10 })).status).toBe(403);
+
+    const wrongMethod = await SELF.fetch(`https://example.com/v1/orders/${ORDER_ID}/uploads`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(wrongMethod.status).toBe(405);
+  });
+
   it("C5 + C6: POST /v1/uploads maps PT429 and enforces UPLOAD_RATE_LIMITER 429 without leaking service key", async () => {
     const { jwk, token } = await makeEs256Identity(crypto.randomUUID());
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
