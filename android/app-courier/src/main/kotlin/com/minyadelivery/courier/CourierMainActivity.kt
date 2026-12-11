@@ -22,15 +22,20 @@ import com.minyadelivery.feature.auth.AuthScreen
 import com.minyadelivery.feature.auth.AuthViewModel
 import com.minyadelivery.feature.auth.RoleCheckScreen
 import com.minyadelivery.feature.auth.RoleCheckViewModel
+import com.minyadelivery.core.domain.tracking.StreetRouterSource
 import kotlinx.coroutines.flow.Flow
 
 class CourierMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val authRepository = (application as CourierApplication).container.authRepository
+        val container = (application as CourierApplication).container
         setContent {
-            CourierAppRoot(authRepository = authRepository)
+            CourierAppRoot(
+                authRepository = container.authRepository,
+                courierWork = container.courierWork,
+                streetRouterSource = container.streetRouterSource,
+            )
         }
     }
 }
@@ -39,6 +44,9 @@ class CourierMainActivity : ComponentActivity() {
 fun CourierAppRoot(
     authRepository: AuthRepository,
     networkReturnFlow: Flow<Unit>? = null,
+    /** Null only in sign-in tests that have no server: the off-shift screen then shows without shift controls. */
+    courierWork: CourierWork? = null,
+    streetRouterSource: StreetRouterSource? = null,
 ) {
     LaunchedEffect(authRepository) {
         authRepository.verifySessionRole()
@@ -50,6 +58,7 @@ fun CourierAppRoot(
 
         when (val state = sessionState) {
             SessionState.SignedOut -> {
+                LaunchedEffect(Unit) { courierWork?.close() }
                 val authViewModel: AuthViewModel = viewModel(
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
@@ -71,15 +80,33 @@ fun CourierAppRoot(
 
             is SessionState.SignedIn -> {
                 if (state.session.role == UserRole.COURIER) {
-                    val homeViewModel: CourierHomeViewModel = viewModel(
-                        factory = object : ViewModelProvider.Factory {
-                            @Suppress("UNCHECKED_CAST")
-                            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
-                                return CourierHomeViewModel(authRepository = authRepository) as T
-                            }
-                        },
-                    )
-                    CourierOffShiftScreen(viewModel = homeViewModel)
+                    if (courierWork == null) {
+                        val homeViewModel: CourierAccountViewModel = viewModel(
+                            factory = object : ViewModelProvider.Factory {
+                                @Suppress("UNCHECKED_CAST")
+                                override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+                                    return CourierAccountViewModel(authRepository = authRepository) as T
+                                }
+                            },
+                        )
+                        val account by homeViewModel.uiState.collectAsStateWithLifecycle()
+                        CourierOffShiftContent(state = account, onSignOut = homeViewModel::onSignOut)
+                    } else {
+                        val homeViewModel: CourierHomeViewModel = viewModel(
+                            key = "courier_home_${state.session.userId}",
+                            factory = object : ViewModelProvider.Factory {
+                                @Suppress("UNCHECKED_CAST")
+                                override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+                                    return CourierHomeViewModel(
+                                        authRepository = authRepository,
+                                        work = courierWork,
+                                        routerSource = streetRouterSource,
+                                    ) as T
+                                }
+                            },
+                        )
+                        CourierHomeScreen(viewModel = homeViewModel)
+                    }
                 } else {
                     val roleCheckViewModel: RoleCheckViewModel = viewModel(
                         factory = object : ViewModelProvider.Factory {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Camera shots of prices and receipts; deleted once sent. -->
+    <cache-path name="courier_camera" path="courier_camera/" />
+</paths>

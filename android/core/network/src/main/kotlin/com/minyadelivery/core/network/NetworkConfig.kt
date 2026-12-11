@@ -81,6 +81,15 @@ class MinyaNetworkStack(
         logger = logger,
     )
 
+    fun createCourierClient(apiClient: MinyaApiClient): MinyaCourierClient =
+        MinyaCourierClient(apiClient = apiClient, photoUploader = createOrderClient(apiClient))
+
+    /** The courier's own live socket for a shift, through the same HTTP client. */
+    fun createCourierLink(apiClient: MinyaApiClient): MinyaCourierLink = MinyaCourierLink(
+        tickets = ApiCourierTicketSource(apiClient),
+        opener = OkHttpRealtimeSocketOpener(config.apiBaseUrl, httpClient),
+    )
+
     /** The customer's live link to their courier, through the same HTTP client. */
     fun createCourierTracker(apiClient: MinyaApiClient): MinyaCourierTracker = MinyaCourierTracker(
         tickets = ApiRealtimeTicketSource(apiClient),

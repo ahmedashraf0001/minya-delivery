@@ -9,10 +9,17 @@ import com.minyadelivery.core.domain.UserRole
 import com.minyadelivery.core.network.ApiConfig
 import com.minyadelivery.core.network.MinyaApiClient
 import com.minyadelivery.core.network.MinyaNetworkStack
+import com.minyadelivery.core.domain.tracking.StreetRouterSource
+import com.minyadelivery.core.map.AssetStreetRouterSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 interface CourierAppDependencies {
     val authRepository: AuthRepository
     val apiClient: MinyaApiClient
+    val courierWork: CourierWork
+    val streetRouterSource: StreetRouterSource
 }
 
 class CourierAppContainer(context: Context) : CourierAppDependencies {
@@ -34,6 +41,17 @@ class CourierAppContainer(context: Context) : CourierAppDependencies {
 
     override val authRepository: AuthRepository = sessionManager
     override val apiClient: MinyaApiClient = networkStack.createApiClient(sessionManager)
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** One per process: the screens and the location service share it. */
+    override val courierWork: CourierWork = CourierWork(
+        api = networkStack.createCourierClient(apiClient),
+        link = networkStack.createCourierLink(apiClient),
+        scope = appScope,
+    )
+
+    override val streetRouterSource: StreetRouterSource = AssetStreetRouterSource(context.applicationContext)
 }
 
 class CourierApplication : Application() {

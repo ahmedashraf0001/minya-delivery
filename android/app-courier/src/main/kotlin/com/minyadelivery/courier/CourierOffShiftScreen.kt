@@ -16,14 +16,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.minyadelivery.core.designsystem.components.PrimaryButton
 import com.minyadelivery.core.designsystem.components.SecondaryButton
 import com.minyadelivery.core.designsystem.components.YellowHeaderField
 import com.minyadelivery.core.designsystem.theme.MinyaRadii
@@ -31,23 +30,15 @@ import com.minyadelivery.core.designsystem.theme.MinyaSpacing
 import com.minyadelivery.core.designsystem.theme.MinyaTheme
 
 @Composable
-fun CourierOffShiftScreen(
-    viewModel: CourierHomeViewModel,
-    modifier: Modifier = Modifier,
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    CourierOffShiftContent(
-        state = state,
-        onSignOut = viewModel::onSignOut,
-        modifier = modifier,
-    )
-}
-
-@Composable
 fun CourierOffShiftContent(
     state: CourierOffShiftUiState,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Null where no shift can be started from this screen (sign-in tests without a server). */
+    onStartShift: (() -> Unit)? = null,
+    startingShift: Boolean = false,
+    problem: CourierProblem? = null,
+    onDismissProblem: () -> Unit = {},
 ) {
     val colors = MinyaTheme.colors
 
@@ -76,6 +67,7 @@ fun CourierOffShiftContent(
                     .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s20),
                 verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
             ) {
+                CourierProblemBanner(problem = problem, onDismiss = onDismissProblem)
                 // Status card with non-colour-only shape + word indicator
                 Column(
                     modifier = Modifier
@@ -131,7 +123,19 @@ fun CourierOffShiftContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s16),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
         ) {
+            if (onStartShift != null) {
+                PrimaryButton(
+                    text = stringResource(if (startingShift) R.string.courier_starting_shift else R.string.courier_start_shift),
+                    onClick = onStartShift,
+                    enabled = !startingShift && !state.isSigningOut,
+                    loading = startingShift,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("courier_start_shift"),
+                )
+            }
             SecondaryButton(
                 text = stringResource(
                     if (state.isSigningOut) R.string.signing_out else R.string.action_sign_out,

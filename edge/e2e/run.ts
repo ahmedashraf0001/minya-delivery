@@ -851,6 +851,15 @@ async function main(): Promise<void> {
     );
     sockets.push(custWs);
 
+    // P2 courier app: a loc frame exactly as CourierLocationBatcher writes it reaches the customer.
+    const locTs = Date.now();
+    courWs.ws.send(
+      `{"t":"loc","s":1,"ts":${locTs},"st":"busy","p":[[0,30511930,31346540,359,56,6],[2000,30512000,31346600,0,0,5]]}`,
+    );
+    const cour = await custWs.waitFor<{ t: string; ts: number; p: number[][] }>((m) => m.t === "cour");
+    assert.equal(cour.p.length, 2);
+    assert.deepEqual(cour.p[1]!.slice(1), [30512000, 31346600, 0, 0, 5]);
+
     assert.equal((await cmd(courToken, "arrive_at_source", 7)).state, "at_source");
     await Promise.all([
       custWs.waitFor((m) => m.t === "evt" && m.o === orderId && m.v === 8 && m.k === "arrive_at_source"),
@@ -858,14 +867,65 @@ async function main(): Promise<void> {
       adminWs.waitFor((m) => m.t === "evt" && m.o === orderId && m.v === 8 && m.k === "arrive_at_source"),
     ]);
 
+    // P2 courier: the current order carries plain coordinates and the open shift.
+    const curOrder = await apiJson<{
+      order: { id: string; address_lat: number; address_lng: number } | null;
+      shift: { id: string } | null;
+    }>(baseUrl, "GET", "/v1/courier/current", courToken);
+    assert.equal(curOrder.status, 200);
+    assert.equal(curOrder.data.order?.id, orderId);
+    assert.equal(typeof curOrder.data.order?.address_lat, "number");
+    assert(curOrder.data.shift?.id, "courier/current must include the open shift");
+
+    // P2 courier: price and receipt photos go through /v1/courier/uploads and real signed PUTs.
+    const courierPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    async function courierUpload(kind: "price" | "receipt", put: boolean): Promise<string> {
+      const slot = await apiJson<{ path: string; upload_url: string; kind: string }>(
+        baseUrl,
+        "POST",
+        "/v1/courier/uploads",
+        courToken,
+        { order_id: orderId, kind, content_type: "image/png", size_bytes: courierPng.length },
+      );
+      assert.equal(slot.status, 200, JSON.stringify(slot.data));
+      assert(slot.data.path.startsWith(`orders/${orderId}/${kind}-`));
+      if (put) {
+        const res = await fetch(slot.data.upload_url, {
+          method: "PUT",
+          headers: { "Content-Type": "image/png" },
+          body: courierPng,
+        });
+        assert.equal(res.status, 200, `Courier signed upload failed: ${res.status} ${await res.text()}`);
+      }
+      return slot.data.path;
+    }
+
+    const pricePath = await courierUpload("price", true);
     assert.equal(
-      (await cmd(courToken, "enter_price", 8, { quoted_price_piastres: 12000 })).state,
+      (await cmd(courToken, "enter_price", 8, { quoted_price_piastres: 12000, price_attachment_path: pricePath })).state,
       "price_pending",
     );
     assert.equal((await cmd(cust1Token, "approve_price", 9)).version, 10);
 
+    // A receipt that was never uploaded is refused before the database.
+    const unsentReceipt = await courierUpload("receipt", false);
+    const refused = await apiJson<{ error: { code: string } }>(
+      baseUrl,
+      "POST",
+      `/v1/orders/${orderId}/commands`,
+      courToken,
+      { action: "mark_purchased", expected_version: 10, payload: { receipt_attachment_path: unsentReceipt } },
+      { "Idempotency-Key": randomUUID() },
+    );
+    assert.equal(refused.status, 422, JSON.stringify(refused.data));
+    assert.equal(refused.data.error.code, "guard_failed:attachment_missing");
+
+    const receiptPath = await courierUpload("receipt", true);
     const purchased = await cmd(courToken, "mark_purchased", 10, {
-      receipt_attachment_path: `orders/${orderId}/receipt.jpg`,
+      receipt_attachment_path: receiptPath,
     });
     assert.equal(purchased.state, "purchased");
     assert.equal(purchased.amount_due_piastres, 13500);
@@ -1329,6 +1389,7 @@ async function main(): Promise<void> {
           "customer_b_404_order_and_ticket",
           "parallel_5x_idempotent_command",
           "full_lifecycle_to_delivered_with_live_ws_evts",
+          "p2_courier_uploads_loc_frame_and_current",
           "p2_admin_queue_and_couriers",
           "post_delivery_ticket_refused_404",
           "h2_order_detail_finished_visibility",

@@ -86,6 +86,8 @@ fun MinyaTrackingMap(
     model: TrackingMapModel,
     followLabel: String,
     modifier: Modifier = Modifier,
+    /** How far behind real time the rider is drawn; the courier's own phone can use a short one. */
+    playbackDelayMs: Long = CourierMotion.DEFAULT_PLAYBACK_DELAY_MS,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -115,7 +117,7 @@ fun MinyaTrackingMap(
         interactive = true,
     ) { map, style ->
         val sprites = RiderSprites.load(context, riderPx)
-        renderer = TrackingRenderer(map, style, sprites, palette, reducedMotion) { detached = true }.also {
+        renderer = TrackingRenderer(map, style, sprites, palette, reducedMotion, playbackDelayMs) { detached = true }.also {
             it.install()
             wake.trySend(Unit)
         }
@@ -184,9 +186,10 @@ private class TrackingRenderer(
     private val sprites: RiderSprites?,
     private val palette: TrackingPalette,
     private val reducedMotion: Boolean,
+    playbackDelayMs: Long,
     private val onUserMovedMap: () -> Unit,
 ) {
-    private val motion = CourierMotion()
+    private val motion = CourierMotion(playbackDelayMs = playbackDelayMs)
     private var model: TrackingMapModel? = null
     private var seenVersion = -1
     private var riderImageKey: String? = null

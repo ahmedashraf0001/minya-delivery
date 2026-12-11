@@ -18,6 +18,12 @@ internal sealed interface CustomerFrame {
     data class Event(val id: String, val orderId: String, val version: Int) : CustomerFrame
 }
 
+/** A frame the hub sends to a courier. */
+internal sealed interface CourierHubFrame {
+    data class Config(val busyMs: Long, val freeMs: Long, val idleMs: Long, val sampleMs: Long) : CourierHubFrame
+    data class Event(val id: String, val orderId: String, val version: Int) : CourierHubFrame
+}
+
 internal object RealtimeFrames {
     private const val MAX_FRAME_CHARS = 16_384
     private const val MAX_POINTS = 20
@@ -39,6 +45,35 @@ internal object RealtimeFrames {
                 val orderId = obj.string("o")?.takeIf { it.isNotEmpty() && it.length <= 128 }
                 val version = (obj["v"] as? JsonPrimitive)?.intOrNull
                 if (id == null || orderId == null || version == null) null else CustomerFrame.Event(id, orderId, version)
+            }
+            else -> null
+        }
+    }
+
+    /** Null for anything that is not a valid courier frame. Intervals outside 1 s to 10 min are refused. */
+    fun parseCourierHubFrame(text: String): CourierHubFrame? {
+        if (text.length > MAX_FRAME_CHARS) return null
+        val obj = try {
+            networkJson.parseToJsonElement(text) as? JsonObject
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return when (obj.string("t")) {
+            "cfg" -> {
+                val ivl = obj["ivl"] as? JsonObject ?: return null
+                val busy = ivl.long("busy")
+                val free = ivl.long("free")
+                val idle = ivl.long("idle")
+                val smp = obj.long("smp")
+                val all = listOf(busy, free, idle, smp)
+                if (all.any { it == null || it !in 1_000L..600_000L }) null
+                else CourierHubFrame.Config(busy!!, free!!, idle!!, smp!!)
+            }
+            "evt" -> {
+                val id = obj.string("id")?.takeIf { it.isNotEmpty() && it.length <= 128 }
+                val orderId = obj.string("o")?.takeIf { it.isNotEmpty() && it.length <= 128 }
+                val version = (obj["v"] as? JsonPrimitive)?.intOrNull
+                if (id == null || orderId == null || version == null) null else CourierHubFrame.Event(id, orderId, version)
             }
             else -> null
         }

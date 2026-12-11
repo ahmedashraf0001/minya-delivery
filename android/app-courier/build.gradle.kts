@@ -76,6 +76,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:network"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:map"))
     implementation(project(":feature:auth"))
 
     implementation(libs.androidx.core.ktx)
@@ -91,6 +92,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
 
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.exifinterface)
 
     testImplementation(libs.junit4)
     testImplementation(libs.kotlinx.coroutines.test)

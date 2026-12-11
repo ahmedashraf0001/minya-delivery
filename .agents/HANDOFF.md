@@ -1,11 +1,12 @@
-# Handoff, 2026-12-11
+# Handoff, 2026-12-12
 
 ## State
 - Branch `main`, public repo: https://github.com/ahmedashraf0001/minya-delivery. `minya-delivery` and "مشوار" are temporary names.
-- Plan: `docs/PLAN.md`. Contracts: `docs/REALTIME_PROTOCOL.md`, `docs/ORDER_STATES.md`, `docs/CUSTOMER_API.md`. Rules for every screen: `docs/VISUAL_RULES.md`. Nothing is deployed.
+- Plan: `docs/PLAN.md`. Contracts: `docs/REALTIME_PROTOCOL.md`, `docs/ORDER_STATES.md`, `docs/CUSTOMER_API.md`, `docs/COURIER_API.md`. Rules for every screen: `docs/VISUAL_RULES.md`. Nothing is deployed.
 - `supabase/` and `edge/`: orders, dispatch, sign-in, admin and customer API, live hub.
 - `dashboard/`: flat live map, review, offer, sign-in, all connected to the server. `npm run test:live` proves it against the local stack.
-- `android/`: customer sign-in and order screens. The courier app has sign-in and shift only.
+- `android/`: customer sign-in, order screens and live tracking (branch `claude/android-track`); the courier app
+  with shift, offers, order steps, photos and live position (branch `claude/android-courier`, built on the tracking branch).
 - `map/`: town map, street graph and rider pictures used by the dashboard and the apps.
 - Local stack: `npm run db:start` at the root (Docker Desktop must run). The hook secret is in the ignored `supabase/.env.local`.
 
@@ -19,13 +20,27 @@
    Ticket + WebSocket per `docs/REALTIME_PROTOCOL.md` client rules; `evt` triggers a refetch; `lost` greys the rider.
    Street routing is a Kotlin port of the dashboard's router (`core/domain/.../tracking`). The rider uses the
    sprite sheets of `map/sprites`. All maps are now flat, north up (pitch 0), as the visual rules say.
-2. `P2-android-courier`: offers, steps, price, camera that follows; brief not written yet.
+2. `P2-android-courier`: code on branch `claude/android-courier` (on top of `claude/android-track`; merge track first).
+   Brief: `.agents/briefs/P2-android-courier-body.txt`. Server part: migration `20261212000001_courier_api.sql`,
+   route `POST /v1/courier/uploads`, `shift` in `/v1/courier/current`, Storage check for price/receipt photos.
+   Passed in the cloud: 417 pgTAP + 7 concurrency, 104 Worker tests, e2e (real uploads, loc frame relayed to the
+   customer), Android lint + all unit tests + debug/release builds.
+   Still to do on the owner's machine: `connectedDebugAndroidTest` (adds `CourierShiftUiTest` and screenshots
+   `courier-*`), look at them, one run on a real phone with GPS through a whole order, Sonnet review of
+   `CourierWork` (idempotency, money: `collected_piastres` = server's `amount_due_piastres`) and of the new SQL
+   (`prepare_courier_upload`, `courier_offer_trip_m`, `my_open_shift`), then merge.
 3. Payments, courier float and settlements (phase 4) wait for the owner's answers below.
 
 ## Known gaps
 - Orders have no short number on the server.
 - The street data has no one-way information, so a drawn trip may go against a one-way street. Fetch OpenStreetMap again with the one-way tags.
 - The server does not report a courier's float, so the dashboard does not show it.
+- Courier price/receipt photos that were uploaded but never sent with a command stay in Storage: the orphan cleanup
+  only removes files whose order does not exist.
+- The courier app shows distance, not minutes, to the next stop (it has no `courier_speed_kmh`), and no earnings
+  until the partner share is agreed.
+- Offer countdown uses the phone's clock against the server's `offer_expires_at`; a wrong phone clock shows a wrong
+  countdown, but the server still decides.
 
 ## How work runs
 - Cloud sessions: environment "minya-delivery" allows dl.google.com for the Android SDK; no KVM there, so no emulator.

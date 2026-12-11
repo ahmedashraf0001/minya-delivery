@@ -1,0 +1,31 @@
+P2-android-courier — the courier app (done by Claude in a cloud session, branch claude/android-courier)
+
+Goal: a courier can start a shift, receive an offer by itself, accept or decline it, walk the order
+step by step to delivered, and send their position the whole time.
+
+Server (supabase/migrations/20261212000001_courier_api.sql, docs/COURIER_API.md)
+- api.courier_current_offer: + purchase_lat/lng, trip_distance_m (shop to customer, straight line,
+  rounded to 100 m, definer function checks the caller holds the offer). The customer's point stays hidden.
+- api.courier_current_order: + address_lat/lng, purchase_lat/lng.
+- api.courier_open_shift (own open shift only) -> GET /v1/courier/current returns {offer, order, shift}.
+- api.prepare_courier_upload(order_id, kind price|receipt): own order, state at_source or price_pending,
+  6 slots per order and 30 per courier in 24 h. Route POST /v1/courier/uploads, path
+  orders/<id>/<kind>-<uuid>.<ext>.
+- POST /v1/orders/:id/commands: enter_price / mark_purchased naming a photo under this order check
+  Storage first: 422 guard_failed:attachment_missing.
+
+Android
+- core:domain courier/: CourierContracts (API + link interfaces), CourierLocationBatcher (loc frames:
+  one sample per smp window, <= 20 points, busy/free/idle cadence from the hub's cfg), CourierSteps
+  (one step per state, buttons only from allowed_actions; buying stays locked until the server allows it).
+- core:network: MinyaCourierClient (money as JSON numbers), MinyaCourierLink (ticket without order,
+  cfg/evt, reconnect rules; 404 = no open shift = stop), RealtimeSocket.send.
+- app-courier: CourierWork (process-wide: shift, offer, order, live link, 15 s / 60 s polling fallback,
+  one idempotency key per command until answered, a photo is uploaded once per retry chain),
+  CourierLocationService (foreground, type location, stops when the shift ends), screens:
+  off shift (start shift), waiting (own spot on the map, end shift), offer (yellow field: countdown and
+  distance, never earnings), order (map on top following the courier to the next stop, step sheet,
+  price with optional photo, receipt photo, amount due from the server, call customer).
+
+Not done here (no emulator in the cloud): connectedDebugAndroidTest incl. CourierShiftUiTest
+screenshots courier-*; a real phone run with GPS.

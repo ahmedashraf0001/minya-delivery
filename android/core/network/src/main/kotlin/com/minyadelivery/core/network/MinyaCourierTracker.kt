@@ -37,6 +37,9 @@ interface RealtimeSocketListener {
 
 fun interface RealtimeSocket {
     fun close()
+
+    /** Sends a text frame on the open socket; false when it is not open. */
+    fun send(text: String): Boolean = false
 }
 
 fun interface RealtimeSocketOpener {
@@ -55,16 +58,20 @@ private data class TicketResponseDto(
 class ApiRealtimeTicketSource(private val apiClient: MinyaApiClient) : RealtimeTicketSource {
     override suspend fun ticketFor(orderId: String): Result<RealtimeTicket> =
         apiClient.post("/v1/realtime/ticket", networkJson.encodeToString(TicketRequestDto(orderId))).mapCatching { raw ->
-            val dto = try {
-                networkJson.decodeFromString<TicketResponseDto>(raw)
-            } catch (_: Exception) {
-                throw ApiError.Unexpected(statusCode = 200, code = "invalid_response")
-            }
-            if (dto.ticket.isBlank() || dto.cityId.isBlank()) {
-                throw ApiError.Unexpected(statusCode = 200, code = "invalid_response")
-            }
-            RealtimeTicket(dto.ticket, dto.cityId)
+            parseTicket(raw)
         }
+}
+
+internal fun parseTicket(raw: String): RealtimeTicket {
+    val dto = try {
+        networkJson.decodeFromString<TicketResponseDto>(raw)
+    } catch (_: Exception) {
+        throw ApiError.Unexpected(statusCode = 200, code = "invalid_response")
+    }
+    if (dto.ticket.isBlank() || dto.cityId.isBlank()) {
+        throw ApiError.Unexpected(statusCode = 200, code = "invalid_response")
+    }
+    return RealtimeTicket(dto.ticket, dto.cityId)
 }
 
 /**
@@ -112,7 +119,13 @@ class OkHttpRealtimeSocketOpener(
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = finish(ABNORMAL_CLOSE)
             },
         )
-        return RealtimeSocket { socket.close(NORMAL_CLOSE, null) }
+        return object : RealtimeSocket {
+            override fun close() {
+                socket.close(NORMAL_CLOSE, null)
+            }
+
+            override fun send(text: String): Boolean = socket.send(text)
+        }
     }
 
     companion object {

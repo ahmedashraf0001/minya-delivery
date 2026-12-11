@@ -16,6 +16,6 @@ P2-android-base done (42 unit tests, emulator tests pass); Sonnet recheck runnin
 P2-customer-api done 7788ae2 (399 pgTAP, 99 tests, e2e); the last edit, the photo cleanup query, was not reviewed again
 P2-android-order done; Sonnet safety review: 8 findings, all fixed, with tests; 6 emulator rounds in a row pass
 P2-android-track code done by Claude on branch claude/android-track (lint, 25 new unit tests, debug+release builds pass in a cloud session); WAITING: emulator gate + screenshots order-track-* on the owner's machine, then Sonnet review (realtime link) and merge
-P2-android-courier later
+P2-android-courier code done by Claude on branch claude/android-courier (server: 417 pgTAP, 104 tests, e2e pass; Android: lint, unit tests, debug+release pass in a cloud session); WAITING: emulator gate + screenshots courier-*, a real phone GPS run, Sonnet review (CourierWork, new SQL), merge after android-track
 NOTE Android 17 (targetSdk 37) blocks an app from reaching 10.0.2.2. Local debug builds must use http://127.0.0.1 with "adb reverse" for both ports; done in P2-android-order.
 NOTE agy: only gemini-4-hydrogen-* is available (2026-12-11). Owner: light tasks to Hydrogen, heavy tasks Claude does itself. Neon quota of the earlier account returns about 2026-12-17.
