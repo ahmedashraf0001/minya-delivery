@@ -59,7 +59,14 @@ fun PrimaryButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .alpha(if (enabled || loading) 1f else 0.42f),
+            .alpha(if (enabled || loading) 1f else 0.42f)
+            .clickable(
+                enabled = interactive,
+                role = Role.Button,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
     ) {
         // Underlying 3dp darker lip
         Box(
@@ -79,13 +86,6 @@ fun PrimaryButton(
                 .defaultMinSize(minHeight = MinyaSpacing.primaryButtonHeight)
                 .clip(shape)
                 .background(if (isPressed && interactive) colors.primaryPress else colors.ink)
-                .clickable(
-                    enabled = interactive,
-                    role = Role.Button,
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onClick,
-                )
                 .padding(horizontal = MinyaSpacing.s20, vertical = MinyaSpacing.s12),
             contentAlignment = Alignment.Center,
         ) {

@@ -21,11 +21,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.then
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.minyadelivery.core.data.EncryptedSessionStorage
@@ -40,6 +42,8 @@ import com.minyadelivery.feature.auth.AuthStep
 import com.minyadelivery.feature.auth.AuthUiError
 import com.minyadelivery.feature.auth.AuthUiState
 import com.minyadelivery.feature.auth.SmsUserConsentEffect
+import com.minyadelivery.feature.order.CustomerOrderHomeContent
+import com.minyadelivery.feature.order.CustomerOrderHomeUiState
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
@@ -130,57 +134,70 @@ class CustomerSignInUiTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    /** Closes the keyboard first: a tap while it slides away lands on the wrong place. */
+    private fun typeInto(tag: String, text: String) {
+        composeRule.onNodeWithTag(tag).performTextInput(text)
+        Espresso.closeSoftKeyboard()
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun customerFullSignInErrorStatesHomeAndSignOutFlow() {
         val repo = FakeCustomerAuthRepository()
+        val orderApi = FakeOrderApi()
+        val draftStore = InMemoryOrderDraftStore()
         composeRule.setContent {
-            CustomerAppRoot(authRepository = repo)
+            CustomerAppRoot(
+                authRepository = repo,
+                orderApi = orderApi,
+                draftStore = draftStore,
+            )
         }
 
         // Invalid phone keeps input and displays error
-        composeRule.onNodeWithTag("auth_phone_input").performTextInput("01312345678")
+        typeInto("auth_phone_input", "01312345678")
         composeRule.onNodeWithTag("auth_submit_phone").performClick()
         composeRule.onNodeWithText("رقم الموبايل مش صح").assertIsDisplayed()
 
         // Valid Egyptian phone proceeds to OTP
         composeRule.onNodeWithTag("auth_phone_input").performTextClearance()
-        composeRule.onNodeWithTag("auth_phone_input").performTextInput("01012345678")
+        typeInto("auth_phone_input", "01012345678")
         composeRule.onNodeWithTag("auth_submit_phone").performClick()
         composeRule.onNodeWithText("اكتب كود التأكيد").assertIsDisplayed()
         composeRule.onNodeWithText("010 1234 5678").assertIsDisplayed()
 
         // Wrong code
-        composeRule.onNodeWithTag("auth_otp_input").performTextInput("111111")
+        typeInto("auth_otp_input", "111111")
         composeRule.onNodeWithTag("auth_submit_otp").performClick()
         composeRule.onNodeWithText("الكود مش صحيح").assertIsDisplayed()
 
         // Expired code
         composeRule.onNodeWithTag("auth_otp_input").performTextClearance()
-        composeRule.onNodeWithTag("auth_otp_input").performTextInput("222222")
+        typeInto("auth_otp_input", "222222")
         composeRule.onNodeWithTag("auth_submit_otp").performClick()
         composeRule.onNodeWithText("صلاحية الكود خلصت").assertIsDisplayed()
 
         // Too many tries
         composeRule.onNodeWithTag("auth_otp_input").performTextClearance()
-        composeRule.onNodeWithTag("auth_otp_input").performTextInput("333333")
+        typeInto("auth_otp_input", "333333")
         composeRule.onNodeWithTag("auth_submit_otp").performClick()
         composeRule.onNodeWithText("حاولت كتير في وقت قصير").assertIsDisplayed()
 
         // Offline
         composeRule.onNodeWithTag("auth_otp_input").performTextClearance()
-        composeRule.onNodeWithTag("auth_otp_input").performTextInput("444444")
+        typeInto("auth_otp_input", "444444")
         composeRule.onNodeWithTag("auth_submit_otp").performClick()
         composeRule.onNodeWithText("مفيش اتصال بالإنترنت").assertIsDisplayed()
 
         // Valid code transitions to Customer Home
         composeRule.onNodeWithTag("auth_otp_input").performTextClearance()
-        composeRule.onNodeWithTag("auth_otp_input").performTextInput("482915")
+        typeInto("auth_otp_input", "482915")
         composeRule.onNodeWithTag("auth_submit_otp").performClick()
         composeRule.onNodeWithTag("customer_home_root").assertIsDisplayed()
         composeRule.onNodeWithText("عايز نجيبلك\nإيه؟").assertIsDisplayed()
 
         // Sign out returns to phone sign-in
-        composeRule.onNodeWithTag("sign_out_button").performClick()
+        composeRule.onNodeWithTag("sign_out_button").performScrollTo().performClick()
         composeRule.onNodeWithText("سجّل برقم موبايلك").assertIsDisplayed()
     }
 
@@ -192,13 +209,18 @@ class CustomerSignInUiTest {
         repo.verifyRoleBehavior = { verifyCalls += 1 }
 
         composeRule.setContent {
-            CustomerAppRoot(authRepository = repo, networkReturnFlow = networkReturn)
+            CustomerAppRoot(
+                authRepository = repo,
+                orderApi = FakeOrderApi(),
+                draftStore = InMemoryOrderDraftStore(),
+                networkReturnFlow = networkReturn,
+            )
         }
 
         // Sign in with code 666666 -> OTP verified, /v1/me unreachable (role = null)
-        composeRule.onNodeWithTag("auth_phone_input").performTextInput("01012345678")
+        typeInto("auth_phone_input", "01012345678")
         composeRule.onNodeWithTag("auth_submit_phone").performClick()
-        composeRule.onNodeWithTag("auth_otp_input").performTextInput("666666")
+        typeInto("auth_otp_input", "666666")
         composeRule.onNodeWithTag("auth_submit_otp").performClick()
 
         // Home must NOT open; RoleCheckScreen is displayed with retry option
@@ -224,10 +246,10 @@ class CustomerSignInUiTest {
         composeRule.onNodeWithTag("customer_home_root").assertIsDisplayed()
 
         // Sign out, repeat unchecked session, then wrong role discovered later -> signs out with notice
-        composeRule.onNodeWithTag("sign_out_button").performClick()
-        composeRule.onNodeWithTag("auth_phone_input").performTextInput("01012345678")
+        composeRule.onNodeWithTag("sign_out_button").performScrollTo().performClick()
+        typeInto("auth_phone_input", "01012345678")
         composeRule.onNodeWithTag("auth_submit_phone").performClick()
-        composeRule.onNodeWithTag("auth_otp_input").performTextInput("666666")
+        typeInto("auth_otp_input", "666666")
         composeRule.onNodeWithTag("auth_submit_otp").performClick()
         composeRule.onNodeWithTag("role_check_root").assertIsDisplayed()
 
@@ -421,7 +443,11 @@ class CustomerSignInUiTest {
                 resendSecondsRemaining = 20,
                 error = AuthUiError.Offline,
             ),
-            "customer-home" to CustomerHomeUiState(formattedPhone = "010 1234 5678"),
+            "customer-home" to CustomerOrderHomeUiState(
+                currentAddress = sampleAddresses().first(),
+                lastFinishedOrder = sampleOrders().first(),
+                isLoading = false,
+            ),
         )
 
         var activePayload by mutableStateOf<Any>(screens.first().second)
@@ -443,8 +469,15 @@ class CustomerSignInUiTest {
                             onResendOtp = {},
                             onChangePhone = {},
                         )
-                        is CustomerHomeUiState -> CustomerHomeContent(
+                        is CustomerOrderHomeUiState -> CustomerOrderHomeContent(
                             state = payload,
+                            onWriteOrder = {},
+                            onSelectCategory = {},
+                            onOpenAddressPicker = {},
+                            onOpenMyOrders = {},
+                            onOpenOrderDetail = {},
+                            onOrderAgain = {},
+                            onRetry = {},
                             onSignOut = {},
                         )
                     }

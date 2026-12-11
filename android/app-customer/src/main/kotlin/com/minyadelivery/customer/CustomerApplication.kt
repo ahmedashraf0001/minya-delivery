@@ -3,8 +3,11 @@ package com.minyadelivery.customer
 import android.app.Application
 import android.content.Context
 import com.minyadelivery.core.data.EncryptedSessionStorage
+import com.minyadelivery.core.data.FileOrderDraftStore
 import com.minyadelivery.core.data.SessionManager
 import com.minyadelivery.core.domain.AuthRepository
+import com.minyadelivery.core.domain.OrderApi
+import com.minyadelivery.core.domain.OrderDraftStore
 import com.minyadelivery.core.domain.UserRole
 import com.minyadelivery.core.network.ApiConfig
 import com.minyadelivery.core.network.MinyaApiClient
@@ -13,6 +16,8 @@ import com.minyadelivery.core.network.MinyaNetworkStack
 interface CustomerAppDependencies {
     val authRepository: AuthRepository
     val apiClient: MinyaApiClient
+    val orderApi: OrderApi
+    val draftStore: OrderDraftStore
 }
 
 class CustomerAppContainer(context: Context) : CustomerAppDependencies {
@@ -24,16 +29,20 @@ class CustomerAppContainer(context: Context) : CustomerAppDependencies {
 
     private val networkStack = MinyaNetworkStack(config = config)
     private val sessionStorage = EncryptedSessionStorage(context)
+    private val fileDraftStore = FileOrderDraftStore(context)
+    override val draftStore: OrderDraftStore = fileDraftStore
     private val sessionManager = SessionManager(
         storage = sessionStorage,
         authClient = networkStack.authClient,
         profileFetcher = networkStack.profileClient,
         expectedRole = UserRole.CUSTOMER,
         createUserOnOtp = true,
+        userLocalData = fileDraftStore,
     )
 
     override val authRepository: AuthRepository = sessionManager
     override val apiClient: MinyaApiClient = networkStack.createApiClient(sessionManager)
+    override val orderApi: OrderApi = networkStack.createOrderClient(apiClient)
 }
 
 class CustomerApplication : Application() {

@@ -1,0 +1,320 @@
+package com.minyadelivery.feature.order
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.minyadelivery.core.designsystem.components.PrimaryButton
+import com.minyadelivery.core.designsystem.components.SecondaryButton
+import com.minyadelivery.core.designsystem.theme.MinyaRadii
+import com.minyadelivery.core.designsystem.theme.MinyaSpacing
+import com.minyadelivery.core.designsystem.theme.MinyaTheme
+import com.minyadelivery.core.domain.AuthRepository
+import com.minyadelivery.core.domain.CustomerAddress
+import com.minyadelivery.core.domain.OrderApi
+import com.minyadelivery.core.domain.OrderDetail
+import com.minyadelivery.core.domain.OrderDraft
+import com.minyadelivery.core.domain.OrderDraftStore
+import com.minyadelivery.core.domain.OrderSummary
+import java.util.UUID
+
+private enum class OrderRoute {
+    HOME,
+    REQUEST,
+    ADDRESS,
+    MY_ORDERS,
+    ORDER_DETAIL,
+}
+
+@Composable
+fun CustomerOrderFlow(
+    authRepository: AuthRepository,
+    orderApi: OrderApi,
+    draftStore: OrderDraftStore,
+    modifier: Modifier = Modifier,
+) {
+    val resources = LocalResources.current
+    var route by rememberSaveable { mutableStateOf(OrderRoute.HOME) }
+    var addressReturnRoute by rememberSaveable { mutableStateOf(OrderRoute.HOME) }
+    var detailReturnRoute by rememberSaveable { mutableStateOf(OrderRoute.HOME) }
+    var activeOrderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var requestSessionKey by rememberSaveable { mutableIntStateOf(1) }
+    var requestHint by rememberSaveable { mutableStateOf<String?>(null) }
+    var detailNotice by rememberSaveable { mutableStateOf<OrderNotice?>(null) }
+    var pickedAddress by remember { mutableStateOf<CustomerAddress?>(null) }
+    var reorderWaiting by remember { mutableStateOf<OrderDraft?>(null) }
+
+    val homeViewModel: CustomerOrderHomeViewModel = viewModel(
+        key = "customer_order_home",
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                CustomerOrderHomeViewModel(
+                    authRepository = authRepository,
+                    orderApi = orderApi,
+                    draftStore = draftStore,
+                ) as T
+        },
+    )
+
+    val openRequest: (String?) -> Unit = { hint ->
+        requestHint = hint
+        requestSessionKey += 1
+        route = OrderRoute.REQUEST
+    }
+
+    val replaceDraft: (OrderDraft) -> Unit = { draft ->
+        draftStore.load()?.attachments?.forEach { PhotoProcessor.cleanupFile(it.localFilePath) }
+        draftStore.save(draft)
+        openRequest(null)
+    }
+
+    val startReorder: (OrderDraft) -> Unit = { draft ->
+        if (draftStore.load()?.hasContent == true) reorderWaiting = draft else replaceDraft(draft)
+    }
+
+    val startReorderFromSummary: (OrderSummary) -> Unit = { summary ->
+        startReorder(
+            OrderDraft(
+                idempotencyKey = UUID.randomUUID().toString(),
+                step = 1,
+                requestText = summary.requestText,
+                anyNearbyPlace = summary.purchasePlaceText.isNullOrBlank(),
+                purchasePlaceText = summary.purchasePlaceText.orEmpty(),
+                budgetPiastres = summary.budgetPiastres,
+                paymentMethod = summary.paymentMethod,
+                selectedAddressId = summary.addressId.takeIf { it.isNotBlank() },
+            ),
+        )
+    }
+
+    val startReorderFromDetail: (OrderDetail) -> Unit = { detail ->
+        startReorder(
+            OrderDraft(
+                idempotencyKey = UUID.randomUUID().toString(),
+                step = 1,
+                requestText = detail.requestText,
+                anyNearbyPlace = detail.purchasePlaceText.isNullOrBlank() && detail.purchasePoint == null,
+                purchasePlaceText = detail.purchasePlaceText.orEmpty(),
+                purchasePoint = detail.purchasePoint,
+                budgetPiastres = detail.budgetPiastres,
+                paymentMethod = detail.paymentMethod,
+                selectedAddressId = detail.addressId.takeIf { it.isNotBlank() },
+            ),
+        )
+    }
+
+    when (route) {
+        OrderRoute.HOME -> {
+            CustomerOrderHomeScreen(
+                viewModel = homeViewModel,
+                onWriteOrder = { openRequest(null) },
+                onSelectCategory = { openRequest(resources.getString(it.hintRes)) },
+                onOpenAddressPicker = {
+                    addressReturnRoute = OrderRoute.HOME
+                    route = OrderRoute.ADDRESS
+                },
+                onOpenMyOrders = {
+                    route = OrderRoute.MY_ORDERS
+                },
+                onOpenOrderDetail = { id ->
+                    activeOrderId = id
+                    detailNotice = null
+                    detailReturnRoute = OrderRoute.HOME
+                    route = OrderRoute.ORDER_DETAIL
+                },
+                onOrderAgain = startReorderFromSummary,
+                modifier = modifier,
+            )
+        }
+
+        OrderRoute.REQUEST -> {
+            val reqVm: OrderRequestViewModel = viewModel(
+                key = "order_request_$requestSessionKey",
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                        OrderRequestViewModel(
+                            orderApi = orderApi,
+                            draftStore = draftStore,
+                            initialHint = requestHint,
+                        ) as T
+                },
+            )
+            LaunchedEffect(pickedAddress) {
+                pickedAddress?.let(reqVm::onAddressChosen)
+                pickedAddress = null
+            }
+            OrderRequestScreen(
+                viewModel = reqVm,
+                onExitToHome = {
+                    homeViewModel.refresh()
+                    route = OrderRoute.HOME
+                },
+                onOpenAddressPicker = {
+                    addressReturnRoute = OrderRoute.REQUEST
+                    route = OrderRoute.ADDRESS
+                },
+                onOrderCreated = { orderId, editKept ->
+                    activeOrderId = orderId
+                    detailNotice = if (editKept) OrderNotice.EDIT_KEPT_AS_DRAFT else null
+                    detailReturnRoute = OrderRoute.HOME
+                    homeViewModel.refresh()
+                    route = OrderRoute.ORDER_DETAIL
+                },
+                modifier = modifier,
+            )
+        }
+
+        OrderRoute.ADDRESS -> {
+            val addrVm: DeliveryAddressViewModel = viewModel(
+                key = "delivery_address_${addressReturnRoute.name}",
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                        DeliveryAddressViewModel(
+                            orderApi = orderApi,
+                            draftStore = draftStore,
+                        ) as T
+                },
+            )
+            DeliveryAddressScreen(
+                viewModel = addrVm,
+                onAddressSelected = { chosen ->
+                    homeViewModel.onAddressSelected(chosen)
+                    if (addressReturnRoute == OrderRoute.REQUEST) pickedAddress = chosen
+                    route = addressReturnRoute
+                },
+                onBack = {
+                    route = addressReturnRoute
+                },
+                modifier = modifier,
+            )
+        }
+
+        OrderRoute.MY_ORDERS -> {
+            val ordersVm: MyOrdersViewModel = viewModel(
+                key = "my_orders_list",
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                        MyOrdersViewModel(orderApi = orderApi) as T
+                },
+            )
+            MyOrdersScreen(
+                viewModel = ordersVm,
+                onBack = {
+                    homeViewModel.refresh()
+                    route = OrderRoute.HOME
+                },
+                onOpenOrder = { id ->
+                    activeOrderId = id
+                    detailNotice = null
+                    detailReturnRoute = OrderRoute.MY_ORDERS
+                    route = OrderRoute.ORDER_DETAIL
+                },
+                onStartNewOrder = { openRequest(null) },
+                modifier = modifier,
+            )
+        }
+
+        OrderRoute.ORDER_DETAIL -> {
+            val id = activeOrderId
+            if (id == null) {
+                route = OrderRoute.HOME
+            } else {
+                val detailVm: OrderDetailViewModel = viewModel(
+                    key = "order_detail_$id",
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                            OrderDetailViewModel(
+                                orderId = id,
+                                orderApi = orderApi,
+                                initialNotice = detailNotice,
+                            ) as T
+                    },
+                )
+                OrderDetailScreen(
+                    viewModel = detailVm,
+                    onBack = {
+                        homeViewModel.refresh()
+                        route = detailReturnRoute
+                    },
+                    onOrderAgain = startReorderFromDetail,
+                    modifier = modifier,
+                )
+            }
+        }
+    }
+
+    reorderWaiting?.let { draft ->
+        ReplaceDraftDialog(
+            onKeep = {
+                reorderWaiting = null
+                openRequest(null)
+            },
+            onReplace = {
+                reorderWaiting = null
+                replaceDraft(draft)
+            },
+            onDismiss = { reorderWaiting = null },
+        )
+    }
+}
+
+@Composable
+private fun ReplaceDraftDialog(
+    onKeep: () -> Unit,
+    onReplace: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(MinyaRadii.card))
+                .background(MinyaTheme.colors.surface)
+                .padding(MinyaSpacing.s20)
+                .testTag("replace_draft_dialog"),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
+        ) {
+            Text(
+                text = stringResource(R.string.order_flow_replace_draft_title),
+                style = MinyaTheme.typography.titleButton,
+                color = MinyaTheme.colors.ink,
+            )
+            PrimaryButton(
+                text = stringResource(R.string.order_flow_replace_draft_keep),
+                onClick = onKeep,
+                modifier = Modifier.fillMaxWidth().testTag("replace_draft_keep_button"),
+            )
+            SecondaryButton(
+                text = stringResource(R.string.order_flow_replace_draft_replace),
+                onClick = onReplace,
+                destructive = true,
+                modifier = Modifier.fillMaxWidth().testTag("replace_draft_replace_button"),
+            )
+        }
+    }
+}

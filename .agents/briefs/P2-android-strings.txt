@@ -1,0 +1,13 @@
+P2-android-strings. Move visible Arabic text of android/feature/order into resources. No behaviour, layout, wording or test tag changes.
+Allowed paths: android/feature/order/src/main/**, and only where a signature change forces it: android/feature/order/src/test/**, android/app-customer/src/androidTest/**.
+Do not touch any other file. Do not change logic in any ViewModel beyond item 3.
+
+1. Create android/feature/order/src/main/res/values/strings.xml. Every Arabic literal of android/feature/order/src/main/kotlin goes there, character for character, names prefixed order_ and grouped by screen with one comment line each. Same text used twice: one entry. Escape ' " & < and leading or trailing spaces as Android requires. Text with inserted values uses positional arguments (%1$s, %1$d), never joined fragments. A literal percent sign in such a text is %%.
+2. Composables use stringResource(R.string...). OrderCopy (OrderErrorMessages.kt) stays an object: each of its functions that returns text takes `res: android.content.res.Resources` as first parameter and uses res.getString(...). Composables pass LocalResources.current if it exists in this Compose version, otherwise LocalContext.current.resources.
+3. OrderRequestUiState.hintText becomes `hintText: String? = null` and DEFAULT_REQUEST_HINT is removed; the screen shows the default text from resources when it is null. Categories with a label and a hint hold @StringRes ids; CustomerOrderFlow resolves the hint to text before openRequest, as it does now with a String.
+4. " ج.م" next to the budget field is a resource too. Leave core/domain MoneyFormatter alone.
+5. No unused string entries.
+
+Acceptance: the test visibleTextLivesInResources in core/domain ArchitectureTest is red now and green at the end, unchanged.
+Gates from E:\minya-delivery\android with JAVA_HOME=E:\Android\jdk\jdk-17.0.21.1+2 : gradlew.bat :core:domain:test testDebugUnitTest lint :app-customer:assembleDebug :app-customer:compileDebugAndroidTestKotlin --max-workers=4
+Do not start an emulator. Never run git.

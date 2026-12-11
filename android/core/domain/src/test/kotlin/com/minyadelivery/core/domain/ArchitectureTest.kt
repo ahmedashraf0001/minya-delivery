@@ -28,10 +28,12 @@ class ArchitectureTest {
             "okhttp3.",
             "retrofit2.",
             "io.ktor.",
+            "org.maplibre.",
             "com.google.android.",
             "com.minyadelivery.core.network.",
             "com.minyadelivery.core.data.",
             "com.minyadelivery.core.designsystem.",
+            "com.minyadelivery.core.map.",
             "com.minyadelivery.feature.",
         )
 
@@ -43,10 +45,25 @@ class ArchitectureTest {
     }
 
     @Test
-    fun featuresDoNotDependOnEachOther() {
+    fun featuresDoNotDependOnEachOtherOrNetworkDirectly() {
         val featureFiles = mainKotlinFiles().filter { file ->
             file.path.replace('\\', '/').contains("/feature/")
         }
+        assertTrue(
+            "Expected production Kotlin files in feature/order",
+            featureFiles.any { it.path.replace('\\', '/').contains("/feature/order/src/main/") },
+        )
+        assertTrue(
+            "Expected production Kotlin files in core/map",
+            mainKotlinFiles().any { it.path.replace('\\', '/').contains("/core/map/src/main/") },
+        )
+
+        val forbiddenInFeatures = listOf(
+            "okhttp3.",
+            "org.maplibre.",
+            "com.minyadelivery.core.network.",
+            "com.minyadelivery.core.data.",
+        )
 
         featureFiles.assertFalse { file ->
             val normalized = file.path.replace('\\', '/')
@@ -54,7 +71,8 @@ class ArchitectureTest {
             val ownFeature = match?.groupValues?.get(1) ?: return@assertFalse false
             file.imports.any { imp ->
                 val target = Regex("^com\\.minyadelivery\\.feature\\.([^.]+)\\.").find(imp.name)?.groupValues?.get(1)
-                target != null && target != ownFeature
+                (target != null && target != ownFeature) ||
+                    forbiddenInFeatures.any { prefix -> imp.name.startsWith(prefix) }
             }
         }
     }
@@ -77,5 +95,18 @@ class ArchitectureTest {
                 hexStringColorRegex.containsMatchIn(file.text) ||
                 namedComposeColorRegex.containsMatchIn(file.text)
         }
+    }
+
+    @Test
+    fun visibleTextLivesInResources() {
+        val arabicLiteral = Regex("\"[^\"\\n]*[\\u0621-\\u064A][^\"\\n]*\"")
+        val offenders = mainKotlinFiles()
+            .filter { file -> Regex("/(feature/[^/]+|app-[^/]+)/src/main/").containsMatchIn(file.path.replace('\\', '/')) }
+            .flatMap { file ->
+                file.text.lines().mapIndexedNotNull { i, line ->
+                    "${file.name}:${i + 1}".takeIf { arabicLiteral.containsMatchIn(line) }
+                }
+            }
+        assertTrue("Arabic text in code: ${offenders.size} $offenders", offenders.isEmpty())
     }
 }

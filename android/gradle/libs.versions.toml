@@ -8,6 +8,8 @@ coreKtx = "1.19.1"
 coroutines = "1.11.0"
 serialization = "1.13.0"
 okhttp = "5.5.1"
+maplibre = "13.8.0"
+exifinterface = "1.4.2"
 playServicesAuthApiPhone = "18.3.1"
 konsist = "0.18.1"
 junit4 = "4.13.2"
@@ -40,6 +42,9 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
+
+maplibre-android = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 
 play-services-auth-api-phone = { module = "com.google.android.gms:play-services-auth-api-phone", version.ref = "playServicesAuthApiPhone" }
 

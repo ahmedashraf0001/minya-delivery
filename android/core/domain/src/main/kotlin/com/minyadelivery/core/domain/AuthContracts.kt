@@ -62,6 +62,7 @@ sealed class ApiError : Exception() {
     data class MethodNotAllowed(val correlationId: String? = null) : ApiError()
     data class VersionConflict(val detail: String? = null, val correlationId: String? = null) : ApiError()
     data class IdempotencyMismatch(val correlationId: String? = null) : ApiError()
+    data class OrderAlreadyExists(val correlationId: String? = null) : ApiError()
     data class PayloadTooLarge(val correlationId: String? = null) : ApiError()
     data class GuardFailed(val reason: String, val correlationId: String? = null) : ApiError()
     data class RateLimited(val retryAfterSeconds: Int?, val correlationId: String? = null) : ApiError()
@@ -75,6 +76,15 @@ sealed class ApiError : Exception() {
         val correlationId: String? = null,
     ) : ApiError()
 }
+
+/** True when the server may have carried out the request although the app has no usable answer. */
+val Throwable.leavesOutcomeUnknown: Boolean
+    get() = when (this) {
+        is ApiError.Offline, is ApiError.Timeout, is ApiError.ServerInternal -> true
+        is ApiError.Unexpected -> statusCode >= 500
+        is ApiError -> false
+        else -> true
+    }
 
 fun interface Clock {
     fun nowEpochMs(): Long

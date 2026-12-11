@@ -48,6 +48,18 @@ data class MinyaIllustrationColors(
     val helmetHi: Color = Color(0xFFFFF7DC),
     val lamp: Color = Color(0xFFFFF6CC),
     val tailLight: Color = Color(0xFFC62828),
+    val paper: Color = Color(0xFFFFFFFF),
+    val paperShade: Color = Color(0xFFE3DCCB),
+    val bread: Color = Color(0xFFD9964B),
+    val breadHi: Color = Color(0xFFEBB065),
+    val breadDark: Color = Color(0xFFA66927),
+    val leaf: Color = Color(0xFF0F5C5C),
+    val leafHi: Color = Color(0xFF22827A),
+    val bag: Color = Color(0xFFD69B56),
+    val bagHi: Color = Color(0xFFE6B170),
+    val bagShade: Color = Color(0xFFB27836),
+    val accent: Color = Color(0xFFFFC629),
+    val cutout: Color = Color(0xFFF2EDE1),
 )
 
 object MinyaSpacing {

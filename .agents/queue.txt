@@ -14,8 +14,8 @@ P2-admin-api done (350 pgTAP, 83 tests); Sonnet: safe to commit
 P2-dash-base, P2-dash-tray, P2-dash-v2, P2-dash-motion, P2-dash-live done by Claude; Haiku reviewed the map, Sonnet the sign-in and commands
 P2-android-base done (42 unit tests, emulator tests pass); Sonnet recheck running
 P2-customer-api done 7788ae2 (399 pgTAP, 99 tests, e2e); the last edit, the photo cleanup query, was not reviewed again
-P2-android-order built; Sonnet safety review: 8 findings, all fixed, with tests
-P2-android-track next (Claude)
+P2-android-order done; Sonnet safety review: 8 findings, all fixed, with tests; 6 emulator rounds in a row pass
+P2-android-track running (Claude)
 P2-android-courier later
-NOTE Android 17 (targetSdk 37) blocks an app from reaching 10.0.2.2. Local debug builds must use http://127.0.0.1 with "adb reverse" for both ports; fix gradle.properties.example, the debug network_security_config files and android/README.md in P2-android-order.
+NOTE Android 17 (targetSdk 37) blocks an app from reaching 10.0.2.2. Local debug builds must use http://127.0.0.1 with "adb reverse" for both ports; done in P2-android-order.
 NOTE agy: only gemini-4-hydrogen-* is available (2026-12-11). Owner: light tasks to Hydrogen, heavy tasks Claude does itself. Neon quota of the earlier account returns about 2026-12-17.

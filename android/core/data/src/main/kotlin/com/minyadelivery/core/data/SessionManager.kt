@@ -7,6 +7,7 @@ import com.minyadelivery.core.domain.AuthSession
 import com.minyadelivery.core.domain.Clock
 import com.minyadelivery.core.domain.SessionState
 import com.minyadelivery.core.domain.SystemClock
+import com.minyadelivery.core.domain.UserLocalData
 import com.minyadelivery.core.domain.UserRole
 import com.minyadelivery.core.network.AccessTokenProvider
 import com.minyadelivery.core.network.ProfileFetcher
@@ -35,6 +36,7 @@ class SessionManager(
     private val createUserOnOtp: Boolean = (expectedRole == UserRole.CUSTOMER),
     private val clock: Clock = SystemClock,
     private val refreshSkewSeconds: Long = 60L,
+    private val userLocalData: UserLocalData = UserLocalData { },
 ) : AuthRepository, AccessTokenProvider {
 
     private class RefreshFlight(
@@ -53,13 +55,24 @@ class SessionManager(
     override val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
     private fun loadInitialState(): SessionState {
-        val loaded = runCatching { storage.load() }.getOrNull() ?: return SessionState.SignedOut
+        val loaded = runCatching { storage.load() }.getOrNull()
+        if (loaded == null) {
+            // The app may have been killed between ending a session and clearing that user's data.
+            clearUserData()
+            return SessionState.SignedOut
+        }
         if (loaded.role != null && loaded.role != expectedRole) {
-            runCatching { storage.clear() }
+            clearUserData()
             _sessionNotice.value = AuthError.WrongAccountRole
             return SessionState.SignedOut
         }
         return SessionState.SignedIn(loaded)
+    }
+
+    /** The only place a session's traces leave the phone: always before [SessionState.SignedOut] is visible. */
+    private fun clearUserData() {
+        runCatching { storage.clear() }
+        runCatching { userLocalData.clearAll() }
     }
 
     override fun consumeSessionNotice() {
@@ -98,6 +111,9 @@ class SessionManager(
             generation += 1L
             inFlightRefresh?.deferred?.complete(TokenResult.Token(resolved.accessToken))
             inFlightRefresh = null
+            if ((_sessionState.value as? SessionState.SignedIn)?.session?.userId != resolved.userId) {
+                clearUserData()
+            }
             runCatching { storage.save(resolved) }
             _sessionNotice.value = null
             _sessionState.value = SessionState.SignedIn(resolved)
@@ -180,7 +196,7 @@ class SessionManager(
             existingFlight?.deferred?.complete(TokenResult.SignedOut)
 
             val current = (_sessionState.value as? SessionState.SignedIn)?.session
-            runCatching { storage.clear() }
+            clearUserData()
             if (notice != null) {
                 _sessionNotice.value = notice
             }
@@ -276,7 +292,7 @@ class SessionManager(
                     onFailure = { err ->
                         if (err is AuthError.RefreshRejected) {
                             generation += 1L
-                            runCatching { storage.clear() }
+                            clearUserData()
                             _sessionState.value = SessionState.SignedOut
                             TokenResult.SignedOut
                         } else {

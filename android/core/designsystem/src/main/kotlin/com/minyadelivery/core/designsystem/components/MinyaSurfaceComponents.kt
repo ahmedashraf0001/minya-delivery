@@ -3,10 +3,12 @@ package com.minyadelivery.core.designsystem.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,7 +24,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.minyadelivery.core.designsystem.theme.MinyaRadii
 import com.minyadelivery.core.designsystem.theme.MinyaSpacing
@@ -41,6 +45,11 @@ fun YellowHeaderField(
     titleStyle: TextStyle = MinyaTheme.typography.screenQuestion,
     showBadgeDot: Boolean = true,
     showRider: Boolean = true,
+    onBadgeClick: (() -> Unit)? = null,
+    badgeModifier: Modifier = Modifier,
+    trailingActionText: String? = null,
+    onTrailingActionClick: (() -> Unit)? = null,
+    trailingActionModifier: Modifier = Modifier,
 ) {
     val colors = MinyaTheme.colors
     val fontScale = LocalDensity.current.fontScale
@@ -64,28 +73,63 @@ fun YellowHeaderField(
             ),
         verticalArrangement = Arrangement.spacedBy(if (isLargeFont) MinyaSpacing.s8 else MinyaSpacing.s16),
     ) {
-        // Top badge pill on warm yellow-press surface (like Direction A Home)
+        // Top bar: badge pill on warm yellow-press surface + optional trailing pill
         Row(
-            modifier = Modifier
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            val baseBadgeMod = badgeModifier
+                .weight(1f, fill = false)
+                .defaultMinSize(minHeight = if (onBadgeClick != null) MinyaSpacing.minTouchTarget else 0.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(colors.yellowPress)
-                .padding(horizontal = MinyaSpacing.s12, vertical = MinyaSpacing.s8),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s8),
-        ) {
-            if (showBadgeDot) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(colors.teal),
+                .let { m ->
+                    if (onBadgeClick != null) m.clickable(role = Role.Button, onClick = onBadgeClick) else m
+                }
+                .padding(horizontal = MinyaSpacing.s12, vertical = MinyaSpacing.s8)
+
+            Row(
+                modifier = baseBadgeMod,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s8),
+            ) {
+                if (showBadgeDot) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(colors.teal),
+                    )
+                }
+                Text(
+                    text = badgeText,
+                    style = MinyaTheme.typography.secondary,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = badgeText,
-                style = MinyaTheme.typography.secondary,
-                color = colors.ink,
-            )
+
+            if (!trailingActionText.isNullOrBlank() && onTrailingActionClick != null) {
+                Box(
+                    modifier = trailingActionModifier
+                        .padding(start = MinyaSpacing.s8)
+                        .defaultMinSize(minHeight = MinyaSpacing.minTouchTarget)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.yellowPress)
+                        .clickable(role = Role.Button, onClick = onTrailingActionClick)
+                        .padding(horizontal = MinyaSpacing.s12, vertical = MinyaSpacing.s8),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = trailingActionText,
+                        style = MinyaTheme.typography.secondary,
+                        color = colors.ink,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
 
         if (!showRider) {

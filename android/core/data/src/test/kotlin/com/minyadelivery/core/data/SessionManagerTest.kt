@@ -875,4 +875,67 @@ class SessionManagerTest {
         assertEquals("tok-refreshed", storage.stored?.accessToken)
         assertNull(manager.sessionNotice.value)
     }
+
+    private val now = 1_700_000_000L
+
+    private fun session(user: String = "user-1", role: UserRole? = UserRole.CUSTOMER, expired: Boolean = false) = AuthSession(
+        accessToken = "token",
+        refreshToken = "refresh",
+        expiresAtEpochSeconds = if (expired) now - 5 else now + 3600,
+        userId = user,
+        phone = "+201000000000",
+        role = role,
+    )
+
+    /** Records what was visible when the user's data was cleared. */
+    private inner class Phone(stored: AuthSession?) {
+        val storage = InMemorySessionStorage(stored)
+        var clears = 0
+        var signedInWhenCleared = false
+        val manager: SessionManager = SessionManager(
+            storage = storage,
+            authClient = authClient(),
+            profileFetcher = profileClient(),
+            expectedRole = UserRole.CUSTOMER,
+            clock = Clock { now * 1000L },
+            userLocalData = { cleared() },
+        )
+
+        @Suppress("UNNECESSARY_SAFE_CALL")
+        private fun cleared() {
+            clears += 1
+            signedInWhenCleared = manager?.sessionState?.value is SessionState.SignedIn
+        }
+    }
+
+    private fun enqueue(code: Int, body: String) = server.enqueue(MockResponse.Builder().code(code).body(body).build())
+
+    @Test
+    fun everyWayOutClearsTheUsersDataBeforeSignedOutIsVisible() = runTest {
+        val button = Phone(session())
+        enqueue(204, "")
+        button.manager.signOut()
+
+        val revoked = Phone(session(expired = true))
+        enqueue(400, """{"error_code":"refresh_token_not_found","msg":"x"}""")
+        revoked.manager.currentAccessToken()
+
+        val wrongRole = Phone(session(role = null))
+        enqueue(200, """{"id":"user-1","role":"courier","name":"x","phone":"+201000000000"}""")
+        enqueue(204, "")
+        wrongRole.manager.verifySessionRole()
+
+        listOf(button, revoked, wrongRole).forEachIndexed { i, phone ->
+            assertEquals("way $i", SessionState.SignedOut, phone.manager.sessionState.value)
+            assertEquals("way $i", 1, phone.clears)
+            assertTrue("way $i", phone.signedInWhenCleared)
+        }
+    }
+
+    @Test
+    fun startingSignedOutFinishesAnInterruptedClearing() {
+        assertEquals(1, Phone(null).clears)
+        assertEquals(1, Phone(session(role = UserRole.COURIER)).clears)
+        assertEquals(0, Phone(session()).clears)
+    }
 }

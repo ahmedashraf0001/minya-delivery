@@ -1,11 +1,15 @@
 # Copy these properties into your local gradle.properties (or pass via -P on the Gradle command line).
 # Do NOT commit real production keys.
+#
+# Android 17 blocks apps from reaching 10.0.2.2. Forward local ports with adb reverse before launching:
+#   adb reverse tcp:8787 tcp:8787
+#   adb reverse tcp:54321 tcp:54321
 
-# Worker API base URL (use http://10.0.2.2:8787 for local emulator debug builds)
-MINYA_API_BASE_URL=http://10.0.2.2:8787
+# Worker API base URL (local emulator debug builds via adb reverse)
+MINYA_API_BASE_URL=http://127.0.0.1:8787
 
-# Supabase Auth base URL (use http://10.0.2.2:54321 for local emulator debug builds)
-MINYA_SUPABASE_URL=http://10.0.2.2:54321
+# Supabase Auth base URL (local emulator debug builds via adb reverse)
+MINYA_SUPABASE_URL=http://127.0.0.1:54321
 
 # Supabase publishable (anon) key for Auth REST API
 MINYA_SUPABASE_PUBLISHABLE_KEY=replace-with-local-publishable-key
