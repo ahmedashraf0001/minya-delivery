@@ -1,5 +1,14 @@
 package com.minyadelivery.courier
 
+import android.content.Context
+import android.content.Intent
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import com.minyadelivery.core.designsystem.components.MessageScreen
+import com.minyadelivery.core.designsystem.components.Spot
 import android.Manifest
 import android.os.Build
 import android.os.SystemClock
@@ -38,6 +47,18 @@ fun CourierHome(container: CourierAppDependencies, homeViewModel: CourierHomeVie
         },
     )
     var locationRefused by remember { mutableStateOf(false) }
+    val askLocationNow = remember { mutableStateOf(false) }
+    // Phones that save battery stop the shift's service with the screen off: ask once, before the first shift.
+    val prefs = remember { context.getSharedPreferences("minya_courier", Context.MODE_PRIVATE) }
+    var explainBattery by remember { mutableStateOf(false) }
+    val batteryFree = { context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) ?: true }
+    val proceed: () -> Unit = {
+        if (ShiftLocationService.hasFineLocation(context)) {
+            work.startShift()
+        } else {
+            askLocationNow.value = true
+        }
+    }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
             locationRefused = false
@@ -49,16 +70,56 @@ fun CourierHome(container: CourierAppDependencies, homeViewModel: CourierHomeVie
     // The service may still run from before the app was closed: the shift goes on.
     LaunchedEffect(Unit) { if (ShiftLocationService.isRunning) work.resumeShift() }
 
+    if (askLocationNow.value) {
+        LaunchedEffect(Unit) {
+            askLocationNow.value = false
+            askLocation.launch(
+                buildList {
+                    add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+                }.toTypedArray(),
+            )
+        }
+    }
+
+    if (explainBattery) {
+        BackHandler { explainBattery = false }
+        MessageScreen(
+            spot = Spot.BATTERY,
+            title = stringResource(R.string.courier_battery_title),
+            body = stringResource(R.string.courier_battery_body),
+            action = stringResource(R.string.courier_battery_allow),
+            onAction = {
+                prefs.edit().putBoolean("battery_asked", true).apply()
+                explainBattery = false
+                runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            },
+            secondary = stringResource(R.string.courier_battery_later),
+            onSecondary = {
+                prefs.edit().putBoolean("battery_asked", true).apply()
+                explainBattery = false
+                proceed()
+            },
+            centered = false,
+            modifier = Modifier.testTag("battery_why"),
+        )
+        return
+    }
+
     CourierWorkScreen(
         viewModel = work,
         town = container.town,
+        adminPhone = BuildConfig.ADMIN_PHONE.ifBlank { null },
         offShift = { starting, notice, onStart ->
             CourierOffShiftScreen(
                 viewModel = homeViewModel,
                 starting = starting,
                 notice = notice ?: if (locationRefused) stringResource(R.string.courier_location_needed) else null,
                 onStartShift = {
-                    if (ShiftLocationService.hasFineLocation(context)) {
+                    if (!batteryFree() && !prefs.getBoolean("battery_asked", false)) {
+                        explainBattery = true
+                    } else if (ShiftLocationService.hasFineLocation(context)) {
                         onStart()
                     } else {
                         askLocation.launch(

@@ -35,6 +35,7 @@ android {
         buildConfigField("String", "API_BASE_URL", "\"${configProp("MINYA_API_BASE_URL")}\"")
         buildConfigField("String", "SUPABASE_URL", "\"${configProp("MINYA_SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${configProp("MINYA_SUPABASE_PUBLISHABLE_KEY")}\"")
+        buildConfigField("String", "SUPPORT_PHONE", "\"${configProp("MINYA_SUPPORT_PHONE")}\"")
     }
 
     buildTypes {

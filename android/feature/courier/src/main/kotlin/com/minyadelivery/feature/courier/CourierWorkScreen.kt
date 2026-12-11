@@ -1,5 +1,23 @@
 package com.minyadelivery.feature.courier
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import com.minyadelivery.core.designsystem.components.TextLinkButton
+import com.minyadelivery.core.designsystem.components.riseIn
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import com.minyadelivery.core.designsystem.components.minyaScreenTransition
+import com.minyadelivery.core.designsystem.theme.MinyaMotion
+import com.minyadelivery.core.designsystem.theme.OnYellow
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -92,25 +110,72 @@ fun CourierWorkScreen(
     town: BundledTown,
     offShift: @Composable (starting: Boolean, notice: String?, onStart: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    /** The office's number for the problem link; without it the link is not shown. */
+    adminPhone: String? = null,
+) {
+    CompositionLocalProvider(LocalAdminPhone provides adminPhone) { WorkStages(viewModel, town, offShift, modifier) }
+}
+
+private val LocalAdminPhone = staticCompositionLocalOf<String?> { null }
+
+@Composable
+private fun WorkStages(
+    viewModel: CourierWorkViewModel,
+    town: BundledTown,
+    offShift: @Composable (starting: Boolean, notice: String?, onStart: () -> Unit) -> Unit,
+    modifier: Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val notice = state.notice?.let { noticeText(it) }
-    when {
-        state.shift == ShiftState.OFF || state.shift == ShiftState.STARTING ->
-            offShift(state.shift == ShiftState.STARTING, notice, viewModel::startShift)
-        state.offer != null -> OfferContent(
-            offer = state.offer!!,
-            secondsLeft = state.secondsLeft,
-            sending = state.sending,
-            queued = state.queued,
-            notice = notice,
-            onAccept = viewModel::accept,
-            onDecline = viewModel::decline,
-            modifier = modifier,
-        )
-        else -> MapContent(viewModel, state, town, notice, modifier)
+    val stage = when {
+        state.shift == ShiftState.OFF || state.shift == ShiftState.STARTING -> WorkStage.OFF
+        state.offer != null -> WorkStage.OFFER
+        else -> WorkStage.MAP
+    }
+    val reducedMotion = MinyaTheme.reducedMotion
+    // Kept after the offer is answered, so the card can drop away instead of vanishing.
+    var lastOffer by remember { mutableStateOf(state.offer) }
+    state.offer?.let { lastOffer = it }
+    AnimatedContent(
+        targetState = stage,
+        transitionSpec = {
+            when {
+                reducedMotion -> fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                // An offer rises from the bottom like a card dealt to the courier, and drops away when answered.
+                targetState == WorkStage.OFFER ->
+                    (slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(160))) togetherWith
+                        fadeOut(tween(MinyaMotion.durationLargeMs))
+                initialState == WorkStage.OFFER ->
+                    fadeIn(tween(MinyaMotion.durationLargeMs)) togetherWith
+                        (slideOutVertically(tween(MinyaMotion.durationLargeMs, easing = MinyaMotion.exitEasing)) { it / 2 } + fadeOut(tween(MinyaMotion.durationLargeMs)))
+                else -> minyaScreenTransition(forward = targetState.ordinal > initialState.ordinal, reducedMotion = false)
+            }
+        },
+        label = "courier_stage",
+    ) { shown ->
+        when (shown) {
+            WorkStage.OFF -> offShift(state.shift == ShiftState.STARTING, notice, viewModel::startShift)
+            WorkStage.OFFER -> {
+                val offer = state.offer ?: lastOffer
+                if (offer != null) {
+                    OfferContent(
+                        offer = offer,
+                        secondsLeft = state.secondsLeft,
+                        sending = state.sending,
+                        queued = state.queued,
+                        notice = notice,
+                        onAccept = viewModel::accept,
+                        onDecline = viewModel::decline,
+                        modifier = modifier,
+                    )
+                }
+            }
+            WorkStage.MAP -> MapContent(viewModel, state, town, notice, modifier)
+        }
     }
 }
+
+private enum class WorkStage { OFF, MAP, OFFER }
 
 @Composable
 private fun noticeText(notice: CourierNotice): String = stringResource(
@@ -161,6 +226,8 @@ fun OfferContent(
                 .statusBarsPadding()
                 .padding(horizontal = MinyaSpacing.s20, vertical = MinyaSpacing.s16),
         ) {
+            OnYellow {
+            @Suppress("NAME_SHADOWING") val colors = MinyaTheme.colors
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Drains from the start edge as the seconds run out.
                 Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(colors.yellowPress)) {
@@ -191,6 +258,7 @@ fun OfferContent(
             )
             RiderIllustration(Modifier.align(Alignment.End).width(170.dp).padding(top = MinyaSpacing.s16))
         }
+}
 
         Column(
             Modifier
@@ -410,6 +478,7 @@ private fun OrderSheet(order: CourierOrder, state: CourierWorkUiState, viewModel
         // A number reads left to right inside Arabic text.
         Text("\u2066${PhoneRules.formatForDisplay(phone)}\u2069", style = MinyaTheme.typography.body, color = colors.ink2)
     }
+    LocalAdminPhone.current?.takeIf { it.isNotBlank() }?.let { office -> ProblemLink(office) }
 }
 
 @Composable
@@ -568,3 +637,43 @@ private val TO_SHOP = setOf(OrderState.ACCEPTED, OrderState.AT_SOURCE, OrderStat
 /** On the road: minutes make sense only here, not while at the shop or the door. */
 private val RIDING = setOf(OrderState.ACCEPTED, OrderState.PURCHASED, OrderState.ON_THE_WAY)
 private const val OFFER_SECONDS = 45f
+
+/**
+ * The problem link: a closed shop, a missing item, a customer who does not answer. The office decides what happens
+ * (wait, another shop, cancel), so the sheet only explains that and calls the office.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProblemLink(office: String) {
+    var open by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val colors = MinyaTheme.colors
+    TextLinkButton(stringResource(R.string.courier_problem), { open = true }, Modifier.fillMaxWidth().testTag("courier_problem"))
+    if (open) {
+        ModalBottomSheet(
+            onDismissRequest = { open = false },
+            containerColor = colors.surface,
+            scrimColor = colors.scrim,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin).padding(bottom = MinyaSpacing.s24),
+                verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+            ) {
+                Text(stringResource(R.string.courier_problem), style = MinyaTheme.typography.screenQuestion, color = colors.ink, modifier = Modifier.riseIn(0))
+                Text(stringResource(R.string.courier_problem_body), style = MinyaTheme.typography.body, color = colors.ink2, modifier = Modifier.riseIn(1))
+                PrimaryButton(
+                    text = stringResource(R.string.courier_problem_call),
+                    onClick = {
+                        open = false
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", office, null)))
+                        } catch (_: ActivityNotFoundException) {
+                            // No dialer on this device.
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().riseIn(2).testTag("courier_problem_call"),
+                )
+            }
+        }
+    }
+}

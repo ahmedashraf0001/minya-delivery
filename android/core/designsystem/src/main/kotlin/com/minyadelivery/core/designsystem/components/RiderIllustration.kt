@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.minyadelivery.core.designsystem.theme.MinyaTheme
 
@@ -22,6 +23,12 @@ import com.minyadelivery.core.designsystem.theme.MinyaTheme
 @Composable
 fun RiderIllustration(
     modifier: Modifier = Modifier,
+    /** Turn of the wheels in degrees; the spokes show it. */
+    wheelTurnDeg: Float = 0f,
+    /** Up-down of bike and rider over the wheels, in viewBox units (about -2..2). */
+    bob: Float = 0f,
+    /** Sideways lean of bike and rider, in degrees, around the rear wheel. */
+    leanDeg: Float = 0f,
 ) {
     val c = MinyaTheme.illustrationColors
 
@@ -39,15 +46,25 @@ fun RiderIllustration(
                 size = Size(172f, 16f),
             )
 
-            // Rear Wheel (cx=172, cy=108, r=24/14/6)
-            drawCircle(color = c.ink, radius = 24f, center = Offset(172f, 108f))
-            drawCircle(color = c.metal, radius = 14f, center = Offset(172f, 108f))
-            drawCircle(color = c.ink, radius = 6f, center = Offset(172f, 108f))
+            // Wheels (cx=172 and 62, cy=108, r=24/14/6), with three spokes so turning shows.
+            for (cx in floatArrayOf(172f, 62f)) {
+                val center = Offset(cx, 108f)
+                drawCircle(color = c.ink, radius = 24f, center = center)
+                drawCircle(color = c.metal, radius = 14f, center = center)
+                rotate(wheelTurnDeg, pivot = center) {
+                    for (k in 0 until 3) {
+                        rotate(k * 120f, pivot = center) {
+                            drawLine(c.metalDark, center, Offset(cx, 108f - 13f), strokeWidth = 3.5f, cap = StrokeCap.Round)
+                        }
+                    }
+                }
+                drawCircle(color = c.ink, radius = 6f, center = center)
+            }
 
-            // Front Wheel (cx=62, cy=108, r=24/14/6)
-            drawCircle(color = c.ink, radius = 24f, center = Offset(62f, 108f))
-            drawCircle(color = c.metal, radius = 14f, center = Offset(62f, 108f))
-            drawCircle(color = c.ink, radius = 6f, center = Offset(62f, 108f))
+            withTransform({
+                translate(top = bob)
+                rotate(leanDeg, pivot = Offset(172f, 108f))
+            }) {
 
             // Exhaust & Engine Block
             val exhaust = Path().apply {
@@ -269,6 +286,7 @@ fun RiderIllustration(
                 strokeWidth = 2f,
                 cap = StrokeCap.Round,
             )
+            }
         }
     }
 }

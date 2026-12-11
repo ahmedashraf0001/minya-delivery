@@ -8,7 +8,7 @@ Daylight. Warm paper ground, one yellow field, flat cut-out illustrations, canal
 
 ## Colour
 
-No colour literals outside the token files. Light theme only for now, dashboard included.
+No colour literals outside the token files. The phones have a night theme (below); the dashboard is light only.
 
 | Token | Value | Use |
 |---|---|---|
@@ -25,6 +25,36 @@ No colour literals outside the token files. Light theme only for now, dashboard 
 - Primary button: ink with white text. Chosen option: teal with white text and a tick. Decline: paper with red text.
 - Text on yellow is ink. Yellow is never text on a light ground.
 - State is never shown by colour alone: add a word or a shape.
+
+### Night (phones), approved 2026-12-12
+
+Neutral greys with equal red, green and blue: no navy or any other tint (the owner rejected the blue night of `design/v4`). Reference: `design/v5/v5-night.png`. The app follows the phone unless the person picks فاتح or غامق in حسابي.
+
+| Token | Night value |
+|---|---|
+| `bg` / `surface` | `#121212` / `#1C1C1C` |
+| `paper` / `paper-press` | `#242424` / `#2F2F2F` |
+| `ink` / `ink-2` | `#F2F2F2` / `#B3B3B3` |
+| `teal` / `red` | `#5CC2B8` / `#FF7A7A` |
+
+- Yellow stays `#FFC629`; text on yellow stays dark in both themes (`OnYellow`).
+- Primary button at night: light face, dark text.
+- The town map keeps its day style for now.
+
+## Motion
+
+Approved 2026-12-12: the apps should feel fluid. Tokens in `MinyaMotion`, pieces in `core/designsystem/components/MinyaMotionComponents.kt`.
+
+- Screens slide in from the end side (left) going deeper and from the start side going back, 360 ms, with a slight scale and fade (`minyaScreenTransition`).
+- First appearance: items rise 16 dp and fade in, one after another, 60 ms apart (`riseIn`).
+- Loading is the rider riding on a moving road (`RiderLoader`), never a spinner.
+- The splash: the rider rides in, the name rises, he rides off and the yellow lifts away (about 1.6 s).
+- The courier's offer rises from the bottom with a soft spring and drops away when answered.
+- Spot pictures breathe (float, swing, blink) slowly.
+- Small changes 200 ms, larger ones 280 ms, curve `(0.2, 0, 0, 1)`. Sheets use a spring with a small overshoot.
+- On the map, position interpolates over the real gap between samples; the camera looks ahead in the direction of travel.
+- The order's moments stay under 900 ms: request sent, courier accepted, live movement, arrival.
+- No motion blocks input. With the phone's animations off, everything jumps to its end state.
 
 ## Type
 
@@ -82,13 +112,6 @@ Asked for by the owner on 2026-12-11: the map should feel like a game, in the da
 - Who sees what: the admin can choose anyone; the customer's map follows their own courier by itself; the courier's map follows the courier with the route to the next stop.
 - Movement is only what the positions say. No position, no movement: rider grey, ring dashed, dashes on the route stop.
 - Reduced motion: the camera jumps, no pulse, sway or dashes. The map stops drawing when nothing moves and when the screen is hidden. Target 60 fps on the dashboard and on a mid-range phone; trees and dashes go first when frames are late.
-
-## Motion
-
-- Small changes 200 ms, larger ones 280 ms, curve `(0.2, 0, 0, 1)`. Sheets use a spring with a small overshoot.
-- Position interpolates over the real gap between samples. The camera looks ahead in the direction of travel.
-- Four designed moments, each under 900 ms: request sent, courier accepted, live movement, arrival. Nothing else draws attention.
-- Reduced motion is respected. No motion blocks input.
 
 ## Words
 

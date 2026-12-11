@@ -17,6 +17,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onChild
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -199,6 +200,8 @@ class CustomerSignInUiTest {
         composeRule.onNodeWithText("عايز نجيبلك\nإيه؟").assertIsDisplayed()
 
         // Sign out returns to phone sign-in
+        composeRule.onNodeWithTag("home_account_button").performScrollTo().performClick()
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("sign_out_button").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag("sign_out_button").performScrollTo().performClick()
         composeRule.onNodeWithText("سجّل برقم موبايلك").assertIsDisplayed()
     }
@@ -250,6 +253,8 @@ class CustomerSignInUiTest {
         composeRule.onNodeWithTag("customer_home_root").assertIsDisplayed()
 
         // Sign out, repeat unchecked session, then wrong role discovered later -> signs out with notice
+        composeRule.onNodeWithTag("home_account_button").performScrollTo().performClick()
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("sign_out_button").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag("sign_out_button").performScrollTo().performClick()
         typeInto("auth_phone_input", "01012345678")
         composeRule.onNodeWithTag("auth_submit_phone").performClick()
@@ -482,7 +487,7 @@ class CustomerSignInUiTest {
                             onOpenOrderDetail = {},
                             onOrderAgain = {},
                             onRetry = {},
-                            onSignOut = {},
+                            onOpenAccount = {},
                         )
                     }
                 }

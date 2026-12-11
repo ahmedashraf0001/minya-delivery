@@ -12,7 +12,8 @@
 ## Next
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.
 2. Track (customer) is done. Open question to the owner: cap the rider at 88 dp instead of 124 dp when zoomed in (`LiveTripPainter.kt`).
-3. Payments, courier float and settlements (phase 4) wait for the owner's answers below.
+3. UI v5 (`design/v5`, approved 2026-12-12). Phase 1 done: night theme (neutral grey), motion (`MinyaMotion`, `riseIn`, screen transitions, `RiderLoader`), splash, intro, location and battery explanations, حسابي with theme choice, courier offer card motion and «فيه مشكلة؟». Phase 2 needs the server: rating after delivery, account deletion (Play requires it), opening hours and service area, forced update, the courier's full-screen offer with the screen off. The map keeps its day style at night. `MINYA_SUPPORT_PHONE` and `MINYA_ADMIN_PHONE` in local.properties turn on the help and office links.
+4. Payments, courier float and settlements (phase 4) wait for the owner's answers below.
 
 ## Known gaps
 - Orders have no short number on the server.

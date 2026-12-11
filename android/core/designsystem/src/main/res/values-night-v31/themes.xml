@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The system's first frame is the yellow field; the app's own splash takes over from it without a jump. -->
+    <style name="Theme.MinyaDelivery" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/minya_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">@color/minya_yellow</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_blank</item>
+    </style>
+</resources>

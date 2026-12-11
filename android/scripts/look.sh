@@ -14,6 +14,7 @@
 #   scripts/look.sh enter                  press the keyboard's enter/done key
 #   scripts/look.sh down                   close the emulator
 #
+# THEME=dark shows the night colours.
 # APP=courier drives the courier app instead (scenes: waiting, offer, to_shop, at_shop, price_pending,
 # purchased, to_customer, arrived; its made-up server moves on as buttons are pressed).
 #
@@ -67,11 +68,11 @@ case "${1:-}" in
     echo "${2:-normal}" >"$SIZE_FILE"; echo "size ${2:-normal}"
     ;;
   shot|film)
-    scene="${2:?scene}"; tag="$scene"; [ "$APP" != customer ] && tag="${APP}_$scene"; [ "$(size_tag)" != normal ] && tag="${tag}_$(size_tag)"
+    scene="${2:?scene}"; tag="$scene"; [ "$APP" != customer ] && tag="${APP}_$scene"; [ "${THEME:-light}" = dark ] && tag="${tag}_dark"; [ "$(size_tag)" != normal ] && tag="${tag}_$(size_tag)"
     adb shell am force-stop "$PKG"
     adb logcat -c
     adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
-    adb shell am start -W -n "$PKG/.look.LookActivity" --es scene "$scene" --ei speed "${SPEED:-3}" >/dev/null
+    adb shell am start -W -n "$PKG/.look.LookActivity" --es scene "$scene" --es theme "${THEME:-light}" --ei speed "${SPEED:-3}" >/dev/null
     if [ "$1" = film ]; then
       secs="${3:-20}"
       adb shell screenrecord --time-limit "$secs" "/sdcard/look.mp4"

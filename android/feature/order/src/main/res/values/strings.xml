@@ -235,4 +235,16 @@
     <string name="order_notice_state_changed">حالة الطلب اتحدثت، راجع البيانات الجديدة دلوقتي.</string>
     <string name="order_notice_edit_kept_as_draft">طلبك كان وصلنا قبل آخر تعديل، وده الطلب اللي وصل. تعديلك محفوظ في \"كمّل طلبك\" ولسه ما اتبعتش.</string>
     <string name="order_code">كود %1$s</string>
+    <string name="order_location_why_title">نوصلك فين؟</string>
+    <string name="order_location_why_body">بنستخدم مكانك عشان نحدد عنوان التوصيل بس. مش بنتابعك وأنت مش طالب.</string>
+    <string name="order_location_why_allow">استخدم مكاني</string>
+    <string name="order_location_why_type">هحدد العنوان بنفسي</string>
+    <string name="account_title">حسابي</string>
+    <string name="account_signed_in_as">مسجّل برقم</string>
+    <string name="account_addresses">عناويني</string>
+    <string name="account_help">المساعدة على واتساب</string>
+    <string name="account_theme">شكل التطبيق</string>
+    <string name="account_theme_system">زي الموبايل</string>
+    <string name="account_theme_light">فاتح</string>
+    <string name="account_theme_dark">غامق</string>
 </resources>

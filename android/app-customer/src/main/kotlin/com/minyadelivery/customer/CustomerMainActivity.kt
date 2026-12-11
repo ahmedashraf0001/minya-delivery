@@ -1,5 +1,16 @@
 package com.minyadelivery.customer
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.minyadelivery.core.designsystem.components.SplashIntro
+import com.minyadelivery.core.designsystem.components.minyaScreenTransition
+import com.minyadelivery.core.designsystem.theme.ThemeChoice
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -7,7 +18,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.res.stringResource
@@ -46,6 +56,7 @@ class CustomerMainActivity : ComponentActivity() {
                 orderLive = container.orderLive,
                 town = container.town,
                 draftStore = container.draftStore,
+                prefs = container.prefs,
             )
         }
     }
@@ -81,19 +92,52 @@ fun CustomerAppRoot(
     town: BundledTown,
     draftStore: OrderDraftStore,
     networkReturnFlow: Flow<Unit>? = null,
+    /** Null in UI tests: no splash, no introduction, theme follows the phone. */
+    prefs: AppPrefs? = null,
 ) {
     LaunchedEffect(authRepository) {
         authRepository.verifySessionRole()
     }
 
-    MinyaTheme {
+    var themeChoice by remember { mutableStateOf(prefs?.theme ?: ThemeChoice.SYSTEM) }
+    var showSplash by rememberSaveable { mutableStateOf(prefs != null) }
+    var introSeen by remember { mutableStateOf(prefs?.introSeen ?: true) }
+
+    MinyaTheme(choice = themeChoice) {
+      Box(Modifier.fillMaxSize()) {
         val sessionScope: SessionScope = viewModel()
         val sessionState by authRepository.sessionState.collectAsStateWithLifecycle()
         val badgeText = "${stringResource(R.string.app_name)} · ${stringResource(R.string.town_name)}"
 
-        when (val state = sessionState) {
+        val reducedMotion = MinyaTheme.reducedMotion
+        // Introduction, sign-in and the signed-in app slide into one another like screens.
+        val stage = when {
+            sessionState is SessionState.SignedIn -> 2
+            !introSeen -> 0
+            else -> 1
+        }
+        // Signing out (or never signed in) drops the last user's view models once.
+        LaunchedEffect(stage) { if (stage != 2) sessionScope.close() }
+        AnimatedContent(
+            targetState = stage,
+            transitionSpec = { minyaScreenTransition(forward = targetState > initialState, reducedMotion = reducedMotion) },
+            label = "app_stage",
+        ) { shownStage ->
+        if (shownStage == 0) {
+            CustomerOnboarding(onDone = {
+                prefs?.introSeen = true
+                introSeen = true
+            })
+            return@AnimatedContent
+        }
+        // The branch follows the stage being shown, not the live session: a screen on its way out stays itself.
+        val shownState: SessionState = if (shownStage == 2) {
+            sessionState as? SessionState.SignedIn ?: return@AnimatedContent
+        } else {
+            SessionState.SignedOut
+        }
+        when (val state = shownState) {
             SessionState.SignedOut -> {
-                SideEffect { sessionScope.close() }
                 val authViewModel: AuthViewModel = viewModel(
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
@@ -124,6 +168,11 @@ fun CustomerAppRoot(
                                 orderLive = orderLive,
                                 town = town,
                                 draftStore = owner.draftStore,
+                                theme = themeChoice,
+                                onThemeChange = { choice ->
+                                    prefs?.theme = choice
+                                    themeChoice = choice
+                                },
                             )
                         }
                     }
@@ -144,5 +193,14 @@ fun CustomerAppRoot(
                 }
             }
         }
+        }
+        if (showSplash) {
+            SplashIntro(
+                appName = stringResource(R.string.app_name),
+                townName = stringResource(R.string.town_name),
+                onFinished = { showSplash = false },
+            )
+        }
+      }
     }
 }

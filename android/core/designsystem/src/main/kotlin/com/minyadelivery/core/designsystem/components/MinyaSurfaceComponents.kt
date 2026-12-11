@@ -1,5 +1,6 @@
 package com.minyadelivery.core.designsystem.components
 
+import com.minyadelivery.core.designsystem.theme.OnYellow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,6 +74,8 @@ fun YellowHeaderField(
             ),
         verticalArrangement = Arrangement.spacedBy(if (isLargeFont) MinyaSpacing.s8 else MinyaSpacing.s16),
     ) {
+        OnYellow {
+        @Suppress("NAME_SHADOWING") val colors = MinyaTheme.colors
         // Top bar: badge pill on warm yellow-press surface + optional trailing pill
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -179,6 +182,7 @@ fun YellowHeaderField(
             }
         }
     }
+}
 }
 
 enum class MessageTone {

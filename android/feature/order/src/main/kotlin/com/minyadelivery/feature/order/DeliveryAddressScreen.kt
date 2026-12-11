@@ -1,7 +1,19 @@
 package com.minyadelivery.feature.order
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.minyadelivery.core.designsystem.components.MessageScreen
+import com.minyadelivery.core.designsystem.components.Spot
+import com.minyadelivery.core.designsystem.theme.MinyaMotion
 import android.Manifest
 import android.content.pm.PackageManager
+import com.minyadelivery.core.designsystem.components.RiderLoader
+import com.minyadelivery.core.designsystem.components.riseIn
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -92,6 +104,7 @@ fun DeliveryAddressScreen(
         }
     }
 
+    var explainLocation by rememberSaveable { mutableStateOf(false) }
     val onMyLocationClick: () -> Unit = {
         val hasFine = ContextCompat.checkSelfPermission(
             context,
@@ -104,28 +117,47 @@ fun DeliveryAddressScreen(
         if (hasFine || hasCoarse) {
             fetchLocation()
         } else {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                ),
-            )
+            // Say why first; the phone's own question comes after the allow button.
+            explainLocation = true
         }
     }
 
+    Box(modifier.fillMaxSize()) {
     DeliveryAddressContent(
-        state = state,
-        onBack = handleBack,
-        onRetryLoad = viewModel::loadAddressesAndService,
-        onOpenAddNew = viewModel::onOpenAddNew,
-        onSelectSaved = { addr -> viewModel.onSelectSavedAddress(addr, onAddressSelected) },
-        onMapCenterChanged = viewModel::onMapCenterChanged,
-        onMyLocationClick = onMyLocationClick,
-        onStreetChanged = viewModel::onStreetChanged,
-        onLandmarkChanged = viewModel::onLandmarkChanged,
-        onSaveNewAddress = { viewModel.onSaveNewAddress(onAddressSelected) },
-        modifier = modifier,
-    )
+            state = state,
+            onBack = handleBack,
+            onRetryLoad = viewModel::loadAddressesAndService,
+            onOpenAddNew = viewModel::onOpenAddNew,
+            onSelectSaved = { addr -> viewModel.onSelectSavedAddress(addr, onAddressSelected) },
+            onMapCenterChanged = viewModel::onMapCenterChanged,
+            onMyLocationClick = onMyLocationClick,
+            onStreetChanged = viewModel::onStreetChanged,
+            onLandmarkChanged = viewModel::onLandmarkChanged,
+            onSaveNewAddress = { viewModel.onSaveNewAddress(onAddressSelected) },
+            modifier = Modifier,
+        )
+        AnimatedVisibility(
+            visible = explainLocation,
+            enter = fadeIn(tween(MinyaMotion.durationLargeMs)),
+            exit = fadeOut(tween(MinyaMotion.durationSmallMs)),
+        ) {
+            BackHandler { explainLocation = false }
+            MessageScreen(
+                spot = Spot.PIN,
+                title = stringResource(R.string.order_location_why_title),
+                body = stringResource(R.string.order_location_why_body),
+                action = stringResource(R.string.order_location_why_allow),
+                onAction = {
+                    explainLocation = false
+                    permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                },
+                secondary = stringResource(R.string.order_location_why_type),
+                onSecondary = { explainLocation = false },
+                centered = false,
+                modifier = Modifier.testTag("location_why"),
+            )
+        }
+    }
 }
 
 @Composable
@@ -173,11 +205,7 @@ fun DeliveryAddressContent(
                     .padding(MinyaSpacing.s24),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = stringResource(R.string.order_address_loading),
-                    style = MinyaTheme.typography.body,
-                    color = colors.ink2,
-                )
+                RiderLoader(label = stringResource(R.string.order_address_loading), modifier = Modifier.riseIn())
             }
             return
         }

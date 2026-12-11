@@ -1,5 +1,12 @@
 package com.minyadelivery.courier
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.minyadelivery.core.designsystem.components.SplashIntro
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -46,7 +53,9 @@ fun CourierAppRoot(
         authRepository.verifySessionRole()
     }
 
+    var showSplash by rememberSaveable { mutableStateOf(container != null) }
     MinyaTheme {
+      Box(Modifier.fillMaxSize()) {
         val sessionState by authRepository.sessionState.collectAsStateWithLifecycle()
         val badgeText = "${stringResource(R.string.app_name)} · ${stringResource(R.string.town_name)}"
 
@@ -103,5 +112,13 @@ fun CourierAppRoot(
                 }
             }
         }
+        if (showSplash) {
+            SplashIntro(
+                appName = stringResource(R.string.app_name),
+                townName = stringResource(R.string.town_name),
+                onFinished = { showSplash = false },
+            )
+        }
+      }
     }
 }

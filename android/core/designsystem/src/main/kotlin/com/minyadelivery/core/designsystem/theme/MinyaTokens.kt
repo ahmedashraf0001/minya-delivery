@@ -29,7 +29,37 @@ data class MinyaColors(
     val primaryLip: Color = Color(0x4714171C),
     val onTeal: Color = Color(0xFFFFFFFF),
     val divider: Color = Color(0x1A14171C),
-)
+    /** Text on the yellow field: always dark, in both themes. */
+    val onYellow: Color = Color(0xFF14171C),
+    val onYellow2: Color = Color(0xC714171C),
+    val scrim: Color = Color(0x7314171C),
+) {
+    companion object {
+        /**
+         * Night: neutral greys with equal red, green and blue (no blue or other tint; owner, 2026-12-12).
+         * Yellow, teal and red keep their meaning; teal and red are lighter to read on grey.
+         */
+        val Night = MinyaColors(
+            bg = Color(0xFF121212),
+            surface = Color(0xFF1C1C1C),
+            paper = Color(0xFF242424),
+            paperPress = Color(0xFF2F2F2F),
+            tealSoft = Color(0xFF242424),
+            ink = Color(0xFFF2F2F2),
+            ink2 = Color(0xFFB3B3B3),
+            teal = Color(0xFF5CC2B8),
+            tealDark = Color(0xFF3FA79D),
+            red = Color(0xFFFF7A7A),
+            redSoft = Color(0xFF2E2020),
+            onPrimary = Color(0xFF121212),
+            primaryPress = Color(0xFFFFFFFF),
+            primaryLip = Color(0x99000000),
+            onTeal = Color(0xFF0B0B0B),
+            divider = Color(0x1AFFFFFF),
+            scrim = Color(0x99000000),
+        )
+    }
+}
 
 @Immutable
 data class MinyaIllustrationColors(
@@ -59,7 +89,13 @@ data class MinyaIllustrationColors(
     val bagHi: Color = Color(0xFFE6B170),
     val bagShade: Color = Color(0xFFB27836),
     val accent: Color = Color(0xFFFFC629),
+    val accentHi: Color = Color(0xFFFFD65C),
+    val accentShade: Color = Color(0xFFE5AE18),
     val cutout: Color = Color(0xFFF2EDE1),
+    val cream: Color = Color(0xFFFAF8F2),
+    val printLine: Color = Color(0xFFC9C2B2),
+    val alarm: Color = Color(0xFFB91C1C),
+    val case: Color = Color(0xFF3D464E),
 )
 
 /** Things drawn over the town map; the map's own colours are in map/style.json. */
@@ -98,5 +134,13 @@ object MinyaRadii {
 object MinyaMotion {
     const val durationSmallMs = 200
     const val durationLargeMs = 280
+    /** Screen to screen. */
+    const val durationScreenMs = 360
+    /** Each item of a staggered entrance starts this much after the one before. */
+    const val staggerMs = 60
     val standardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** Things arriving: fast start, long soft landing. */
+    val emphasizedEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    /** Things leaving: quick and quiet. */
+    val exitEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 }

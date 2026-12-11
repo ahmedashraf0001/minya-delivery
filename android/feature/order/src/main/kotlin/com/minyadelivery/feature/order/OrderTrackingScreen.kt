@@ -1,5 +1,6 @@
 package com.minyadelivery.feature.order
 
+import com.minyadelivery.core.designsystem.theme.OnYellow
 import android.content.ActivityNotFoundException
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.snap
@@ -262,6 +263,8 @@ private fun TrackingSheet(
                         .testTag(if (arrived) "moment_arrived" else "moment_accepted"),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
+                    OnYellow {
+                    @Suppress("NAME_SHADOWING") val colors = MinyaTheme.colors
                     // The rider drives in from the start edge: towards the shop when accepted, to a stop at the door.
                     var shown by remember { mutableStateOf(reducedMotion) }
                     LaunchedEffect(Unit) { shown = true }
@@ -277,6 +280,7 @@ private fun TrackingSheet(
                         },
                     )
                 }
+}
             }
             Column(
                 modifier = Modifier.padding(horizontal = MinyaSpacing.s20, vertical = MinyaSpacing.s12),

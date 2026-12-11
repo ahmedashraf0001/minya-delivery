@@ -1,5 +1,6 @@
 package com.minyadelivery.customer
 
+import com.minyadelivery.core.designsystem.theme.ThemeChoice
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.minyadelivery.core.domain.AuthRepository
@@ -17,8 +18,13 @@ fun CustomerHomeScreen(
     town: BundledTown,
     draftStore: OrderDraftStore,
     modifier: Modifier = Modifier,
+    theme: ThemeChoice = ThemeChoice.SYSTEM,
+    onThemeChange: (ThemeChoice) -> Unit = {},
 ) {
     CustomerOrderFlow(
+        theme = theme,
+        onThemeChange = onThemeChange,
+        supportPhone = BuildConfig.SUPPORT_PHONE.ifBlank { null },
         authRepository = authRepository,
         orderApi = orderApi,
         orderLive = orderLive,

@@ -1,5 +1,6 @@
 package com.minyadelivery.feature.order
 
+import com.minyadelivery.core.designsystem.theme.OnYellow
 import com.minyadelivery.core.media.PhotoProcessor
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -214,6 +215,8 @@ fun RequestSentMoment(
             .testTag("request_sent_moment"),
         contentAlignment = Alignment.Center,
     ) {
+        OnYellow {
+        @Suppress("NAME_SHADOWING") val colors = MinyaTheme.colors
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
@@ -252,6 +255,7 @@ fun RequestSentMoment(
             )
         }
     }
+}
 }
 
 @Composable

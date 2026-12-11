@@ -62,4 +62,7 @@
     <string name="courier_notice_photo_failed">الصورة مترفعتش. جرّب تاني.</string>
     <string name="courier_notice_changed">الطلب اتغير من عند الإدارة، وده آخر شكل ليه.</string>
     <string name="courier_notice_failed">محصلش. جرّب تاني، ولو فضلت المشكلة كلّم الإدارة.</string>
+    <string name="courier_problem">فيه مشكلة؟</string>
+    <string name="courier_problem_body">المحل مقفول، الحاجة مش موجودة، الزبون مش بيرد، أو العنوان مش واضح: كلّم الإدارة. هي اللي بتقرر تستنى، تغيّر المحل، أو تلغي الطلب.</string>
+    <string name="courier_problem_call">اتصل بالإدارة</string>
 </resources>

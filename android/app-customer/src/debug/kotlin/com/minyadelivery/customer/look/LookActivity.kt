@@ -1,5 +1,20 @@
 package com.minyadelivery.customer.look
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.minyadelivery.core.designsystem.components.FullScreenLoader
+import com.minyadelivery.core.designsystem.components.MessageScreen
+import com.minyadelivery.core.designsystem.components.SplashIntro
+import com.minyadelivery.core.designsystem.components.Spot
+import com.minyadelivery.core.designsystem.theme.ThemeChoice
+import com.minyadelivery.customer.CustomerOnboarding
+import com.minyadelivery.feature.order.AccountScreen
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -51,8 +66,40 @@ class LookActivity : ComponentActivity() {
         val speed = intent.getIntExtra("speed", 3).coerceIn(1, 20)
         val town = BundledTown(this)
         val ride = FakeRide(scene, speed, town)
+        val theme = when (intent.getStringExtra("theme")) {
+            "dark" -> ThemeChoice.DARK
+            "light" -> ThemeChoice.LIGHT
+            else -> ThemeChoice.SYSTEM
+        }
         setContent {
-            MinyaTheme {
+            MinyaTheme(choice = theme) {
+                when (scene) {
+                    "splash" -> {
+                        var key by remember { mutableIntStateOf(0) }
+                        Box(Modifier.fillMaxSize().background(MinyaTheme.colors.bg)) {
+                            androidx.compose.runtime.key(key) {
+                                SplashIntro("مشوار", "منيا القمح", onFinished = { key++ })
+                            }
+                        }
+                        return@MinyaTheme
+                    }
+                    "intro" -> { CustomerOnboarding(onDone = {}); return@MinyaTheme }
+                    "loader" -> { FullScreenLoader("بنجيب طلباتك…", Modifier.fillMaxSize().background(MinyaTheme.colors.bg)); return@MinyaTheme }
+                    "location_why", "closed", "offline" -> {
+                        val (spot, title, body) = when (scene) {
+                            "location_why" -> Triple(Spot.PIN, "نوصلك فين؟", "بنستخدم مكانك عشان نحدد عنوان التوصيل بس. مش بنتابعك وأنت مش طالب.")
+                            "closed" -> Triple(Spot.MOON, "مقفولين دلوقتي", "بنشتغل من 9 الصبح لـ 12 بالليل. نرجع بكرة الساعة 9.")
+                            else -> Triple(Spot.WIFI, "مفيش إنترنت", "طلبك متسجل على الموبايل، وهيتبعت لوحده أول ما النت يرجع.")
+                        }
+                        MessageScreen(spot, title, body, "جرّب تاني", {}, secondary = "مش دلوقتي", centered = scene != "location_why")
+                        return@MinyaTheme
+                    }
+                    "account" -> {
+                        var choice by remember { mutableStateOf(theme) }
+                        AccountScreen("010 0000 0011", choice, { choice = it }, "+201000000000", false, {}, {}, {}, ::finish)
+                        return@MinyaTheme
+                    }
+                }
                 val detail = remember { OrderDetailViewModel(ORDER_ID, ride.api) }
                 val tracking = remember {
                     OrderTrackingViewModel(ORDER_ID, ride.live, { SPEED_KMH }, town::streets, SystemClock::elapsedRealtime)

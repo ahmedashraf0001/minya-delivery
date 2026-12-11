@@ -1,5 +1,7 @@
 package com.minyadelivery.feature.order
 
+import com.minyadelivery.core.designsystem.components.RiderLoader
+import com.minyadelivery.core.designsystem.components.riseIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,11 +99,7 @@ fun MyOrdersContent(
                         .padding(MinyaSpacing.s24),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = stringResource(R.string.order_my_orders_loading),
-                        style = MinyaTheme.typography.body,
-                        color = colors.ink2,
-                    )
+                    RiderLoader(label = stringResource(R.string.order_my_orders_loading), modifier = Modifier.riseIn())
                 }
             }
 

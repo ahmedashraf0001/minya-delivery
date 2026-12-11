@@ -1,5 +1,6 @@
 package com.minyadelivery.core.designsystem.components
 
+import com.minyadelivery.core.designsystem.theme.OnYellow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,6 +72,8 @@ fun YellowStepHeader(
             ),
         verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
     ) {
+        OnYellow {
+        @Suppress("NAME_SHADOWING") val colors = MinyaTheme.colors
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -134,6 +137,7 @@ fun YellowStepHeader(
             }
         }
     }
+}
 }
 
 /**
@@ -378,13 +382,13 @@ fun StateBadge(
         StateBadgeTone.RED -> colors.redSoft
     }
     val fg = when (tone) {
-        StateBadgeTone.YELLOW -> colors.ink
+        StateBadgeTone.YELLOW -> colors.onYellow
         StateBadgeTone.TEAL -> colors.tealDark
         StateBadgeTone.PAPER -> colors.ink
         StateBadgeTone.RED -> colors.red
     }
     val dot = when (tone) {
-        StateBadgeTone.YELLOW -> colors.ink
+        StateBadgeTone.YELLOW -> colors.onYellow
         StateBadgeTone.TEAL -> colors.teal
         StateBadgeTone.PAPER -> colors.ink2
         StateBadgeTone.RED -> colors.red

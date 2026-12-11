@@ -3,4 +3,13 @@
     <string name="app_name">مشوار</string>
     <string name="town_name">منيا القمح</string>
     <string name="customer_auth_phone_subtitle">هنبعتلك كود من 6 أرقام في رسالة عشان تتابع طلباتك.</string>
+    <string name="intro_1_title">اكتب أي حاجة عايزها</string>
+    <string name="intro_1_body">عيش، دوا بروشتة، قطعة غيار، ورق من مصلحة. اكتبها زي ما بتقولها.</string>
+    <string name="intro_2_title">المندوب بيشتريها ويبعتلك السعر</string>
+    <string name="intro_2_body">لو السعر أعلى من ميزانيتك، مش هيشتري غير لما توافق.</string>
+    <string name="intro_3_title">وتدفع لما توصلك</string>
+    <string name="intro_3_body">كاش للمندوب على الباب. تتابعه على الخريطة لحد ما يوصل.</string>
+    <string name="intro_next">التالي</string>
+    <string name="intro_start">يلا نبدأ</string>
+    <string name="intro_skip">تخطي</string>
 </resources>

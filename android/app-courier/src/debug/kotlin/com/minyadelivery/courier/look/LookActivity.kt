@@ -1,5 +1,6 @@
 package com.minyadelivery.courier.look
 
+import com.minyadelivery.core.designsystem.theme.ThemeChoice
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -55,11 +56,11 @@ class LookActivity : ComponentActivity() {
         val session = CourierSession(NoSocket, lifecycleScope)
         lifecycleScope.launch { ride(town, session, server, speed) }
         setContent {
-            MinyaTheme {
+            MinyaTheme(choice = if (intent.getStringExtra("theme") == "dark") ThemeChoice.DARK else ThemeChoice.LIGHT) {
                 val vm = remember {
                     CourierWorkViewModel(server, session, town::streets, steadyClockMs = SystemClock::elapsedRealtime, pollMs = 3_000)
                 }
-                CourierWorkScreen(vm, town, offShift = { starting, _, onStart ->
+                CourierWorkScreen(vm, town, adminPhone = "+201000000000", offShift = { starting, _, onStart ->
                     Box(Modifier.fillMaxSize()) { PrimaryButton("ابدأ الوردية", onStart, loading = starting) }
                 })
                 LaunchedEffect(vm) { vm.startShift() }

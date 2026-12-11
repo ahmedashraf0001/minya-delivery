@@ -22,6 +22,7 @@ interface CustomerAppDependencies {
     val orderLive: OrderLive
     val town: BundledTown
     val draftStore: OrderDraftStore
+    val prefs: AppPrefs
 }
 
 class CustomerAppContainer(context: Context) : CustomerAppDependencies {
@@ -49,6 +50,7 @@ class CustomerAppContainer(context: Context) : CustomerAppDependencies {
     override val orderApi: OrderApi = networkStack.createOrderClient(apiClient)
     override val orderLive: OrderLive = networkStack.createLiveOrderClient(apiClient)
     override val town = BundledTown(context)
+    override val prefs = AppPrefs(context)
 }
 
 class CustomerApplication : Application() {

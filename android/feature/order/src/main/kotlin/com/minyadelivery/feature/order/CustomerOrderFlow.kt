@@ -1,7 +1,14 @@
 package com.minyadelivery.feature.order
 
+import androidx.activity.compose.BackHandler
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.minyadelivery.core.domain.SessionState
+import com.minyadelivery.core.domain.PhoneRules
+import com.minyadelivery.core.designsystem.theme.ThemeChoice
 import com.minyadelivery.core.media.PhotoProcessor
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedContent
+import com.minyadelivery.core.designsystem.components.minyaScreenTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,12 +49,14 @@ import com.minyadelivery.core.domain.tracking.OrderLive
 import com.minyadelivery.core.map.BundledTown
 import java.util.UUID
 
-private enum class OrderRoute {
-    HOME,
-    REQUEST,
-    ADDRESS,
-    MY_ORDERS,
-    ORDER_DETAIL,
+/** [depth] says which way a move goes: deeper slides forward, shallower slides back. */
+private enum class OrderRoute(val depth: Int) {
+    HOME(0),
+    REQUEST(1),
+    ADDRESS(2),
+    MY_ORDERS(1),
+    ORDER_DETAIL(2),
+    ACCOUNT(1),
 }
 
 @Composable
@@ -58,6 +67,9 @@ fun CustomerOrderFlow(
     town: BundledTown,
     draftStore: OrderDraftStore,
     modifier: Modifier = Modifier,
+    theme: ThemeChoice = ThemeChoice.SYSTEM,
+    onThemeChange: (ThemeChoice) -> Unit = {},
+    supportPhone: String? = null,
 ) {
     val resources = LocalResources.current
     var route by rememberSaveable { mutableStateOf(OrderRoute.HOME) }
@@ -130,7 +142,15 @@ fun CustomerOrderFlow(
         )
     }
 
-    when (route) {
+    val reducedMotion = MinyaTheme.reducedMotion
+    AnimatedContent(
+        targetState = route,
+        transitionSpec = {
+            minyaScreenTransition(forward = targetState.depth >= initialState.depth, reducedMotion = reducedMotion)
+        },
+        label = "order_route",
+    ) { shown ->
+    when (shown) {
         OrderRoute.HOME -> {
             CustomerOrderHomeScreen(
                 viewModel = homeViewModel,
@@ -150,6 +170,29 @@ fun CustomerOrderFlow(
                     route = OrderRoute.ORDER_DETAIL
                 },
                 onOrderAgain = startReorderFromSummary,
+                onOpenAccount = { route = OrderRoute.ACCOUNT },
+                modifier = modifier,
+            )
+        }
+
+        OrderRoute.ACCOUNT -> {
+            val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+            val session by authRepository.sessionState.collectAsStateWithLifecycle()
+            val phone = (session as? SessionState.SignedIn)?.session?.phone.orEmpty()
+            BackHandler { route = OrderRoute.HOME }
+            AccountScreen(
+                phone = if (phone.isNotBlank()) PhoneRules.formatForDisplay(phone) else "",
+                theme = theme,
+                onThemeChange = onThemeChange,
+                supportPhone = supportPhone,
+                signingOut = homeState.isSigningOut,
+                onAddresses = {
+                    addressReturnRoute = OrderRoute.ACCOUNT
+                    route = OrderRoute.ADDRESS
+                },
+                onOrders = { route = OrderRoute.MY_ORDERS },
+                onSignOut = homeViewModel::onSignOut,
+                onBack = { route = OrderRoute.HOME },
                 modifier = modifier,
             )
         }
@@ -288,6 +331,8 @@ fun CustomerOrderFlow(
                 )
             }
         }
+    }
+
     }
 
     reorderWaiting?.let { draft ->

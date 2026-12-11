@@ -90,6 +90,7 @@ fun CustomerOrderHomeScreen(
     onSelectCategory: (HomeCategoryPrompt) -> Unit,
     onOpenAddressPicker: () -> Unit,
     onOpenMyOrders: () -> Unit,
+    onOpenAccount: () -> Unit = {},
     onOpenOrderDetail: (String) -> Unit,
     onOrderAgain: (OrderSummary) -> Unit,
     modifier: Modifier = Modifier,
@@ -104,7 +105,7 @@ fun CustomerOrderHomeScreen(
         onOpenOrderDetail = onOpenOrderDetail,
         onOrderAgain = onOrderAgain,
         onRetry = viewModel::refresh,
-        onSignOut = viewModel::onSignOut,
+        onOpenAccount = onOpenAccount,
         modifier = modifier,
     )
 }
@@ -119,7 +120,7 @@ fun CustomerOrderHomeContent(
     onOpenOrderDetail: (String) -> Unit,
     onOrderAgain: (OrderSummary) -> Unit,
     onRetry: () -> Unit,
-    onSignOut: () -> Unit,
+    onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MinyaTheme.colors
@@ -355,16 +356,12 @@ fun CustomerOrderHomeContent(
             }
 
             SecondaryButton(
-                text = stringResource(
-                    if (state.isSigningOut) R.string.order_home_signing_out else R.string.order_home_sign_out,
-                ),
-                onClick = onSignOut,
-                enabled = !state.isSigningOut,
-                destructive = true,
+                text = stringResource(R.string.account_title),
+                onClick = onOpenAccount,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = MinyaSpacing.s8)
-                    .testTag("sign_out_button"),
+                    .testTag("home_account_button"),
             )
         }
     }

@@ -720,7 +720,7 @@ class CustomerOrderUiTest {
                     onOpenOrderDetail = {},
                     onOrderAgain = {},
                     onRetry = {},
-                    onSignOut = {},
+                    onOpenAccount = {},
                 )
             },
             "order-home-running" to {
@@ -737,7 +737,7 @@ class CustomerOrderUiTest {
                     onOpenOrderDetail = {},
                     onOrderAgain = {},
                     onRetry = {},
-                    onSignOut = {},
+                    onOpenAccount = {},
                 )
             },
             "order-req-step1" to {

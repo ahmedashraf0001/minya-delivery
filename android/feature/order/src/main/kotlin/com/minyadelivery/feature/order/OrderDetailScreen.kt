@@ -1,6 +1,8 @@
 package com.minyadelivery.feature.order
 
 import android.graphics.BitmapFactory
+import com.minyadelivery.core.designsystem.components.RiderLoader
+import com.minyadelivery.core.designsystem.components.riseIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -199,11 +201,7 @@ fun OrderDetailContent(
                     .padding(MinyaSpacing.s24),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = stringResource(R.string.order_detail_loading),
-                    style = MinyaTheme.typography.body,
-                    color = colors.ink2,
-                )
+                RiderLoader(label = stringResource(R.string.order_detail_loading), modifier = Modifier.riseIn())
             }
             return
         }
@@ -290,6 +288,10 @@ fun OrderDetailContent(
                 StateBadgeTone.RED -> colors.redSoft
                 StateBadgeTone.PAPER -> colors.paper
             }
+            // Text on the yellow hero stays dark in both themes.
+            val onYellowHero = presentation.tone == StateBadgeTone.YELLOW
+            val heroInk = if (onYellowHero) colors.onYellow else colors.ink
+            val heroInk2 = if (onYellowHero) colors.onYellow2 else colors.ink2
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -306,18 +308,18 @@ fun OrderDetailContent(
                 Text(
                     text = presentation.title,
                     style = MinyaTheme.typography.screenQuestion,
-                    color = colors.ink,
+                    color = heroInk,
                 )
                 Text(
                     text = presentation.subtitle,
                     style = MinyaTheme.typography.body,
-                    color = colors.ink2,
+                    color = heroInk2,
                 )
                 if (order.state == OrderState.DELIVERED) {
                     Text(
                         text = MoneyFormatter.formatEgp(order.displayTotalPiastres),
                         style = MinyaTheme.typography.largeNumber,
-                        color = colors.ink,
+                        color = heroInk,
                         modifier = Modifier.testTag("delivered_total"),
                     )
                 }

@@ -15,4 +15,8 @@
     <string name="courier_service_channel">الوردية</string>
     <string name="courier_service_title">الوردية شغالة</string>
     <string name="courier_service_body">مكانك بيوصل للإدارة طول الوردية.</string>
+    <string name="courier_battery_title">خلّي الوردية شغالة والشاشة مقفولة</string>
+    <string name="courier_battery_body">موبايلات كتير بتقفل التطبيق عشان توفر بطارية، وساعتها الطلبات مش هتوصلك ومكانك مش هيتبعت. اختار «مشوار المندوب» واسمحله يشتغل من غير قيود.</string>
+    <string name="courier_battery_allow">افتح الإعدادات</string>
+    <string name="courier_battery_later">بعدين</string>
 </resources>
