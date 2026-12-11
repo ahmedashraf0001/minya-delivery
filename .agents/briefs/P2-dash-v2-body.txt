@@ -1,0 +1,22 @@
+TASK P2-dash-v2
+
+GOAL
+Bring the dashboard and the map package to version 2 of the design: flat map, no buildings, quieter couriers, new list rows and trays. Presentation only; the next task connects the server.
+
+READ FIRST
+docs/VISUAL_RULES.md (Dashboard, Map). Target pictures: design/dashboard-v2/pick.png, review.png, none.png. design/dashboard-v2/index.html holds the values; it is a prototype, do not copy its code. The existing dashboard/ and map/ (uncommitted, built by earlier tasks), .agents/briefs/P2-dash-tray-body.txt (behaviour that stays: keyboard, states, safe area, tray rules).
+
+ALLOWED PATHS: dashboard/**, map/**.
+
+REQUIRED
+1. map/: style.json flat with the new colours, widths and label spacing; no building layer, source, light or script; README updated. Leave the file map/data/buildings.geojson in place and unused: another task's build still copies it, a later task removes it. Riders only at p50; the p0 sprites go.
+2. List rows, groups and the closed row as pick.png. Long requests cut with an ellipsis. Late limit is a prop, not a constant in the component.
+3. Courier tray as pick.png, review tray as review.png, with everything the current trays can do (remaining couriers, ask, refuse with reason, errors, sending state, keyboard 1 2 3 Enter Escape).
+4. Map marks: drops for couriers who do not matter, rider in a disc for those who do, changing from one to the other in 200 ms when an order is chosen. The rider is centred in its disc at every heading. Positions still come from the store without React renders.
+5. The trip is smoothed at corners only, never leaves the street by more than 8 m.
+6. Tags: customer and shop tags pick a free side; test with couriers placed under the preferred side.
+7. Camera: north up, no tilt, no rotation by mouse or keyboard. Choosing an order fits the trip and the three couriers above the tray; choosing a courier does not move it.
+8. Cleanup from review: nothing exported that nobody imports (format.ts formatClockTime, ColumnStateKind, RankedCourier, mapStore.sampleOne); couriers/distance.ts stays for the next task; full text appears once, reachable by keyboard with a proper role; no text under 14 px except the map credit; the free-area test uses positions in the store after movement; code and tests of the tilted view and buildings are gone; .agents/runs/tmp-dash is empty at the end.
+
+TESTS: as in P2-dash-tray-body.txt, updated to the new marks. Screenshots 1440x900 of none, pick, review, refuse, loading, empty, error, offline; 1180x720 and 1920x1080 of pick. Open each and compare with the target pictures; redo what differs in spacing, weight or colour. 100 moving couriers at 60 fps, also with 4x CPU throttling.
+GATES (map): npm run build twice, same files. (dashboard): npm run typecheck; npm run lint; npm test; npm run test:ui; npm run build

@@ -42,13 +42,14 @@ Phone sizes: 36 home question, 28 screen question, 40 to 52 the one large number
 
 ## Dashboard
 
-Approved 2026-12-11: `design/dashboard-layout/layout-b.png`, and `layout-a0.png` before an order is chosen. The columns of `a-05-dashboard.png` are replaced.
+Version 2, 2026-12-11: `design/dashboard-v2/pick.png` (choosing a courier), `review.png` (new order), `none.png` (nothing chosen). Values in `design/dashboard-v2/index.html`. It replaces `design/dashboard-layout` and `design/map-3d`.
 
-- One list, on the right: orders grouped by what they need from the admin ("محتاج مندوب", "محتاج مراجعة"), oldest first in each group. Orders on their way are one closed row at the bottom. The list never disappears.
-- Choosing an order opens one tray over the bottom of the map. It asks one question and holds its answer: "مين ياخد طلب سلمى؟" with the three nearest couriers and one button, or the review of a new order. Nothing chosen, no tray.
-- The three couriers carry the numbers 1 to 3 in the tray and on the map. The chosen number is yellow, the others ink.
-- The map keeps the whole trip visible above the tray.
-- No second list beside the first, anywhere.
+- One list, on the right, 372 wide: "محتاج مندوب", then "محتاج مراجعة", oldest first. Orders on their way are one closed row at the bottom. The list never disappears and there is no second list.
+- A row says what is wanted first, then who and from where; on the other side the wait and the amount. Rows are separated by a thin line, not by cards. The chosen row is yellow. A wait over the limit is red.
+- Choosing an order opens one floating tray, at most 940 wide, over the bottom of the map. Nothing chosen, no tray.
+- Courier tray: one question, three nearest couriers with number, name, distance to the shop and float, and one button that names the courier.
+- Review tray: the full request as the title, four facts under it, and on the other side budget, delivery fee and the approve button. "اسأل" and "ارفض" are text buttons under it.
+- The whole trip stays visible above the tray.
 
 ## Illustration
 
@@ -56,17 +57,16 @@ Flat, solid shapes, light from the top left, two tones per material, no outlines
 
 ## Map
 
-Approved 2026-12-11: `design/map-3d/dashboard-3d-buildings.png` (overview) and `design/map-3d/b-near.png` (close). Values in `design/map-3d/index.html`. This replaces the flat map of direction A.
+Flat, seen from straight above, north up, on phones too. No buildings, no tilt, no height: the owner rejected them on 2026-12-11.
 
-- Tilted: pitch 52 in overview, 55 close. North stays up in the dashboard.
-- Ground `#F6F3EC`, fields `#DCE6D0`, canal `#8CC5C1` with edge `#7FB9B6`, streets white with a thin warm edge, main roads `#FFE9B0` with edge `#E3C88A`. No teal or dark road outlines. The railway is one thin line.
-- Buildings are real footprints in `#F0EADD`, low in overview and full height close up, and always quieter than streets and route. They never cover a street. Their heights are estimates: never show a height or a floor count as a fact.
-- Street names are grey `#6A6F70`, main roads only in overview, smaller streets close up. The station is plain teal text, no box.
-- Route ahead: yellow with a thin `#B87D00` edge. Route done: soft teal dashes.
-- Place of purchase is a diamond, the customer is a circle, name tags are ink and move aside when they would hide a street name or a courier.
-- The courier is the 3D rider of `design/v3/kit/export` (nile, day), about as wide as a main road and a half: 50 px frame in overview, 84 close up. It stands on the road, turns to its heading and has a soft ground shadow. Free: full colour. Busy: faded. Signal lost: grey with a dashed ring and the time last seen. The word for the state is always in the list or tag too. Never fake movement.
-- The chosen courier has a flat yellow ring on the ground.
-- "© OpenStreetMap contributors, Microsoft" is always visible on every map.
+- Town ground `#F5F2EA`, fields `#E6EBDB`, parks `#D3E3C4`, canal `#A5D0CE` without edges. Small streets plain white without edges, larger ones white with edge `#E4DDCE`, main roads `#FFF0C9` with edge `#EBD6A2`. The railway is one thin grey line.
+- Street names `#7A7F7E`, each main road named once or twice on screen; smaller streets only close up. The station is plain teal text.
+- Trip: yellow 5.5 wide with a thin ink edge, corners rounded, always along streets. Route done: soft teal dashes.
+- Place of purchase is a white diamond, the customer an ink dot, both with an ink name tag. A tag never covers a courier, a number or the trip.
+- A courier who does not matter for the current question is a small drop pointing where they go: teal when free, grey with a white eye when busy. Signal lost: grey outline, dashed.
+- A courier who matters (the three candidates, the courier of a chosen order, the customer's own courier) is the 3D rider of `design/v3/kit/export` (nile, day, p50) centred in a white disc of 54, with a name tag above it: white with an ink number, or teal with a yellow number and a teal ring for the chosen one. One rider never stands free on the map.
+- Never fake movement. The word for a state is always in the list or tag too.
+- "© OpenStreetMap contributors" is always visible on every map.
 - A customer sees only the courier of their own active order.
 
 ## Motion

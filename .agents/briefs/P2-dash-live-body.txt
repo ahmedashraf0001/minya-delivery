@@ -4,7 +4,7 @@ GOAL
 Connect dashboard/ to the real server, so an admin can take one order from submitted to offered to a courier, and watch it finish. Production code, no sample data.
 
 READ FIRST
-docs/VISUAL_RULES.md, docs/ORDER_STATES.md, docs/REALTIME_PROTOCOL.md (all of it), edge/src/modules/orders/http and domain/commands.ts (exact payloads, Idempotency-Key, expected version, error codes), edge/src/modules/identity/http, edge/e2e/run.ts (how local users sign in), the code already in dashboard/, design/mockup/shots/24-dashboard-review.png (which facts a review needs, not the look), design/dashboard-layout/layout-b.png and layout-a0.png (the approved look).
+docs/VISUAL_RULES.md, docs/ORDER_STATES.md, docs/REALTIME_PROTOCOL.md (all of it), edge/src/modules/orders/http and domain/commands.ts (exact payloads, Idempotency-Key, expected version, error codes), edge/src/modules/identity/http, edge/e2e/run.ts (how local users sign in), the code already in dashboard/, design/mockup/shots/24-dashboard-review.png (which facts a review needs, not the look), design/dashboard-v2/pick.png, review.png and none.png (the look).
 
 ALLOWED PATHS: dashboard/**.
 
@@ -23,3 +23,4 @@ TESTS: Vitest for the client (retry keeps its key, errors mapped), the socket ru
 
 GATES (dashboard): npm run typecheck; npm run lint; npm test; npm run test:ui; npm run test:live; npm run build
 Never print tokens, keys or codes. Keep temp files under E:\minya-delivery\.agents\runs\tmp-dash and empty it at the end.
+Port 8799 may be held by a local demo: if the test needs it, delete C:/Users/lyr1csan/AppData/Local/Temp/claude/s/360478793398/scratchpad/demo/hook-on, wait 3 s, and create it again (empty) after. Do not stop other processes, and do not reset the database while another task's tests run.

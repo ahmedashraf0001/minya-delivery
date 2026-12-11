@@ -1,13 +1,13 @@
 TASK P2-android-track
 
 GOAL
-The customer follows their courier live on the approved 3D map, from acceptance to the door.
+The customer follows their courier live on the approved flat map, from acceptance to the door.
 
 READ FIRST
 docs/VISUAL_RULES.md (Map, Motion), docs/REALTIME_PROTOCOL.md (customer role, client rules), docs/CUSTOMER_API.md, map/README.md (rider sprites), android/core/map, android/feature/order.
-The look: design/map-3d/b-near.png for the map, design/explore/shots/a-03a, a-03b, a-03c for the sheet and arrival, design/mockup/shots/04c for lost signal (state only).
+The look: design/dashboard-v2/pick.png for the map and the courier's disc, design/explore/shots/a-03a, a-03b, a-03c for the sheet and arrival, design/mockup/shots/04c for lost signal (state only).
 
-ALLOWED PATHS: android/** only.
+ALLOWED PATHS: android/**, and the deletion in item 8.
 
 REQUIRED
 1. core/realtime: one socket per visible tracking screen. Ticket, protocol header, frames, close codes and reconnect exactly as the protocol says. evt frames only trigger a refetch; old or known versions are ignored. Closed in the background. If the socket cannot connect, the order itself still refreshes every 20 s.
@@ -17,7 +17,8 @@ REQUIRED
 5. Sheet as a-03a and a-03b: estimated minutes with "حوالي", the state in words, progress, call button (opens the dialer), details. Courier's name only; no rating or trip count, the server has none.
 6. Arrival as a-03c with the amount to pay. Delivered: a closing screen with the total, then home.
 7. Moments "courier accepted" and "arrival" from VISUAL_RULES, under 900 ms, off with reduced motion.
+8. core/map is flat, north up, no tilt and no buildings, as VISUAL_RULES says now; the order screens still use the older tilted view. Nothing copies or reads map/data/buildings.geojson any more; delete that file.
 
-TESTS: unit tests for frames, reconnect timing, interpolation with late, repeated and missing samples, routing on the real town data (known pairs, one-way, unreachable). UI test with a fake socket server that replays a recorded ride through lost signal to arrival. Screenshots of every state in both font sizes and 360dp; a screen recording of 20 s of movement. Measure frame times with the rider moving and buildings on.
+TESTS: unit tests for frames, reconnect timing, interpolation with late, repeated and missing samples, routing on the real town data (known pairs, one-way, unreachable). UI test with a fake socket server that replays a recorded ride through lost signal to arrival. Screenshots of every state in both font sizes and 360dp; a screen recording of 20 s of movement. Measure frame times with the rider moving.
 
 ENVIRONMENT, GATES: as in P2-android-order-body.txt.
