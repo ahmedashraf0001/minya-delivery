@@ -74,6 +74,23 @@ export const createUploadBodySchema = z
 
 export type CreateUploadInput = z.infer<typeof createUploadBodySchema>;
 
+export const createCourierUploadBodySchema = z
+  .object({
+    order_id: uuidSchema,
+    kind: z.enum(["price", "receipt"]),
+    content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
+    size_bytes: z.number().int().min(1).max(MAX_ORDER_PHOTO_BYTES),
+  })
+  .strict();
+
+export type CreateCourierUploadInput = z.infer<typeof createCourierUploadBodySchema>;
+
+/** Payload keys of courier commands that carry a photo the courier uploaded first. */
+export const COMMAND_ATTACHMENT_KEYS: Readonly<Record<string, string>> = {
+  enter_price: "price_attachment_path",
+  mark_purchased: "receipt_attachment_path",
+};
+
 const SAFE_ATTACHMENT_PATH_RE =
   /^orders\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[^/?#\\]+$/i;
 

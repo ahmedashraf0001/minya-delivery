@@ -1,8 +1,10 @@
 import {
+  COMMAND_ATTACHMENT_KEYS,
   ORDER_PHOTO_MIME_TO_EXT,
   isSafeAttachmentPath,
   normalizeOrderPoint,
   type CreateAddressInput,
+  type CreateCourierUploadInput,
   type CreateOrderInput,
   type CreateUploadInput,
   type OrderCommandInput,
@@ -160,6 +162,7 @@ export async function executeOrderCommandUseCase(
   deps: OrderUseCaseDeps,
 ): Promise<unknown> {
   await assertRateLimit(deps.rateLimiter, actor.userId);
+  await assertCommandAttachmentUploaded(orderId, input, deps.photoStorage);
   const result = await deps.repo.executeOrderCommand(
     actor.accessToken,
     orderId,
@@ -168,6 +171,28 @@ export async function executeOrderCommandUseCase(
   );
   deps.outboxTrigger.triggerAfterCommand();
   return result;
+}
+
+/**
+ * A price or receipt photo named in a courier command must already sit in Storage under
+ * this order. A path for another order is left to the database, which refuses it.
+ */
+async function assertCommandAttachmentUploaded(
+  orderId: string,
+  input: OrderCommandInput,
+  photoStorage: OrderPhotoStorage | undefined,
+): Promise<void> {
+  const key = COMMAND_ATTACHMENT_KEYS[input.action];
+  if (!key || !input.payload || !(key in input.payload)) return;
+  const path = input.payload[key];
+  if (typeof path !== "string" || !isSafeAttachmentPath(path)) return;
+  if (!path.toLowerCase().startsWith(`orders/${orderId.toLowerCase()}/`)) return;
+  if (!photoStorage) {
+    throw new Error("photo_storage_not_configured");
+  }
+  if (!(await photoStorage.objectExists(path))) {
+    throw new AttachmentMissingError();
+  }
 }
 
 export async function startShiftUseCase(
@@ -322,6 +347,40 @@ export async function createUploadUseCase(
   const signed = await deps.photoStorage.createSignedUploadUrl(path);
   return {
     order_id,
+    path,
+    upload_url: signed.uploadUrl,
+    expires_at: signed.expiresAt,
+  };
+}
+
+export async function createCourierUploadUseCase(
+  actor: AuthenticatedActor,
+  input: CreateCourierUploadInput,
+  deps: Pick<OrderUseCaseDeps, "repo" | "photoStorage" | "uploadRateLimiter">,
+): Promise<{
+  order_id: string;
+  kind: "price" | "receipt";
+  path: string;
+  upload_url: string;
+  expires_at: string;
+}> {
+  if (deps.uploadRateLimiter) {
+    await assertRateLimit(deps.uploadRateLimiter, actor.userId);
+  }
+  if (!deps.photoStorage) {
+    throw new Error("photo_storage_not_configured");
+  }
+  const { order_id } = await deps.repo.prepareCourierUpload(
+    actor.accessToken,
+    input.order_id,
+    input.kind,
+  );
+  const ext = ORDER_PHOTO_MIME_TO_EXT[input.content_type];
+  const path = `orders/${order_id}/${input.kind}-${crypto.randomUUID()}.${ext}`;
+  const signed = await deps.photoStorage.createSignedUploadUrl(path);
+  return {
+    order_id,
+    kind: input.kind,
     path,
     upload_url: signed.uploadUrl,
     expires_at: signed.expiresAt,

@@ -10,6 +10,7 @@ import {
   RateLimitExceededError,
   checkServiceZoneUseCase,
   createAddressUseCase,
+  createCourierUploadUseCase,
   createOrderUseCase,
   createUploadUseCase,
   endShiftUseCase,
@@ -27,6 +28,7 @@ import {
 } from "../application/order-commands.js";
 import {
   createAddressBodySchema,
+  createCourierUploadBodySchema,
   createOrderBodySchema,
   createUploadBodySchema,
   emptyBodySchema,
@@ -360,6 +362,28 @@ export async function handleCreateUpload(
 
   try {
     const data = await createUploadUseCase(actor, parsed.data, deps);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleCreateCourierUpload(
+  request: Request,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readJsonPayload(request, false);
+  if (!body.ok) return body.response;
+
+  const parsed = createCourierUploadBodySchema.safeParse(body.value);
+  if (!parsed.success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+
+  try {
+    const data = await createCourierUploadUseCase(actor, parsed.data, deps);
     return jsonOk(data, 200);
   } catch (err) {
     return handleError(err, correlationId);

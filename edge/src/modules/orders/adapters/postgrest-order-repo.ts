@@ -146,6 +146,24 @@ export class PostgrestOrderRepository implements OrderRepository {
     return { order_id: res.order_id };
   }
 
+  async prepareCourierUpload(
+    accessToken: string,
+    orderId: string,
+    kind: "price" | "receipt",
+  ): Promise<{ order_id: string }> {
+    const res = (await this.callRpc(accessToken, "prepare_courier_upload", {
+      p_order_id: orderId,
+      p_kind: kind,
+    })) as { order_id?: unknown } | null;
+    if (!res || typeof res.order_id !== "string") {
+      throw new DatabaseRpcError(
+        { code: "XX000", message: "invalid_prepare_courier_upload_response" },
+        500,
+      );
+    }
+    return { order_id: res.order_id };
+  }
+
   private async callRpc(
     accessToken: string,
     fnName: string,

@@ -19,6 +19,7 @@ import {
   handleCreateAddress,
   handleCreateOrder,
   handleCreateUpload,
+  handleCreateCourierUpload,
   handleEndShift,
   handleGetAdminCouriers,
   handleGetAdminQueue,
@@ -461,6 +462,24 @@ export default {
           } else {
             userId = auth.userId;
             response = await handleCreateUpload(
+              request,
+              auth,
+              buildOrderDeps(env, ctx),
+              correlationId,
+            );
+          }
+        }
+      } else if (pathname === "/v1/courier/uploads") {
+        routePattern = "/v1/courier/uploads";
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            response = await handleCreateCourierUpload(
               request,
               auth,
               buildOrderDeps(env, ctx),

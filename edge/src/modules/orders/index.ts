@@ -19,6 +19,7 @@ export {
   handleCreateAddress,
   handleCreateOrder,
   handleCreateUpload,
+  handleCreateCourierUpload,
   handleEndShift,
   handleGetAdminCouriers,
   handleGetAdminQueue,
