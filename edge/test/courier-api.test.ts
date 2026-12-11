@@ -227,4 +227,27 @@ describe("P2 Courier API routes", () => {
     expect(foreign.status).toBe(200);
     expect(seen).toEqual(["rpc"]);
   });
+
+  it("GET /v1/courier/current returns offer, order and the open shift", async () => {
+    const { jwk, token } = await makeEs256Identity(COURIER_ID);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/.well-known/jwks.json")) return jsonResponse({ keys: [jwk] });
+      if (url.includes("/rest/v1/courier_current_offer")) return jsonResponse([]);
+      if (url.includes("/rest/v1/courier_current_order")) return jsonResponse([]);
+      if (url.includes("/rest/v1/courier_open_shift")) {
+        return jsonResponse([{ id: "s1", city_id: "c1", started_at: "2026-12-12T08:00:00Z" }]);
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    const res = await SELF.fetch("https://example.com/v1/courier/current", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      offer: null,
+      order: null,
+      shift: { id: "s1", city_id: "c1", started_at: "2026-12-12T08:00:00Z" },
+    });
+  });
 });

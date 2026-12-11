@@ -92,14 +92,16 @@ export class PostgrestOrderRepository implements OrderRepository {
 
   async getCourierCurrent(
     accessToken: string,
-  ): Promise<{ offer: unknown | null; order: unknown | null }> {
-    const [offers, orders] = await Promise.all([
+  ): Promise<{ offer: unknown | null; order: unknown | null; shift: unknown | null }> {
+    const [offers, orders, shifts] = await Promise.all([
       this.selectView(accessToken, "courier_current_offer?select=*"),
       this.selectView(accessToken, "courier_current_order?select=*"),
+      this.selectView(accessToken, "courier_open_shift?select=*"),
     ]);
     return {
       offer: offers[0] ?? null,
       order: orders[0] ?? null,
+      shift: shifts[0] ?? null,
     };
   }
 

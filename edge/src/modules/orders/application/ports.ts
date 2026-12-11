@@ -52,7 +52,7 @@ export interface OrderRepository {
   getOrderById(accessToken: string, orderId: string): Promise<unknown | null>;
   getCourierCurrent(
     accessToken: string,
-  ): Promise<{ offer: unknown | null; order: unknown | null }>;
+  ): Promise<{ offer: unknown | null; order: unknown | null; shift: unknown | null }>;
   getAdminQueue(accessToken: string): Promise<unknown[]>;
   getAdminCouriers(accessToken: string): Promise<unknown[]>;
   getCustomerService(accessToken: string): Promise<unknown>;

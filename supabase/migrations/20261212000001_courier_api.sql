@@ -185,3 +185,29 @@ $$;
 
 REVOKE ALL ON FUNCTION api.prepare_courier_upload(uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION api.prepare_courier_upload(uuid, text) TO authenticated;
+
+-- 4. The caller's own open shift (0 or 1 row), so the courier app knows its state after a restart.
+CREATE FUNCTION app.my_open_shift()
+RETURNS TABLE (id uuid, city_id uuid, started_at timestamptz)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT s.id, s.city_id, s.started_at
+  FROM app.shifts s
+  WHERE s.courier_id = auth.uid()
+    AND s.ended_at IS NULL
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION app.my_open_shift() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION app.my_open_shift() TO authenticated;
+
+CREATE VIEW api.courier_open_shift
+WITH (security_invoker = true)
+AS
+SELECT s.id, s.city_id, s.started_at
+FROM app.my_open_shift() s;
+
+GRANT SELECT ON api.courier_open_shift TO authenticated;

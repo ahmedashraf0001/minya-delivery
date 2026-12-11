@@ -6,7 +6,7 @@ Contract between the Worker and the courier app. Sign-in, errors, correlation id
 |---|---|---|
 | `POST /v1/shifts/start` | `{}` | the open shift |
 | `POST /v1/shifts/end` | `{}` | the closed shift; refused while an order is active |
-| `GET /v1/courier/current` | | `{"offer","order"}`, each null when there is none |
+| `GET /v1/courier/current` | | `{"offer","order","shift"}`, each null when there is none; `shift` is `{"id","city_id","started_at"}` |
 | `POST /v1/courier/uploads` | `{"order_id","kind":"price"\|"receipt","content_type","size_bytes"}` | `{"order_id","kind","path","upload_url","expires_at"}` |
 | `POST /v1/orders/:id/commands` | exists | `accept_offer`, `decline_offer`, `arrive_at_source`, `enter_price`, `mark_purchased`, `start_delivery`, `arrive_at_customer`, `mark_delivered` |
 | `GET /v1/realtime/:cityId` | WebSocket, see `REALTIME_PROTOCOL.md` | the courier sends `loc` frames |

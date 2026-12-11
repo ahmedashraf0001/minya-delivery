@@ -282,7 +282,7 @@ export async function getOrderUseCase(
 export async function getCourierCurrentUseCase(
   actor: AuthenticatedActor,
   repo: OrderRepository,
-): Promise<{ offer: unknown | null; order: unknown | null }> {
+): Promise<{ offer: unknown | null; order: unknown | null; shift: unknown | null }> {
   return repo.getCourierCurrent(actor.accessToken);
 }
 

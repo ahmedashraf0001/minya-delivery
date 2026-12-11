@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(15);
+SELECT plan(18);
 
 CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
 RETURNS void LANGUAGE plpgsql AS $$
@@ -21,7 +21,13 @@ GRANT ALL ON TABLE pg_temp.ctx TO authenticated, service_role;
 
 -- Customer 1 orders from a shop with a known point; admin offers it to courier 1.
 SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000021');
+SELECT is((SELECT count(*)::int FROM api.courier_open_shift), 0, 'courier_open_shift is empty before the shift');
 SELECT ok(((api.start_shift())->>'id') IS NOT NULL, 'courier 1 starts a shift');
+SELECT is((SELECT count(*)::int FROM api.courier_open_shift), 1, 'courier_open_shift shows the open shift');
+SELECT pg_temp.reset_actor();
+
+SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000022');
+SELECT is((SELECT count(*)::int FROM api.courier_open_shift), 0, 'courier_open_shift never shows another courier''s shift');
 SELECT pg_temp.reset_actor();
 
 SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000011');
