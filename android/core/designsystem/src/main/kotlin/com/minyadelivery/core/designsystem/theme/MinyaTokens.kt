@@ -29,6 +29,12 @@ data class MinyaColors(
     val primaryLip: Color = Color(0x4714171C),
     val onTeal: Color = Color(0xFFFFFFFF),
     val divider: Color = Color(0x1A14171C),
+    /** Map: a courier whose signal was lost (grey, with the word in the card too). */
+    val signalLost: Color = Color(0xFF9BA5AE),
+    /** Map: the small dashes moving along the trip ahead. */
+    val routeDash: Color = Color(0xFFFFFFFF),
+    /** Shadow under things that float over the map. */
+    val floatShadow: Color = Color(0x2914171C),
 )
 
 @Immutable

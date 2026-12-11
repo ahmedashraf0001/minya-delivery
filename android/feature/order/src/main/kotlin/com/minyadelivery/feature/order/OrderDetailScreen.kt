@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -63,6 +65,8 @@ import com.minyadelivery.core.domain.PhoneRules
 import com.minyadelivery.core.map.MapPinKind
 import com.minyadelivery.core.map.MapPointMarker
 import com.minyadelivery.core.map.MinyaPointsMap
+import com.minyadelivery.core.map.MinyaTrackingMap
+import com.minyadelivery.core.domain.tracking.showsCourier
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -200,13 +204,19 @@ fun OrderDetailContent(
         val scroll = rememberScrollState()
         LaunchedEffect(order.state, order.needsClarification) { scroll.animateScrollTo(0) }
 
+        val tracking = state.tracking?.takeIf { order.state.showsCourier }
+
+        val body: @Composable (Modifier) -> Unit = { bodyModifier ->
         Column(
-            modifier = Modifier
-                .weight(1f)
+            modifier = bodyModifier
                 .verticalScroll(scroll)
                 .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s8),
             verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
         ) {
+            if (tracking != null) {
+                OrderTrackingCard(order = order, tracking = tracking)
+            }
+
             if (state.infoNotice != null) {
                 Row(
                     modifier = Modifier
@@ -425,7 +435,7 @@ fun OrderDetailContent(
                 OrderPhotosStrip(photos = order.photos)
             }
 
-            // Bundled 3D town map when points are present
+            // Flat town map with the two places, when the courier is not shown live
             val markers = buildList {
                 order.purchasePoint?.let {
                     add(MapPointMarker(point = it, kind = MapPinKind.SHOP, label = order.purchasePlaceText))
@@ -434,7 +444,7 @@ fun OrderDetailContent(
                     add(MapPointMarker(point = it, kind = MapPinKind.CUSTOMER, label = order.addressStreet))
                 }
             }
-            if (markers.isNotEmpty()) {
+            if (markers.isNotEmpty() && tracking == null) {
                 MinyaPointsMap(
                     points = markers,
                     closeUp = markers.size == 1,
@@ -488,6 +498,44 @@ fun OrderDetailContent(
                     value = OrderCopy.paymentMethodLabel(resources, order.paymentMethod),
                 )
             }
+        }
+        }
+
+        if (tracking != null) {
+            // The map is the hero; the order sits in a sheet over its lower part.
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                val mapHeight = maxHeight * TRACKING_MAP_SHARE
+                MinyaTrackingMap(
+                    model = tracking.toMapModel(order),
+                    followLabel = stringResource(R.string.tracking_follow_courier),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(mapHeight + MinyaRadii.card),
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(maxHeight - mapHeight)
+                        .shadow(
+                            elevation = 8.dp,
+                            shape = RoundedCornerShape(topStart = MinyaRadii.card, topEnd = MinyaRadii.card),
+                            ambientColor = colors.floatShadow,
+                            spotColor = colors.floatShadow,
+                        )
+                        .clip(RoundedCornerShape(topStart = MinyaRadii.card, topEnd = MinyaRadii.card))
+                        .background(colors.bg)
+                        .testTag("tracking_sheet"),
+                ) {
+                    body(Modifier.weight(1f))
+                }
+            }
+        } else {
+            body(Modifier.weight(1f))
         }
 
         // Bottom actions driven strictly by server allowed_actions / terminal state
@@ -685,3 +733,6 @@ private fun RemoteOrderPhotoThumbnail(url: String) {
         }
     }
 }
+
+/** Share of the screen below the top bar that the live map takes; the sheet takes the rest. */
+private const val TRACKING_MAP_SHARE = 0.46f

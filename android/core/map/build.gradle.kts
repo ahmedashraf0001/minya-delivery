@@ -47,7 +47,7 @@ abstract class CopyBundledMapAssetsTask : DefaultTask() {
         styleFile.get().asFile.copyTo(File(outRoot, "style.json"), overwrite = true)
 
         val srcData = dataDir.get().asFile
-        listOf("town.geojson", "buildings.geojson").forEach { name ->
+        listOf("town.geojson", "street-graph.json").forEach { name ->
             val src = File(srcData, name)
             if (src.isFile) {
                 val dst = File(outRoot, "data/$name")
@@ -66,7 +66,13 @@ abstract class CopyBundledMapAssetsTask : DefaultTask() {
 
         val srcSprites = spritesDir.get().asFile
         srcSprites.listFiles().orEmpty()
-            .filter { it.isFile && it.name.startsWith("sprite") && (it.extension == "png" || it.extension == "json") }
+            .filter { f ->
+                f.isFile && (
+                    (f.name.startsWith("sprite") && (f.extension == "png" || f.extension == "json")) ||
+                        (f.name.startsWith("rider-") && f.extension == "webp") ||
+                        f.name == "couriers.json"
+                    )
+            }
             .forEach { f ->
                 val dst = File(outRoot, "sprites/${f.name}")
                 dst.parentFile?.mkdirs()
@@ -133,6 +139,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
 
     implementation(libs.maplibre.android)
+    implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit4)
 }

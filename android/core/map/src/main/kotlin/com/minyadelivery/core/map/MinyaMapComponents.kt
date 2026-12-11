@@ -59,8 +59,8 @@ data class MapPointMarker(
 )
 
 /**
- * Offline 3D town map displaying one or more fixed points (shop diamond, customer circle).
- * Tilted per VISUAL_RULES (52° overview, 55° close), attribution always visible.
+ * Offline flat town map displaying one or more fixed points (shop diamond, customer circle).
+ * North up and flat per VISUAL_RULES, attribution always visible.
  */
 @Composable
 fun MinyaPointsMap(
@@ -112,7 +112,7 @@ fun MinyaPointsMap(
 }
 
 /**
- * Interactive offline 3D map where the town moves under a fixed center pin.
+ * Interactive offline flat map where the town moves under a fixed center pin.
  * Emits the new center GeoPoint whenever the map camera becomes idle.
  */
 @Composable
@@ -184,7 +184,7 @@ fun MinyaPointPickerMap(
 }
 
 @Composable
-private fun MapAttributionBadge(modifier: Modifier = Modifier) {
+internal fun MapAttributionBadge(modifier: Modifier = Modifier) {
     val colors = MinyaTheme.colors
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
@@ -205,7 +205,7 @@ private fun MapAttributionBadge(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun rememberOfflineMapView(
+internal fun rememberOfflineMapView(
     context: Context,
     initialCenter: GeoPoint,
     initialZoom: Double,
@@ -243,7 +243,7 @@ private fun rememberOfflineMapView(
                     isZoomGesturesEnabled = interactive
                     isDoubleTapGesturesEnabled = interactive
                     isQuickZoomGesturesEnabled = interactive
-                    isTiltGesturesEnabled = interactive
+                    isTiltGesturesEnabled = false
                     isRotateGesturesEnabled = false
                 }
                 map.setStyle(Style.Builder().fromJson(styleJson)) { style ->

@@ -209,4 +209,25 @@
     <string name="order_notice_state_changed">حالة الطلب اتحدثت، راجع البيانات الجديدة دلوقتي.</string>
     <string name="order_notice_edit_kept_as_draft">طلبك كان وصلنا قبل آخر تعديل، وده الطلب اللي وصل. تعديلك محفوظ في \"كمّل طلبك\" ولسه ما اتبعتش.</string>
     <string name="order_code">كود %1$s</string>
+    <string name="tracking_follow_courier">تابع المندوب</string>
+    <string name="tracking_going_to_shop">رايح يشتري طلبك</string>
+    <string name="tracking_going_to_place">رايح %1$s</string>
+    <string name="tracking_coming_to_you">جاي لك</string>
+    <string name="tracking_arrived">وصل عند العنوان</string>
+    <string name="tracking_distance_km">%1$s كم</string>
+    <string name="tracking_distance_m">%1$d متر</string>
+    <plurals name="tracking_minutes">
+        <item quantity="zero">حوالي %1$d دقيقة</item>
+        <item quantity="one">حوالي دقيقة</item>
+        <item quantity="two">حوالي دقيقتين</item>
+        <item quantity="few">حوالي %1$d دقايق</item>
+        <item quantity="many">حوالي %1$d دقيقة</item>
+        <item quantity="other">حوالي %1$d دقيقة</item>
+    </plurals>
+    <string name="tracking_waiting_position">مستنيين مكان المندوب</string>
+    <string name="tracking_lost">الإشارة مقطوعة. ده آخر مكان معروف للمندوب</string>
+    <string name="tracking_connecting">بنوصل للمندوب</string>
+    <string name="tracking_down">الاتصال اتقطع، وبنحاول تاني لوحدنا</string>
+    <string name="tracking_replaced">المتابعة مفتوحة على شاشة تانية</string>
+    <string name="tracking_card_label">مندوبك</string>
 </resources>

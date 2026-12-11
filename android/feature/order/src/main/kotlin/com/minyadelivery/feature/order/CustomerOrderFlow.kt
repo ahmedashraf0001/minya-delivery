@@ -36,6 +36,8 @@ import com.minyadelivery.core.domain.OrderDetail
 import com.minyadelivery.core.domain.OrderDraft
 import com.minyadelivery.core.domain.OrderDraftStore
 import com.minyadelivery.core.domain.OrderSummary
+import com.minyadelivery.core.domain.tracking.CourierTracker
+import com.minyadelivery.core.domain.tracking.StreetRouterSource
 import java.util.UUID
 
 private enum class OrderRoute {
@@ -52,6 +54,8 @@ fun CustomerOrderFlow(
     orderApi: OrderApi,
     draftStore: OrderDraftStore,
     modifier: Modifier = Modifier,
+    courierTracker: CourierTracker? = null,
+    streetRouterSource: StreetRouterSource? = null,
 ) {
     val resources = LocalResources.current
     var route by rememberSaveable { mutableStateOf(OrderRoute.HOME) }
@@ -252,6 +256,8 @@ fun CustomerOrderFlow(
                                 orderId = id,
                                 orderApi = orderApi,
                                 initialNotice = detailNotice,
+                                courierTracker = courierTracker,
+                                streetRouterSource = streetRouterSource,
                             ) as T
                     },
                 )

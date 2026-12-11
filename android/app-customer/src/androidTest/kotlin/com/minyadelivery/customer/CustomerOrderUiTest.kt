@@ -1,5 +1,10 @@
 package com.minyadelivery.customer
 
+import com.minyadelivery.core.domain.tracking.CourierFix
+import com.minyadelivery.core.domain.tracking.TrackingLink
+import com.minyadelivery.core.domain.tracking.TripPlanner
+import com.minyadelivery.core.map.AssetStreetRouterSource
+import com.minyadelivery.feature.order.CourierTrackingUi
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -680,6 +685,42 @@ class CustomerOrderUiTest {
             selectedAddressId = addr.id,
         )
 
+        // Live tracking: the courier on the way to the customer, along real streets of the bundled map.
+        val trackOrder = sampleOrderDetail(state = OrderState.ON_THE_WAY, courierName = "كريم", allowedActions = emptyList())
+        val nowMs = System.currentTimeMillis()
+        val trackFixes = listOf(
+            CourierFix(nowMs - 9_000, GeoPoint(30.50990, 31.34380), 60, 5.5, 5),
+            CourierFix(nowMs - 7_000, GeoPoint(30.51010, 31.34420), 60, 5.5, 5),
+            CourierFix(nowMs - 5_000, GeoPoint(30.51030, 31.34460), 60, 5.5, 5),
+        )
+        val trackRouter = runBlocking {
+            AssetStreetRouterSource(InstrumentationRegistry.getInstrumentation().targetContext).router()
+        }
+        val trackStop = TripPlanner.nextStop(trackOrder.state, trackOrder.purchasePoint, trackOrder.addressPoint)!!
+        val trackTrip = trackRouter?.let { TripPlanner.plan(it, trackFixes.last().point, trackStop) }
+        val liveTracking = CourierTrackingUi(
+            link = TrackingLink.LIVE,
+            fixes = trackFixes,
+            fixesVersion = 1,
+            fixesReceivedAtMs = nowMs,
+            trip = trackTrip,
+            progress = trackTrip?.let { TripPlanner.progress(it, trackFixes.last().point, svc.courierSpeedKmh) },
+        )
+        fun trackingScreen(order: OrderDetail, tracking: CourierTrackingUi): @Composable () -> Unit = {
+            OrderDetailContent(
+                state = OrderDetailUiState(order = order, isLoading = false, tracking = tracking),
+                onBack = {},
+                onRefresh = {},
+                onAnswerChanged = {},
+                onSubmitAnswer = {},
+                onApprovePrice = {},
+                onRequestCancel = {},
+                onDismissCancelDialog = {},
+                onConfirmCancel = {},
+                onOrderAgain = {},
+            )
+        }
+
         val screens: List<Pair<String, @Composable () -> Unit>> = listOf(
             "order-home" to {
                 CustomerOrderHomeContent(
@@ -1011,6 +1052,13 @@ class CustomerOrderUiTest {
                     onOrderAgain = {},
                 )
             },
+            "order-track-live" to trackingScreen(trackOrder, liveTracking),
+            "order-track-waiting" to trackingScreen(
+                trackOrder.copy(state = OrderState.ACCEPTED, amountDuePiastres = null),
+                CourierTrackingUi(link = TrackingLink.LIVE),
+            ),
+            "order-track-lost" to trackingScreen(trackOrder, liveTracking.copy(lost = true)),
+            "order-track-arrived" to trackingScreen(trackOrder.copy(state = OrderState.ARRIVED), liveTracking),
             "order-my-orders" to {
                 MyOrdersContent(
                     state = MyOrdersUiState(orders = sampleOrders(), isLoading = false),
@@ -1066,6 +1114,10 @@ class CustomerOrderUiTest {
             "order-detail-price",
             "order-detail-unavailable",
             "order-detail-cancelled",
+            "order-track-live",
+            "order-track-waiting",
+            "order-track-lost",
+            "order-track-arrived",
         )
         val modes = listOf("normal", "360dp", "largest")
         for (mode in modes) {

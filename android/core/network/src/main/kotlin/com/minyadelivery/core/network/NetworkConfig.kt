@@ -80,6 +80,12 @@ class MinyaNetworkStack(
         uploadHttpClient = httpClient,
         logger = logger,
     )
+
+    /** The customer's live link to their courier, through the same HTTP client. */
+    fun createCourierTracker(apiClient: MinyaApiClient): MinyaCourierTracker = MinyaCourierTracker(
+        tickets = ApiRealtimeTicketSource(apiClient),
+        opener = OkHttpRealtimeSocketOpener(config.apiBaseUrl, httpClient),
+    )
 }
 
 @OptIn(ExperimentalSerializationApi::class)

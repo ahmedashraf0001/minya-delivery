@@ -30,6 +30,8 @@ import com.minyadelivery.feature.auth.AuthScreen
 import com.minyadelivery.feature.auth.AuthViewModel
 import com.minyadelivery.feature.auth.RoleCheckScreen
 import com.minyadelivery.feature.auth.RoleCheckViewModel
+import com.minyadelivery.core.domain.tracking.CourierTracker
+import com.minyadelivery.core.domain.tracking.StreetRouterSource
 import kotlinx.coroutines.flow.Flow
 
 class CustomerMainActivity : ComponentActivity() {
@@ -42,6 +44,8 @@ class CustomerMainActivity : ComponentActivity() {
                 authRepository = container.authRepository,
                 orderApi = container.orderApi,
                 draftStore = container.draftStore,
+                courierTracker = container.courierTracker,
+                streetRouterSource = container.streetRouterSource,
             )
         }
     }
@@ -75,6 +79,8 @@ fun CustomerAppRoot(
     orderApi: OrderApi,
     draftStore: OrderDraftStore,
     networkReturnFlow: Flow<Unit>? = null,
+    courierTracker: CourierTracker? = null,
+    streetRouterSource: StreetRouterSource? = null,
 ) {
     LaunchedEffect(authRepository) {
         authRepository.verifySessionRole()
@@ -116,6 +122,8 @@ fun CustomerAppRoot(
                                 authRepository = authRepository,
                                 orderApi = orderApi,
                                 draftStore = owner.draftStore,
+                                courierTracker = courierTracker,
+                                streetRouterSource = streetRouterSource,
                             )
                         }
                     }

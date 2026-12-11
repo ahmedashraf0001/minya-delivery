@@ -9,6 +9,9 @@ import com.minyadelivery.core.domain.AuthRepository
 import com.minyadelivery.core.domain.OrderApi
 import com.minyadelivery.core.domain.OrderDraftStore
 import com.minyadelivery.core.domain.UserRole
+import com.minyadelivery.core.domain.tracking.CourierTracker
+import com.minyadelivery.core.domain.tracking.StreetRouterSource
+import com.minyadelivery.core.map.AssetStreetRouterSource
 import com.minyadelivery.core.network.ApiConfig
 import com.minyadelivery.core.network.MinyaApiClient
 import com.minyadelivery.core.network.MinyaNetworkStack
@@ -18,6 +21,8 @@ interface CustomerAppDependencies {
     val apiClient: MinyaApiClient
     val orderApi: OrderApi
     val draftStore: OrderDraftStore
+    val courierTracker: CourierTracker?
+    val streetRouterSource: StreetRouterSource?
 }
 
 class CustomerAppContainer(context: Context) : CustomerAppDependencies {
@@ -43,6 +48,8 @@ class CustomerAppContainer(context: Context) : CustomerAppDependencies {
     override val authRepository: AuthRepository = sessionManager
     override val apiClient: MinyaApiClient = networkStack.createApiClient(sessionManager)
     override val orderApi: OrderApi = networkStack.createOrderClient(apiClient)
+    override val courierTracker: CourierTracker = networkStack.createCourierTracker(apiClient)
+    override val streetRouterSource: StreetRouterSource = AssetStreetRouterSource(context)
 }
 
 class CustomerApplication : Application() {

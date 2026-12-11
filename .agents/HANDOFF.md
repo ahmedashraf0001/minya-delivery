@@ -10,7 +10,15 @@
 - Local stack: `npm run db:start` at the root (Docker Desktop must run). The hook secret is in the ignored `supabase/.env.local`.
 
 ## Next
-1. `P2-android-track`: live tracking in the customer app.
+1. `P2-android-track`: code is on branch `claude/android-track`, not merged. Still to do on the owner's machine:
+   `./gradlew connectedDebugAndroidTest` (adds screenshots `order-track-live|waiting|lost|arrived`), look at them,
+   one run against the local stack with a courier sending positions, then Sonnet review of
+   `core/network/.../MinyaCourierTracker.kt` and `OrderDetailViewModel` tracking, then merge.
+   What it is: order screen in states accepted..arrived shows the flat live map on top and the order in a sheet;
+   one card says who, where to, distance and "حوالي N دقايق" (street distance / `courier_speed_kmh`).
+   Ticket + WebSocket per `docs/REALTIME_PROTOCOL.md` client rules; `evt` triggers a refetch; `lost` greys the rider.
+   Street routing is a Kotlin port of the dashboard's router (`core/domain/.../tracking`). The rider uses the
+   sprite sheets of `map/sprites`. All maps are now flat, north up (pitch 0), as the visual rules say.
 2. `P2-android-courier`: offers, steps, price, camera that follows; brief not written yet.
 3. Payments, courier float and settlements (phase 4) wait for the owner's answers below.
 
@@ -20,6 +28,8 @@
 - The server does not report a courier's float, so the dashboard does not show it.
 
 ## How work runs
+- Cloud sessions: environment "minya-delivery" allows dl.google.com for the Android SDK; no KVM there, so no emulator.
+  `android/gradlew` had no exec bit; it is set now.
 - agy has only Gemini Hydrogen (2026-12-11): light tasks go there, Claude does the heavy ones itself (owner).
 - One heavy thing at a time on this machine: never the emulator and the database or the live test together.
 - Claude writes `.agents/briefs/<id>-body.txt` and dispatches through the `agy-relay` MCP. Pass `model`, `effort` and `forceModel: true`: without it a used-up Gemini quota silently switches the run to Claude Sonnet.
