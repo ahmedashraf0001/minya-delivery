@@ -14,6 +14,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 abstract class CopyBundledMapAssetsTask : DefaultTask() {
@@ -47,9 +48,10 @@ abstract class CopyBundledMapAssetsTask : DefaultTask() {
         styleFile.get().asFile.copyTo(File(outRoot, "style.json"), overwrite = true)
 
         val srcData = dataDir.get().asFile
-        listOf("town.geojson", "buildings.geojson").forEach { name ->
+        listOf("town.geojson", "street-graph.json", "trees.json").forEach { name ->
             val src = File(srcData, name)
-            if (src.isFile) {
+            if (!src.isFile) throw GradleException("map data missing: ${src.path} (build it in map/, see map/README.md)")
+            run {
                 val dst = File(outRoot, "data/$name")
                 dst.parentFile?.mkdirs()
                 src.copyTo(dst, overwrite = true)
@@ -64,9 +66,11 @@ abstract class CopyBundledMapAssetsTask : DefaultTask() {
             f.copyTo(dst, overwrite = true)
         }
 
+        // The map's own icons, and the two looks of the rider that an app shows about one courier.
+        val pictures = Regex("""sprite.*\.(png|json)|couriers\.json|rider-(free|lost|shadow).*\.webp""")
         val srcSprites = spritesDir.get().asFile
         srcSprites.listFiles().orEmpty()
-            .filter { it.isFile && it.name.startsWith("sprite") && (it.extension == "png" || it.extension == "json") }
+            .filter { it.isFile && pictures.matches(it.name) }
             .forEach { f ->
                 val dst = File(outRoot, "sprites/${f.name}")
                 dst.parentFile?.mkdirs()
@@ -133,6 +137,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
 
     implementation(libs.maplibre.android)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit4)
 }

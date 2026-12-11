@@ -1,0 +1,26 @@
+TASK P2-android-courier
+
+GOAL
+A courier on shift gets an offer, accepts it, buys, delivers and collects, step by step on the approved flat map, while their position reaches the hub.
+
+READ FIRST
+docs/VISUAL_RULES.md (Map, Live map, Motion), docs/ORDER_STATES.md (every courier transition and its guard), docs/REALTIME_PROTOCOL.md (courier role: loc frames, cfg intervals, offline buffer of 20 points, close codes), docs/PLAN.md lines on the courier app, offline-first (Room + WorkManager) and the location foreground service,
+supabase/migrations/20261210000004_dispatch.sql (api.courier_current_offer, api.courier_current_order), edge/src/index.ts (/v1/courier/current, /v1/shifts/start|end, /v1/orders/:id/commands, /v1/uploads, /v1/realtime/ticket).
+Existing code to reuse, never copy: android/core/domain/tracking (router, motion, follow camera, trip line), android/core/map (LiveTripMap, BundledTown), android/core/network (client, LiveOrderClient for ticket and socket rules), feature/order PhotoProcessor, android/app-courier (sign-in, shift).
+The look: design/explore/shots/a-04a-offer.png, a-04b-offer-details.png (offer), the customer tracking screen for map, camera and sheet style.
+
+ALLOWED PATHS: android/**.
+
+REQUIRED
+1. feature/courier module. CourierApi in core/domain, implemented in core/network: current (offer and order), the courier commands of ORDER_STATES (accept_offer, decline_offer, arrive_at_source, enter_price, mark_purchased with receipt photo, start_delivery, arrive_at_customer, mark_delivered with collected amount, mark_unavailable, mark_refused, mark_failed), uploads. Idempotency-Key per press, kept until the server answers. Typed errors.
+2. Shift: the off-shift screen gets «ابدأ الوردية» (/v1/shifts/start, asks for fine location first), and on shift a «إنهاء الوردية» (/v1/shifts/end, refused by the server while an order is open: say so). On shift: a location foreground service (type location, visible notification) started only from the open app when the shift starts, stopped when it ends. No ACCESS_BACKGROUND_LOCATION. It sends loc frames at the cfg intervals (busy, free, idle) over one courier socket, keeps the newest 20 points while offline and sends them on reconnect.
+3. Offer screen as a-04a/b: delivery fee large, seconds left with a draining bar from offer_expires_at (server time, corrected by the Date header), place and distance, details fold, accept, decline. Expired: closes by itself with a short message. Arrives through the evt frame and a refetch of /v1/courier/current; polling every 20 s when the socket is down.
+4. Order screen: map with the courier's own position (follow camera, touching stops it, one button brings it back), the street route to the shop before purchase and to the customer after, no straight line when there is no route. A sheet with the current step and one main button for the next allowed action only (from allowed_actions, never guessed). Call the customer (dialer). Customer's name and phone only while the server shows them.
+5. Price: enter the real price before buying. Over the approved budget: "مستني موافقة الزبون", no purchase button until the order says approved. Receipt photo is required for mark_purchased (camera or gallery, resized with PhotoProcessor).
+6. Delivery: amount due shown large; mark_delivered sends the collected amount; refused, unavailable and failed go through a confirm with a reason. After delivered: back to waiting on shift.
+7. Commands that wait for the network show "في انتظار الإرسال", never as done. Price approval and delivery always wait for the server's answer.
+8. Debug only: a LookActivity in app-courier/src/debug like the customer app's (scenes: offer, to_shop, price_pending, to_customer, arrived), started by android/scripts/look.sh with APP=courier.
+
+TESTS: unit tests for the command queue (idempotency key kept across retries, order kept), offer countdown with a skewed clock, location buffer (20 newest), allowed_actions to main button. UI test: offer to delivered against a fake API. Screenshots of every step in normal, 360dp and largest font through look.sh, and a 20 s film of the order screen.
+
+ENVIRONMENT, GATES: as in P2-android-order-body.txt. The emulator and the database never run together.

@@ -59,8 +59,7 @@ data class MapPointMarker(
 )
 
 /**
- * Offline 3D town map displaying one or more fixed points (shop diamond, customer circle).
- * Tilted per VISUAL_RULES (52° overview, 55° close), attribution always visible.
+ * The town map with one or more fixed points (shop diamond, customer circle). Flat, north up.
  */
 @Composable
 fun MinyaPointsMap(
@@ -70,7 +69,6 @@ fun MinyaPointsMap(
 ) {
     val context = LocalContext.current
     val initialCenter = points.firstOrNull()?.point ?: BundledMapStyle.MINYA_CENTER
-    val pitch = if (closeUp) BundledMapStyle.CLOSE_PITCH else BundledMapStyle.OVERVIEW_PITCH
     val zoom = if (closeUp) BundledMapStyle.CLOSE_ZOOM else BundledMapStyle.OVERVIEW_ZOOM
 
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -80,13 +78,12 @@ fun MinyaPointsMap(
         context = context,
         initialCenter = initialCenter,
         initialZoom = zoom,
-        initialPitch = pitch,
         interactive = false,
     ) { map, style ->
         mapRef = map
         styleReady = true
         updatePinsSource(style, points)
-        moveCameraForPoints(map, points, pitch, zoom)
+        moveCameraForPoints(map, points, zoom)
     }
 
     LaunchedEffect(points, styleReady) {
@@ -94,7 +91,7 @@ fun MinyaPointsMap(
         val style = map.style ?: return@LaunchedEffect
         if (styleReady) {
             updatePinsSource(style, points)
-            moveCameraForPoints(map, points, pitch, zoom)
+            moveCameraForPoints(map, points, zoom)
         }
     }
 
@@ -112,7 +109,7 @@ fun MinyaPointsMap(
 }
 
 /**
- * Interactive offline 3D map where the town moves under a fixed center pin.
+ * The town map where the town moves under a fixed center pin.
  * Emits the new center GeoPoint whenever the map camera becomes idle.
  */
 @Composable
@@ -133,7 +130,6 @@ fun MinyaPointPickerMap(
         context = context,
         initialCenter = initialPoint,
         initialZoom = BundledMapStyle.CLOSE_ZOOM,
-        initialPitch = BundledMapStyle.CLOSE_PITCH,
         interactive = true,
     ) { map, _ ->
         mapRef = map
@@ -149,7 +145,6 @@ fun MinyaPointPickerMap(
             val pos = CameraPosition.Builder()
                 .target(LatLng(moveToPoint.lat, moveToPoint.lng))
                 .zoom(BundledMapStyle.CLOSE_ZOOM)
-                .tilt(BundledMapStyle.CLOSE_PITCH)
                 .bearing(0.0)
                 .build()
             map.animateCamera(CameraUpdateFactory.newCameraPosition(pos), 280)
@@ -184,7 +179,7 @@ fun MinyaPointPickerMap(
 }
 
 @Composable
-private fun MapAttributionBadge(modifier: Modifier = Modifier) {
+internal fun MapAttributionBadge(modifier: Modifier = Modifier) {
     val colors = MinyaTheme.colors
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
@@ -205,11 +200,10 @@ private fun MapAttributionBadge(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun rememberOfflineMapView(
+internal fun rememberOfflineMapView(
     context: Context,
     initialCenter: GeoPoint,
     initialZoom: Double,
-    initialPitch: Double,
     interactive: Boolean,
     onStyleReady: (MapLibreMap, Style) -> Unit,
 ): MapView {
@@ -227,14 +221,13 @@ private fun rememberOfflineMapView(
                 CameraPosition.Builder()
                     .target(LatLng(initialCenter.lat, initialCenter.lng))
                     .zoom(initialZoom)
-                    .tilt(initialPitch)
                     .bearing(0.0)
                     .build(),
             )
         MapView(context, options).apply {
             onCreate(null)
             getMapAsync { map ->
-                map.setMaxPitchPreference(BundledMapStyle.MAX_PITCH)
+                map.setMaxPitchPreference(0.0)
                 map.uiSettings.apply {
                     isAttributionEnabled = false
                     isLogoEnabled = false
@@ -243,7 +236,7 @@ private fun rememberOfflineMapView(
                     isZoomGesturesEnabled = interactive
                     isDoubleTapGesturesEnabled = interactive
                     isQuickZoomGesturesEnabled = interactive
-                    isTiltGesturesEnabled = interactive
+                    isTiltGesturesEnabled = false
                     isRotateGesturesEnabled = false
                 }
                 map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
@@ -298,7 +291,6 @@ private fun updatePinsSource(style: Style, points: List<MapPointMarker>) {
 private fun moveCameraForPoints(
     map: MapLibreMap,
     points: List<MapPointMarker>,
-    pitch: Double,
     zoom: Double,
 ) {
     when (points.size) {
@@ -306,7 +298,6 @@ private fun moveCameraForPoints(
             val pos = CameraPosition.Builder()
                 .target(LatLng(BundledMapStyle.MINYA_CENTER.lat, BundledMapStyle.MINYA_CENTER.lng))
                 .zoom(zoom)
-                .tilt(pitch)
                 .bearing(0.0)
                 .build()
             map.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
@@ -317,7 +308,6 @@ private fun moveCameraForPoints(
             val pos = CameraPosition.Builder()
                 .target(LatLng(pt.lat, pt.lng))
                 .zoom(BundledMapStyle.CLOSE_ZOOM)
-                .tilt(BundledMapStyle.CLOSE_PITCH)
                 .bearing(0.0)
                 .build()
             map.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
@@ -331,7 +321,6 @@ private fun moveCameraForPoints(
             val pos = CameraPosition.Builder()
                 .target(center)
                 .zoom(BundledMapStyle.OVERVIEW_ZOOM)
-                .tilt(BundledMapStyle.OVERVIEW_PITCH)
                 .bearing(0.0)
                 .build()
             map.moveCamera(CameraUpdateFactory.newCameraPosition(pos))

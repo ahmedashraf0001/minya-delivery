@@ -62,6 +62,18 @@ data class MinyaIllustrationColors(
     val cutout: Color = Color(0xFFF2EDE1),
 )
 
+/** Things drawn over the town map; the map's own colours are in map/style.json. */
+@Immutable
+data class MinyaMapColors(
+    val trail: Color = Color(0xFF17908A),
+    val lost: Color = Color(0xFF7A817E),
+    val treeShadow: Color = Color(0x213C5032),
+    val treeCrown: Color = Color(0xFFA9C793),
+    val treeTop: Color = Color(0xFFBCD6A7),
+    val otherTreeCrown: Color = Color(0xFFB7D0A0),
+    val otherTreeTop: Color = Color(0xFFC8DDB4),
+)
+
 object MinyaSpacing {
     val s4 = 4.dp
     val s8 = 8.dp

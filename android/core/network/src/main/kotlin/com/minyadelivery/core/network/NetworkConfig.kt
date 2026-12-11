@@ -80,6 +80,9 @@ class MinyaNetworkStack(
         uploadHttpClient = httpClient,
         logger = logger,
     )
+
+    fun createLiveOrderClient(apiClient: MinyaApiClient): LiveOrderClient =
+        LiveOrderClient(apiClient = apiClient, httpClient = httpClient, config = config)
 }
 
 @OptIn(ExperimentalSerializationApi::class)

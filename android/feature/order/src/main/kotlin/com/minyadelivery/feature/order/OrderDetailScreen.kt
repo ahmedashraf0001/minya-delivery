@@ -60,6 +60,8 @@ import com.minyadelivery.core.domain.OrderDetail
 import com.minyadelivery.core.domain.OrderPhoto
 import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.PhoneRules
+import com.minyadelivery.core.domain.tracking.hasCourierOnMap
+import com.minyadelivery.core.map.BundledTown
 import com.minyadelivery.core.map.MapPinKind
 import com.minyadelivery.core.map.MapPointMarker
 import com.minyadelivery.core.map.MinyaPointsMap
@@ -71,31 +73,69 @@ import kotlinx.coroutines.withContext
 @Composable
 fun OrderDetailScreen(
     viewModel: OrderDetailViewModel,
+    trackingViewModel: OrderTrackingViewModel,
+    town: BundledTown,
     onBack: () -> Unit,
     onOrderAgain: (OrderDetail) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val tracking by trackingViewModel.uiState.collectAsStateWithLifecycle()
+    val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     BackHandler(onBack = onBack)
 
-    DisposableEffect(lifecycleOwner, viewModel) {
+    LaunchedEffect(state.order) { state.order?.let(trackingViewModel::onOrder) }
+    LaunchedEffect(viewModel, trackingViewModel) {
+        trackingViewModel.orderChanges.collect { viewModel.refreshNow() }
+    }
+
+    DisposableEffect(lifecycleOwner, viewModel, trackingViewModel) {
+        val setVisible = { visible: Boolean ->
+            viewModel.setVisible(visible)
+            trackingViewModel.setVisible(visible)
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> viewModel.setVisible(true)
-                Lifecycle.Event.ON_STOP -> viewModel.setVisible(false)
+                Lifecycle.Event.ON_START -> setVisible(true)
+                Lifecycle.Event.ON_STOP -> setVisible(false)
                 else -> Unit
             }
         }
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            viewModel.setVisible(true)
+            setVisible(true)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.setVisible(false)
+            setVisible(false)
         }
+    }
+
+    val order = state.order
+    if (order != null && order.showsTracking) {
+        OrderTrackingContent(
+            order = order,
+            state = tracking,
+            motion = trackingViewModel.motion,
+            steadyClockMs = trackingViewModel.steadyClockMs,
+            town = town,
+            notice = state.error?.let { OrderCopy.mapApiError(resources, it, order.paymentState.hasMoneyMoved).title }
+                ?: state.infoNotice?.let { OrderCopy.noticeText(resources, it) },
+            isCancelling = state.isSubmittingCommand,
+            onBack = onBack,
+            onRequestCancel = viewModel::onRequestCancel,
+            modifier = modifier,
+        )
+        if (state.showCancelDialog) {
+            CancelOrderDialog(
+                moneyNotice = OrderCopy.cancelMoneyNotice(resources, order.paymentState),
+                onConfirm = viewModel::onConfirmCancel,
+                onDismiss = viewModel::onDismissCancelDialog,
+            )
+        }
+        return
     }
 
     OrderDetailContent(
@@ -112,6 +152,10 @@ fun OrderDetailScreen(
         modifier = modifier,
     )
 }
+
+/** A price that waits for the customer's answer comes before the map. */
+private val OrderDetail.showsTracking: Boolean
+    get() = state.hasCourierOnMap && state != OrderState.PRICE_PENDING
 
 @Composable
 fun OrderDetailContent(
@@ -269,6 +313,14 @@ fun OrderDetailContent(
                     style = MinyaTheme.typography.body,
                     color = colors.ink2,
                 )
+                if (order.state == OrderState.DELIVERED) {
+                    Text(
+                        text = MoneyFormatter.formatEgp(order.displayTotalPiastres),
+                        style = MinyaTheme.typography.largeNumber,
+                        color = colors.ink,
+                        modifier = Modifier.testTag("delivered_total"),
+                    )
+                }
             }
 
             // Clarification question & reply (server-driven via needsClarification & allowed_actions)
@@ -425,7 +477,7 @@ fun OrderDetailContent(
                 OrderPhotosStrip(photos = order.photos)
             }
 
-            // Bundled 3D town map when points are present
+            // The town map when points are present
             val markers = buildList {
                 order.purchasePoint?.let {
                     add(MapPointMarker(point = it, kind = MapPinKind.SHOP, label = order.purchasePlaceText))
@@ -476,7 +528,7 @@ fun OrderDetailContent(
                     value = MoneyFormatter.formatEgp(order.deliveryFeePiastres),
                 )
                 val amountDue = order.amountDuePiastres
-                if (amountDue != null) {
+                if (amountDue != null && !order.state.isTerminal) {
                     FactRow(
                         label = stringResource(R.string.order_detail_amount_due),
                         value = MoneyFormatter.formatEgp(amountDue),

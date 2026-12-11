@@ -10,8 +10,8 @@
 - Local stack: `npm run db:start` at the root (Docker Desktop must run). The hook secret is in the ignored `supabase/.env.local`.
 
 ## Next
-1. `P2-android-track`: live tracking in the customer app.
-2. `P2-android-courier`: offers, steps, price, camera that follows; brief not written yet.
+1. `P2-android-courier`: brief `.agents/briefs/P2-android-courier-body.txt` (shift start/end, location service, offer, steps, price + receipt, delivery, offline queue, debug LookActivity). Not started.
+2. Track (customer) is done. Seen on the emulator; open polish: at the largest font the sheet leaves little map and the rider sits near its edge; «حوالي 4 د» puts «د» apart from the number.
 3. Payments, courier float and settlements (phase 4) wait for the owner's answers below.
 
 ## Known gaps
@@ -20,6 +20,7 @@
 - The server does not report a courier's float, so the dashboard does not show it.
 
 ## How work runs
+- See the app without a server: `android/scripts/look.sh` (run `look.sh emulator` as a background task, then `wait`, `install`, `shot <scene>`, `film`, `size 360dp|largest|normal`). It opens the debug-only LookActivity, which replays a ride on the real map, and saves screenshot, visible texts, errors and frame times in `.agents/runs/look/`. Emulator frame times are not phone frame times.
 - agy has only Gemini Hydrogen (2026-12-11): light tasks go there, Claude does the heavy ones itself (owner).
 - One heavy thing at a time on this machine: never the emulator and the database or the live test together.
 - Claude writes `.agents/briefs/<id>-body.txt` and dispatches through the `agy-relay` MCP. Pass `model`, `effort` and `forceModel: true`: without it a used-up Gemini quota silently switches the run to Claude Sonnet.

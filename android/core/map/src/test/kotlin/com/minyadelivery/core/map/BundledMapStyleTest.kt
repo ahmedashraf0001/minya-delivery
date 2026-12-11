@@ -14,8 +14,7 @@ class BundledMapStyleTest {
               "sprite": "./sprites/sprite",
               "glyphs": "./glyphs/{fontstack}/{range}.pbf",
               "sources": {
-                "town": { "type": "geojson", "data": "./data/town.geojson" },
-                "buildings": { "type": "geojson", "data": "./data/buildings.geojson" }
+                "town": { "type": "geojson", "data": "./data/town.geojson" }
               }
             }
         """.trimIndent()
@@ -25,7 +24,6 @@ class BundledMapStyleTest {
         assertTrue(rewritten.contains("\"asset://map/sprites/sprite\""))
         assertTrue(rewritten.contains("\"asset://map/glyphs/{fontstack}/{range}.pbf\""))
         assertTrue(rewritten.contains("\"asset://map/data/town.geojson\""))
-        assertTrue(rewritten.contains("\"asset://map/data/buildings.geojson\""))
         assertFalse("Style must be strictly offline", rewritten.contains("http://"))
         assertFalse("Style must be strictly offline", rewritten.contains("https://"))
     }

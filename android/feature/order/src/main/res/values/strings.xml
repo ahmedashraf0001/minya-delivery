@@ -62,6 +62,32 @@
     <string name="order_my_orders_empty_body">اكتب أي حاجة محتاجها من منيا القمح، بنراجع طلبك ومندوب بيشتريها ويوصلها لحد الباب.</string>
 
     <!-- OrderDetailScreen -->
+    <string name="order_track_back_cd">رجوع</string>
+    <string name="order_track_map_cd">خريطة مكان %1$s لحظة بلحظة</string>
+    <string name="order_track_home_label">عنوانك</string>
+    <string name="order_track_shop_label">مكان الشراء</string>
+    <string name="order_track_follow">تابع %1$s</string>
+    <string name="order_track_more">تفاصيل الطلب</string>
+    <string name="order_track_less">إخفاء التفاصيل</string>
+    <string name="order_track_about">حوالي</string>
+    <string name="order_track_minutes_short">د</string>
+    <string name="order_track_to_shop">%1$s رايح يشتري</string>
+    <string name="order_track_at_shop">%1$s بيشتري طلبك</string>
+    <string name="order_track_to_you">%1$s في الطريق ليك</string>
+    <string name="order_track_arrived">%1$s عند الباب</string>
+    <string name="order_track_arrived_short">وصل</string>
+    <plurals name="order_track_lost">
+        <item quantity="zero">إشارة %2$s مقطوعة</item>
+        <item quantity="one">آخر ظهور لـ%2$s من دقيقة</item>
+        <item quantity="two">آخر ظهور لـ%2$s من دقيقتين</item>
+        <item quantity="few">آخر ظهور لـ%2$s من %1$d دقايق</item>
+        <item quantity="many">آخر ظهور لـ%2$s من %1$d دقيقة</item>
+        <item quantity="other">آخر ظهور لـ%2$s من %1$d دقيقة</item>
+    </plurals>
+    <string name="order_track_waiting_position">مستنيين مكان %1$s على الخريطة</string>
+    <string name="order_track_pay_now">هتدفع</string>
+    <string name="order_track_call">اتصل بـ%1$s</string>
+    <string name="order_track_courier_phone">رقم المندوب</string>
     <string name="order_detail_title">متابعة الطلب</string>
     <string name="order_detail_loading">بنجيب تفاصيل طلبك…</string>
     <string name="order_detail_refresh">تحديث الطلب</string>

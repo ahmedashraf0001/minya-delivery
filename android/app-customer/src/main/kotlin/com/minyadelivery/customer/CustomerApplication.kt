@@ -9,6 +9,8 @@ import com.minyadelivery.core.domain.AuthRepository
 import com.minyadelivery.core.domain.OrderApi
 import com.minyadelivery.core.domain.OrderDraftStore
 import com.minyadelivery.core.domain.UserRole
+import com.minyadelivery.core.domain.tracking.OrderLive
+import com.minyadelivery.core.map.BundledTown
 import com.minyadelivery.core.network.ApiConfig
 import com.minyadelivery.core.network.MinyaApiClient
 import com.minyadelivery.core.network.MinyaNetworkStack
@@ -17,6 +19,8 @@ interface CustomerAppDependencies {
     val authRepository: AuthRepository
     val apiClient: MinyaApiClient
     val orderApi: OrderApi
+    val orderLive: OrderLive
+    val town: BundledTown
     val draftStore: OrderDraftStore
 }
 
@@ -43,6 +47,8 @@ class CustomerAppContainer(context: Context) : CustomerAppDependencies {
     override val authRepository: AuthRepository = sessionManager
     override val apiClient: MinyaApiClient = networkStack.createApiClient(sessionManager)
     override val orderApi: OrderApi = networkStack.createOrderClient(apiClient)
+    override val orderLive: OrderLive = networkStack.createLiveOrderClient(apiClient)
+    override val town = BundledTown(context)
 }
 
 class CustomerApplication : Application() {

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +64,9 @@ import com.minyadelivery.core.domain.ServiceInfo
 import com.minyadelivery.core.domain.SessionState
 import com.minyadelivery.core.domain.UploadSlot
 import com.minyadelivery.core.domain.UserRole
+import com.minyadelivery.core.domain.tracking.OrderLive
 import com.minyadelivery.core.map.BundledMapStyle
+import com.minyadelivery.core.map.BundledTown
 import com.minyadelivery.core.map.MapPinKind
 import com.minyadelivery.core.map.MinyaPointPickerMap
 import com.minyadelivery.feature.order.AddressScreenMode
@@ -81,12 +84,14 @@ import com.minyadelivery.feature.order.OrderDetailUiState
 import com.minyadelivery.feature.order.OrderDetailViewModel
 import com.minyadelivery.feature.order.OrderRequestContent
 import com.minyadelivery.feature.order.OrderRequestUiState
+import com.minyadelivery.feature.order.OrderTrackingViewModel
 import com.minyadelivery.feature.order.PhotoProcessor
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -405,6 +410,20 @@ internal class FakeOrderApi(
     }
 }
 
+/** A live connection that never says anything. */
+internal val silentLive = OrderLive { emptyFlow() }
+
+internal fun testTown() = BundledTown(InstrumentationRegistry.getInstrumentation().targetContext)
+
+@Composable
+private fun DetailScreen(viewModel: OrderDetailViewModel) {
+    val town = remember { testTown() }
+    val tracking = remember {
+        OrderTrackingViewModel("order", silentLive, { 18.0 }, town::streets, android.os.SystemClock::elapsedRealtime)
+    }
+    OrderDetailScreen(viewModel, tracking, town, onBack = {}, onOrderAgain = {})
+}
+
 @RunWith(AndroidJUnit4::class)
 class CustomerOrderUiTest {
 
@@ -427,6 +446,8 @@ class CustomerOrderUiTest {
                 CustomerOrderFlow(
                     authRepository = FakeSignedInCustomerAuthRepository(),
                     orderApi = api,
+                    orderLive = silentLive,
+                    town = testTown(),
                     draftStore = draftStore,
                 )
             }
@@ -482,7 +503,7 @@ class CustomerOrderUiTest {
         val vm = OrderDetailViewModel(orderId = orderId, orderApi = api, pollIntervalMs = 60_000L)
         composeRule.setContent {
             MinyaTheme {
-                OrderDetailScreen(viewModel = vm, onBack = {}, onOrderAgain = {})
+                DetailScreen(vm)
             }
         }
 
@@ -515,7 +536,7 @@ class CustomerOrderUiTest {
         val vmApprove = OrderDetailViewModel(orderId = approveId, orderApi = apiApprove, pollIntervalMs = 60_000L)
         composeRule.setContent {
             MinyaTheme {
-                OrderDetailScreen(viewModel = vmApprove, onBack = {}, onOrderAgain = {})
+                DetailScreen(vmApprove)
             }
         }
 
@@ -548,7 +569,7 @@ class CustomerOrderUiTest {
         val vmRefuse = OrderDetailViewModel(orderId = refuseId, orderApi = apiRefuse, pollIntervalMs = 60_000L)
         composeRule.setContent {
             MinyaTheme {
-                OrderDetailScreen(viewModel = vmRefuse, onBack = {}, onOrderAgain = {})
+                DetailScreen(vmRefuse)
             }
         }
 
@@ -574,6 +595,8 @@ class CustomerOrderUiTest {
                 CustomerOrderFlow(
                     authRepository = FakeSignedInCustomerAuthRepository(),
                     orderApi = api,
+                    orderLive = silentLive,
+                    town = testTown(),
                     draftStore = InMemoryOrderDraftStore(),
                 )
             }
@@ -594,6 +617,8 @@ class CustomerOrderUiTest {
                 CustomerOrderFlow(
                     authRepository = FakeSignedInCustomerAuthRepository(),
                     orderApi = api,
+                    orderLive = silentLive,
+                    town = testTown(),
                     draftStore = draftStore,
                 )
             }

@@ -150,6 +150,8 @@ class CustomerSignInUiTest {
             CustomerAppRoot(
                 authRepository = repo,
                 orderApi = orderApi,
+                orderLive = silentLive,
+                town = testTown(),
                 draftStore = draftStore,
             )
         }
@@ -212,6 +214,8 @@ class CustomerSignInUiTest {
             CustomerAppRoot(
                 authRepository = repo,
                 orderApi = FakeOrderApi(),
+                orderLive = silentLive,
+                town = testTown(),
                 draftStore = InMemoryOrderDraftStore(),
                 networkReturnFlow = networkReturn,
             )

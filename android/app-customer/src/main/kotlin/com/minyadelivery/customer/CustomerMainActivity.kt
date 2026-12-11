@@ -26,6 +26,8 @@ import com.minyadelivery.core.domain.OrderApi
 import com.minyadelivery.core.domain.OrderDraftStore
 import com.minyadelivery.core.domain.SessionState
 import com.minyadelivery.core.domain.UserRole
+import com.minyadelivery.core.domain.tracking.OrderLive
+import com.minyadelivery.core.map.BundledTown
 import com.minyadelivery.feature.auth.AuthScreen
 import com.minyadelivery.feature.auth.AuthViewModel
 import com.minyadelivery.feature.auth.RoleCheckScreen
@@ -41,6 +43,8 @@ class CustomerMainActivity : ComponentActivity() {
             CustomerAppRoot(
                 authRepository = container.authRepository,
                 orderApi = container.orderApi,
+                orderLive = container.orderLive,
+                town = container.town,
                 draftStore = container.draftStore,
             )
         }
@@ -73,6 +77,8 @@ class SessionScope : ViewModel() {
 fun CustomerAppRoot(
     authRepository: AuthRepository,
     orderApi: OrderApi,
+    orderLive: OrderLive,
+    town: BundledTown,
     draftStore: OrderDraftStore,
     networkReturnFlow: Flow<Unit>? = null,
 ) {
@@ -115,6 +121,8 @@ fun CustomerAppRoot(
                             CustomerHomeScreen(
                                 authRepository = authRepository,
                                 orderApi = orderApi,
+                                orderLive = orderLive,
+                                town = town,
                                 draftStore = owner.draftStore,
                             )
                         }

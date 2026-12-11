@@ -1,5 +1,6 @@
 package com.minyadelivery.feature.order
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,8 @@ import com.minyadelivery.core.domain.OrderDetail
 import com.minyadelivery.core.domain.OrderDraft
 import com.minyadelivery.core.domain.OrderDraftStore
 import com.minyadelivery.core.domain.OrderSummary
+import com.minyadelivery.core.domain.tracking.OrderLive
+import com.minyadelivery.core.map.BundledTown
 import java.util.UUID
 
 private enum class OrderRoute {
@@ -50,6 +53,8 @@ private enum class OrderRoute {
 fun CustomerOrderFlow(
     authRepository: AuthRepository,
     orderApi: OrderApi,
+    orderLive: OrderLive,
+    town: BundledTown,
     draftStore: OrderDraftStore,
     modifier: Modifier = Modifier,
 ) {
@@ -255,8 +260,24 @@ fun CustomerOrderFlow(
                             ) as T
                     },
                 )
+                val trackingVm: OrderTrackingViewModel = viewModel(
+                    key = "order_tracking_$id",
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                            OrderTrackingViewModel(
+                                orderId = id,
+                                orderLive = orderLive,
+                                courierSpeedKmh = { orderApi.getService().getOrNull()?.courierSpeedKmh },
+                                streets = town::streets,
+                                steadyClockMs = SystemClock::elapsedRealtime,
+                            ) as T
+                    },
+                )
                 OrderDetailScreen(
                     viewModel = detailVm,
+                    trackingViewModel = trackingVm,
+                    town = town,
                     onBack = {
                         homeViewModel.refresh()
                         route = detailReturnRoute

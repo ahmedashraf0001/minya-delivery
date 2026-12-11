@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.LayoutDirection
 private val LocalMinyaColors = staticCompositionLocalOf { MinyaColors() }
 private val LocalMinyaTypography = staticCompositionLocalOf { MinyaTypography() }
 private val LocalMinyaIllustrationColors = staticCompositionLocalOf { MinyaIllustrationColors() }
+private val LocalMinyaMapColors = staticCompositionLocalOf { MinyaMapColors() }
 
 object MinyaTheme {
     val colors: MinyaColors
@@ -29,6 +30,11 @@ object MinyaTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalMinyaIllustrationColors.current
+
+    val mapColors: MinyaMapColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalMinyaMapColors.current
 }
 
 @Composable
