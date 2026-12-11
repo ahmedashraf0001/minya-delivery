@@ -43,3 +43,68 @@ export const createAddressBodySchema = z
 export type CreateAddressInput = z.infer<typeof createAddressBodySchema>;
 
 export const emptyBodySchema = z.object({}).strict();
+
+export const serviceCheckBodySchema = z
+  .object({
+    city_id: uuidSchema,
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+  })
+  .strict();
+
+export type ServiceCheckInput = z.infer<typeof serviceCheckBodySchema>;
+
+export const MAX_ORDER_PHOTO_BYTES = 2 * 1024 * 1024;
+
+export const ORDER_PHOTO_MIME_TO_EXT = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+} as const;
+
+export type OrderPhotoContentType = keyof typeof ORDER_PHOTO_MIME_TO_EXT;
+
+export const createUploadBodySchema = z
+  .object({
+    idempotency_key: uuidSchema,
+    content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
+    size_bytes: z.number().int().min(1).max(MAX_ORDER_PHOTO_BYTES),
+  })
+  .strict();
+
+export type CreateUploadInput = z.infer<typeof createUploadBodySchema>;
+
+const SAFE_ATTACHMENT_PATH_RE =
+  /^orders\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[^/?#\\]+$/i;
+
+export function isSafeAttachmentPath(path: string): boolean {
+  return (
+    path.length > 0 &&
+    path.length <= 300 &&
+    path === path.trim() &&
+    !path.includes("..") &&
+    SAFE_ATTACHMENT_PATH_RE.test(path)
+  );
+}
+
+export function normalizeOrderPoint(
+  value: unknown,
+): { lat: number; lng: number } | null {
+  if (value === null || value === undefined || typeof value !== "object") {
+    return null;
+  }
+  const obj = value as Record<string, unknown>;
+  if (
+    obj.type === "Point" &&
+    Array.isArray(obj.coordinates) &&
+    obj.coordinates.length >= 2 &&
+    typeof obj.coordinates[0] === "number" &&
+    typeof obj.coordinates[1] === "number"
+  ) {
+    return { lat: obj.coordinates[1], lng: obj.coordinates[0] };
+  }
+  if (typeof obj.lat === "number" && typeof obj.lng === "number") {
+    return { lat: obj.lat, lng: obj.lng };
+  }
+  return null;
+}

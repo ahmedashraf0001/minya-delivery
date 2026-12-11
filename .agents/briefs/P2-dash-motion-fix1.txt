@@ -1,0 +1,9 @@
+P2-dash-motion, SECOND RUN. Allowed paths: dashboard/**, map/**. Rules and gates of P2-dash-motion-body.txt. Findings of the review of P2-dash-v2; skip any the motion run already fixed and say so.
+
+D1 App.tsx: Enter on a focused courier card that is not the chosen one sends the order to the previously chosen courier. Enter or Space on a card only chooses that card. Sending happens from the send button, or Enter when focus is not on another control. UI tests: Tab to card 2, Enter, nothing sent and 2 chosen; Enter on the button sends 2; the same for a row under "باقي المناديب".
+D2 mapStore.test.ts: delete the test that only asserts missing names.
+D3 run-ui-tests.mjs: no fixed sleeps before an assertion; wait for the map's moveend, an idle frame or the changed element. Frame budget asserts the p50 of drawing cost with a margin, for the normal and the 4x throttled run, not the raw frame interval of a busy PC. Run test:ui five times in a row, also once with another heavy process running: all pass.
+D4 LiveMap.tsx smooths the same trip twice; once is enough. Effects depend only on what they use.
+D5 OrderRow.tsx: the full request appears once. The map has a role with its label.
+D6 boxesOverlap is tested through the placement it serves. Build scripts hold no branch that only deletes files of older versions.
+D7 dashboard/test/shots is ignored by git through dashboard/.gitignore. .agents/runs/tmp-dash is empty at the end.

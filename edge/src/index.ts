@@ -3,6 +3,7 @@ import {
   CachedJwksProvider,
   SmsRateLimiter,
   WebCryptoJwtSignatureVerifier,
+  handleGetMeRoute,
   handleRealtimeTicketRoute,
   handleSendSmsRoute,
   verifySupabaseToken,
@@ -13,13 +14,18 @@ import {
 } from "./modules/notifications/index.js";
 import {
   PostgrestOrderRepository,
+  SupabaseOrderPhotoStorage,
+  handleCheckServiceZone,
   handleCreateAddress,
   handleCreateOrder,
+  handleCreateUpload,
   handleEndShift,
   handleGetAdminCouriers,
   handleGetAdminQueue,
   handleGetCourierCurrent,
+  handleGetCustomerService,
   handleGetOrder,
+  handleListCustomerAddresses,
   handleListOrders,
   handleOrderCommand,
   handleStartShift,
@@ -97,9 +103,19 @@ async function authenticateRequest(
 
 function buildOrderDeps(env: Env, ctx: ExecutionContext) {
   const repo = new PostgrestOrderRepository(env.SUPABASE_URL, env.SUPABASE_ANON_KEY);
+  const photoStorage = new SupabaseOrderPhotoStorage(
+    env.SUPABASE_URL,
+    env.SUPABASE_SERVICE_ROLE_KEY,
+  );
   const rateLimiter: CommandRateLimiter = {
     async checkLimit(userId: string): Promise<boolean> {
       const outcome = await env.COMMAND_RATE_LIMITER.limit({ key: userId });
+      return outcome.success;
+    },
+  };
+  const uploadRateLimiter: CommandRateLimiter = {
+    async checkLimit(userId: string): Promise<boolean> {
+      const outcome = await env.UPLOAD_RATE_LIMITER.limit({ key: userId });
       return outcome.success;
     },
   };
@@ -118,7 +134,7 @@ function buildOrderDeps(env: Env, ctx: ExecutionContext) {
       );
     },
   };
-  return { repo, rateLimiter, outboxTrigger };
+  return { repo, rateLimiter, outboxTrigger, photoStorage, uploadRateLimiter };
 }
 
 function finalizeResponse(
@@ -193,7 +209,25 @@ export default {
       const orderCmdMatch = ORDER_COMMANDS_RE.exec(pathname);
       const orderByIdMatch = ORDER_BY_ID_RE.exec(pathname);
 
-      if (pathname === "/v1/realtime/ticket") {
+      if (pathname === "/v1/me") {
+        routePattern = "/v1/me";
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(
+              env.READ_RATE_LIMITER,
+              auth.userId,
+            );
+            response =
+              limited ?? (await handleGetMeRoute(auth, env, correlationId));
+          }
+        }
+      } else if (pathname === "/v1/realtime/ticket") {
         routePattern = "/v1/realtime/ticket";
         if (method !== "POST") {
           response = jsonError(405, "method_not_allowed");
@@ -369,8 +403,31 @@ export default {
             );
           }
         }
-      } else if (pathname === "/v1/addresses") {
-        routePattern = "/v1/addresses";
+      } else if (pathname === "/v1/service") {
+        routePattern = "/v1/service";
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(
+              env.READ_RATE_LIMITER,
+              auth.userId,
+            );
+            response =
+              limited ??
+              (await handleGetCustomerService(
+                auth,
+                buildOrderDeps(env, ctx),
+                correlationId,
+              ));
+          }
+        }
+      } else if (pathname === "/v1/service/check") {
+        routePattern = "/v1/service/check";
         if (method !== "POST") {
           response = jsonError(405, "method_not_allowed");
         } else {
@@ -379,12 +436,68 @@ export default {
             response = jsonError(401, "unauthenticated");
           } else {
             userId = auth.userId;
-            response = await handleCreateAddress(
+            const limited = await checkRateLimit(
+              env.READ_RATE_LIMITER,
+              auth.userId,
+            );
+            response =
+              limited ??
+              (await handleCheckServiceZone(
+                request,
+                auth,
+                buildOrderDeps(env, ctx),
+                correlationId,
+              ));
+          }
+        }
+      } else if (pathname === "/v1/uploads") {
+        routePattern = "/v1/uploads";
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            response = await handleCreateUpload(
               request,
               auth,
               buildOrderDeps(env, ctx),
               correlationId,
             );
+          }
+        }
+      } else if (pathname === "/v1/addresses") {
+        routePattern = "/v1/addresses";
+        if (method !== "POST" && method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            if (method === "POST") {
+              response = await handleCreateAddress(
+                request,
+                auth,
+                buildOrderDeps(env, ctx),
+                correlationId,
+              );
+            } else {
+              const limited = await checkRateLimit(
+                env.READ_RATE_LIMITER,
+                auth.userId,
+              );
+              response =
+                limited ??
+                (await handleListCustomerAddresses(
+                  auth,
+                  buildOrderDeps(env, ctx),
+                  correlationId,
+                ));
+            }
           }
         }
       } else if (pathname === "/v1/courier/current") {

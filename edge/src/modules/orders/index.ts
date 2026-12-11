@@ -1,8 +1,12 @@
 export { PostgrestOrderRepository } from "./adapters/postgrest-order-repo.js";
+export { SupabaseOrderPhotoStorage } from "./adapters/supabase-order-photo-storage.js";
 export type {
   CommandRateLimiter,
+  OrderPhotoStorage,
   OrderRepository,
   OutboxTrigger,
+  SignedPhotoUrl,
+  SignedUploadUrl,
 } from "./application/ports.js";
 export {
   DatabaseRpcError,
@@ -11,13 +15,17 @@ export {
   type PgErrorPayload,
 } from "./domain/pg-error.js";
 export {
+  handleCheckServiceZone,
   handleCreateAddress,
   handleCreateOrder,
+  handleCreateUpload,
   handleEndShift,
   handleGetAdminCouriers,
   handleGetAdminQueue,
   handleGetCourierCurrent,
+  handleGetCustomerService,
   handleGetOrder,
+  handleListCustomerAddresses,
   handleListOrders,
   handleOrderCommand,
   handleStartShift,

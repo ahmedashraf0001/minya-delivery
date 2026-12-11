@@ -13,11 +13,11 @@ P0-maps-check waiting: owner supplies 20 real addresses
 P2-admin-api done (350 pgTAP, 83 tests); Sonnet: safe to commit
 P2-dash-base built, all gates pass; Haiku found 6 things, they are item 12 of P2-dash-tray, not committed yet
 P2-dash-tray built, replaced by P2-dash-v2 (owner: no buildings, no tilt, better design)
-P2-dash-v2 running (gemini-4-neon-high)
-P2-dash-motion after P2-dash-v2 (gemini-4-neon-high): live map and new rider
+P2-dash-v2 built, gates pass; Haiku: wrong courier on Enter, flaky waits; brief P2-dash-motion-fix1 runs after P2-dash-motion, then commit both
+P2-dash-motion running after P2-dash-v2 (gemini-4-neon-high): live map and new rider, approved by the owner 2026-12-11
 P2-dash-live right after P2-dash-motion (owner asked for it): sign-in, queue, review, offer, realtime
 P2-android-base done (42 unit tests, emulator tests pass); Sonnet recheck running
-P2-customer-api running (gemini-4-neon-medium): docs/CUSTOMER_API.md
+P2-customer-api built, all gates pass; Sonnet: one blocking; second run running (gemini-4-neon-medium), brief P2-customer-api-fix1
 P2-android-order running (gemini-4-neon-high)
 P2-android-track after P2-android-order (gemini-4-neon-high)
 P2-android-courier later

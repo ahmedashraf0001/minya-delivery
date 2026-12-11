@@ -11,7 +11,7 @@ Contract between the Worker and the customer app. Sign-in, errors, correlation i
 | `POST /v1/uploads` | `{"idempotency_key","content_type","size_bytes"}` | `{"order_id","path","upload_url","expires_at"}` |
 | `POST /v1/orders` | exists | unchanged |
 | `GET /v1/orders` | exists | unchanged |
-| `GET /v1/orders/:id` | exists | adds `address_point`, `purchase_point` (null when not given) and `photos`: `[{"url","expires_at"}]` for the customer's own order |
+| `GET /v1/orders/:id` | exists | adds `address_point`, `purchase_point` (null when not given) and `photos`: `[{"kind","url","expires_at"}]`, kind `request`, `price` or `receipt`, for the customer's own order |
 | `POST /v1/orders/:id/commands` | exists | `answer_clarification`, `approve_price`, `cancel` |
 | `POST /v1/realtime/ticket` | exists, `{"orderId"}` | unchanged |
 
@@ -28,3 +28,7 @@ Contract between the Worker and the customer app. Sign-in, errors, correlation i
 - Only methods in `payment_methods` appear. Prepaid methods stay disabled in the city's settings until the transfer screens exist.
 - Buttons come from `allowed_actions`. The app never copies the state rules.
 - Minutes left are always written as an estimate: remaining street distance divided by `courier_speed_kmh`.
+
+## When photo storage is down
+
+Reading an order never fails because of photos: `photos` is empty and `photos_unavailable` is true.

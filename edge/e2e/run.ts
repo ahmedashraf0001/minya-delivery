@@ -531,6 +531,27 @@ async function main(): Promise<void> {
     // 1. F2: Real GoTrue /otp -> Send SMS hook -> local sender log -> /verify -> ES256 session for customer1
     const cust1Token = await signInWithPhoneOtp(sb, "+201000000011", workerLogs);
 
+    // 1b. B5: Unknown phone with create_user=false returns an error mapped to UserNotRegistered by Android
+    const unknownOtpResp = await fetch(`${sb.API_URL}/auth/v1/otp`, {
+      method: "POST",
+      headers: {
+        apikey: sb.ANON_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ phone: "+201099999988", create_user: false }),
+    });
+    assert(
+      unknownOtpResp.status >= 400 && unknownOtpResp.status < 500 && unknownOtpResp.status !== 429,
+      `Expected 4xx (non-429) for unknown phone with create_user=false, got ${unknownOtpResp.status}`,
+    );
+    const unknownOtpBody = (await unknownOtpResp.json()) as { error_code?: string };
+    const mappedUserNotRegisteredCodes = new Set(["otp_disabled", "user_not_found", "signup_disabled"]);
+    assert(
+      typeof unknownOtpBody.error_code === "string" &&
+        mappedUserNotRegisteredCodes.has(unknownOtpBody.error_code.toLowerCase()),
+      `Expected GoTrue error_code mapped to UserNotRegistered (${[...mappedUserNotRegisteredCodes].join("/")}), got: ${JSON.stringify(unknownOtpBody)}`,
+    );
+
     // Direct Send-SMS hook replay (401) and canonicalized phone cooldown (429) on live Worker
     const nowSec = Math.floor(Date.now() / 1000);
     const smsNoPlusBody = JSON.stringify({
@@ -584,6 +605,29 @@ async function main(): Promise<void> {
       signInSeededUser(sb, "admin1@dev.local"),
       signInSeededUser(sb, "courier1@dev.local"),
     ]);
+
+    // 2b. S1: GET /v1/me returns caller's role, name, city_id and nothing else
+    const meCustRes = await apiJson<{
+      role: string;
+      name: string;
+      city_id: string | null;
+    }>(baseUrl, "GET", "/v1/me", cust1Token);
+    assert.equal(meCustRes.status, 200, JSON.stringify(meCustRes.data));
+    assert.equal(meCustRes.headers.get("cache-control"), "no-store");
+    assert.deepEqual(Object.keys(meCustRes.data).sort(), ["city_id", "name", "role"]);
+    assert.equal(meCustRes.data.role, "customer");
+    assert.equal(meCustRes.data.name, "Dev Customer 1");
+    assert.equal(meCustRes.data.city_id, CITY_ID);
+
+    const meCourRes = await apiJson<{
+      role: string;
+      name: string;
+      city_id: string | null;
+    }>(baseUrl, "GET", "/v1/me", courToken);
+    assert.equal(meCourRes.status, 200, JSON.stringify(meCourRes.data));
+    assert.equal(meCourRes.data.role, "courier");
+    assert.equal(meCourRes.data.name, "Dev Courier 1");
+    assert.equal(meCourRes.data.city_id, CITY_ID);
 
     // 3. Start shift & connect live admin + courier WebSockets
     const shiftStart = await apiJson(
@@ -867,6 +911,8 @@ async function main(): Promise<void> {
     assert.equal(courFinished.data.state, "delivered");
     assert.equal(courFinished.data.customer_phone, null);
     assert.equal(courFinished.data.address_street, null);
+    assert.equal(courFinished.data.address_point, null);
+    assert.equal(courFinished.data.purchase_point, null);
 
     // 8b. F1 end-to-end: courier receives evt on real WS when losing order via expire_offers, reassign, and cancel
     const f1Create = await apiJson<{ id: string }>(
@@ -880,6 +926,8 @@ async function main(): Promise<void> {
         request_text: "F1 courier notification order",
         budget_piastres: 8000,
         payment_method: "cash",
+        purchase_lat: 30.525,
+        purchase_lng: 31.345,
       },
       { "Idempotency-Key": randomUUID() },
     );
@@ -923,6 +971,14 @@ async function main(): Promise<void> {
     // Path 2: reassign
     await f1Cmd(adminToken, "offer", 5, { courier_id: COURIER1_ID });
     await f1Cmd(courToken, "accept_offer", 6);
+    // C7: courier order_detail exposes address_point and purchase_point as {lat, lng} while accepted
+    const courAcceptedDetail = await apiJson<{
+      address_point: { lat: number; lng: number };
+      purchase_point: { lat: number; lng: number };
+    }>(baseUrl, "GET", `/v1/orders/${f1OrderId}`, courToken);
+    assert.equal(courAcceptedDetail.status, 200, JSON.stringify(courAcceptedDetail.data));
+    assert.deepEqual(courAcceptedDetail.data.address_point, { lat: 30.52, lng: 31.34 });
+    assert.deepEqual(courAcceptedDetail.data.purchase_point, { lat: 30.525, lng: 31.345 });
     await f1Cmd(adminToken, "reassign", 7, { reason: "bike issue" });
     await courWs.waitFor(
       (m) => m.t === "evt" && m.o === f1OrderId && m.v === 8 && m.k === "reassign",
@@ -1087,6 +1143,176 @@ async function main(): Promise<void> {
     }
     assert.equal(afterRecover, "2|true");
 
+    // 9. P2 Customer API: service, check, addresses, upload real PNG, create order with it, read back as owner, refused for customer 2
+    const svcRes = await apiJson<{
+      city_id: string;
+      city_name: string;
+      payment_methods: string[];
+      max_budget_piastres: number;
+      courier_speed_kmh: number;
+    }>(baseUrl, "GET", "/v1/service", cust1Token);
+    assert.equal(svcRes.status, 200, JSON.stringify(svcRes.data));
+    assert.equal(svcRes.data.city_id, CITY_ID);
+    assert.deepEqual(svcRes.data.payment_methods, ["cash"]);
+    assert.equal(svcRes.data.courier_speed_kmh, 20);
+    assert.equal(svcRes.data.max_budget_piastres, 50000);
+
+    const svcForbidden = await apiJson(baseUrl, "GET", "/v1/service", adminToken);
+    assert.equal(svcForbidden.status, 403, JSON.stringify(svcForbidden.data));
+
+    const checkIn = await apiJson<{
+      inside: boolean;
+      zone_name?: string;
+      delivery_fee_piastres?: number;
+    }>(baseUrl, "POST", "/v1/service/check", cust1Token, {
+      city_id: CITY_ID,
+      lat: 30.52,
+      lng: 31.34,
+    });
+    assert.equal(checkIn.status, 200, JSON.stringify(checkIn.data));
+    assert.deepEqual(checkIn.data, {
+      inside: true,
+      zone_name: "Dev Central Zone",
+      delivery_fee_piastres: 1500,
+    });
+
+    const checkOut = await apiJson<{ inside: boolean }>(
+      baseUrl,
+      "POST",
+      "/v1/service/check",
+      cust1Token,
+      { city_id: CITY_ID, lat: 30.52, lng: 31.38 },
+    );
+    assert.equal(checkOut.status, 200, JSON.stringify(checkOut.data));
+    assert.deepEqual(checkOut.data, { inside: false });
+
+    const addrList = await apiJson<{
+      addresses: Array<{
+        id: string;
+        point: { lat: number; lng: number };
+        zone_name: string | null;
+        delivery_fee_piastres: number | null;
+      }>;
+    }>(baseUrl, "GET", "/v1/addresses", cust1Token);
+    assert.equal(addrList.status, 200, JSON.stringify(addrList.data));
+    assert(addrList.data.addresses.length >= 2);
+    const inAddr = addrList.data.addresses.find((a) => a.id === ADDR1_IN_ID);
+    assert(inAddr, "Expected seeded in-zone address");
+    assert.deepEqual(inAddr.point, { lat: 30.52, lng: 31.34 });
+    assert.equal(inAddr.zone_name, "Dev Central Zone");
+
+    // 1x1 valid PNG bytes
+    const tinyPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const photoOrderIdem = randomUUID();
+    const uploadRes = await apiJson<{
+      order_id: string;
+      path: string;
+      upload_url: string;
+      expires_at: string;
+    }>(baseUrl, "POST", "/v1/uploads", cust1Token, {
+      idempotency_key: photoOrderIdem,
+      content_type: "image/png",
+      size_bytes: tinyPng.length,
+    });
+    assert.equal(uploadRes.status, 200, JSON.stringify(uploadRes.data));
+    assert(uploadRes.data.path.startsWith(`orders/${uploadRes.data.order_id}/`));
+    assert(uploadRes.data.path.endsWith(".png"));
+
+    // Refuses order referencing a missing photo path with 422 guard_failed:attachment_missing
+    const missingPhotoOrder = await apiJson<{ error: { code: string } }>(
+      baseUrl,
+      "POST",
+      "/v1/orders",
+      cust1Token,
+      {
+        city_id: CITY_ID,
+        address_id: ADDR1_IN_ID,
+        request_text: "Missing photo test",
+        budget_piastres: 5000,
+        payment_method: "cash",
+        request_attachment_paths: [uploadRes.data.path],
+      },
+      { "Idempotency-Key": photoOrderIdem },
+    );
+    assert.equal(missingPhotoOrder.status, 422, JSON.stringify(missingPhotoOrder.data));
+    assert.equal(missingPhotoOrder.data.error.code, "guard_failed:attachment_missing");
+
+    // Upload real PNG to signed upload_url
+    const putResp = await fetch(uploadRes.data.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": "image/png" },
+      body: tinyPng,
+    });
+    assert.equal(putResp.status, 200, `Signed upload failed: ${putResp.status} ${await putResp.text()}`);
+
+    // Create order with the uploaded photo path
+    const photoOrderRes = await apiJson<{ id: string }>(
+      baseUrl,
+      "POST",
+      "/v1/orders",
+      cust1Token,
+      {
+        city_id: CITY_ID,
+        address_id: ADDR1_IN_ID,
+        request_text: "Customer photo order",
+        budget_piastres: 7500,
+        payment_method: "cash",
+        request_attachment_paths: [uploadRes.data.path],
+      },
+      { "Idempotency-Key": photoOrderIdem },
+    );
+    assert.equal(photoOrderRes.status, 201, JSON.stringify(photoOrderRes.data));
+    assert.equal(photoOrderRes.data.id, uploadRes.data.order_id);
+    createdOrderIds.push(photoOrderRes.data.id);
+
+    // Upload for existing order refused with 409
+    const dupUpload = await apiJson(baseUrl, "POST", "/v1/uploads", cust1Token, {
+      idempotency_key: photoOrderIdem,
+      content_type: "image/png",
+      size_bytes: tinyPng.length,
+    });
+    assert.equal(dupUpload.status, 409, JSON.stringify(dupUpload.data));
+
+    // Read order back as owner: points formatted as {lat,lng} and photo readable via signed URL with kind
+    const ownerDetail = await apiJson<{
+      address_point: { lat: number; lng: number };
+      purchase_point: null;
+      photos: Array<{ kind: string; url: string; expires_at: string }>;
+    }>(baseUrl, "GET", `/v1/orders/${photoOrderRes.data.id}`, cust1Token);
+    assert.equal(ownerDetail.status, 200, JSON.stringify(ownerDetail.data));
+    assert.deepEqual(ownerDetail.data.address_point, { lat: 30.52, lng: 31.34 });
+    assert.equal(ownerDetail.data.purchase_point, null);
+    assert.equal(ownerDetail.data.photos.length, 1);
+    assert.equal(ownerDetail.data.photos[0]!.kind, "request");
+
+    const dlResp = await fetch(ownerDetail.data.photos[0]!.url);
+    assert.equal(dlResp.status, 200, `Signed download failed: ${dlResp.status}`);
+    const dlBytes = Buffer.from(await dlResp.arrayBuffer());
+    assert(dlBytes.equals(tinyPng), "Downloaded photo bytes do not match uploaded PNG");
+
+    // Refused for another customer (404)
+    const otherCustDetail = await apiJson(
+      baseUrl,
+      "GET",
+      `/v1/orders/${photoOrderRes.data.id}`,
+      cust2Token,
+    );
+    assert.equal(otherCustDetail.status, 404, JSON.stringify(otherCustDetail.data));
+
+    // Cleanup uploaded test photo object via Storage API
+    await fetch(`${sb.API_URL}/storage/v1/object/order-photos`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${sb.SERVICE_ROLE_KEY}`,
+        apikey: sb.SERVICE_ROLE_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ prefixes: [uploadRes.data.path] }),
+    });
+
     // End courier shift cleanly via API
     const shiftEnd = await apiJson(baseUrl, "POST", "/v1/shifts/end", courToken);
     assert.equal(shiftEnd.status, 200, JSON.stringify(shiftEnd.data));
@@ -1096,6 +1322,7 @@ async function main(): Promise<void> {
         e2e: "PASS",
         checks: [
           "f2_gotrue_otp_send_sms_hook_verify_session",
+          "b5_gotrue_unknown_phone_create_user_false_maps_to_user_not_registered",
           "f2_phone_canonical_counter_and_replay_401",
           "gotrue_es256_jwks_auth",
           "create_order_and_admin_evt",
@@ -1107,6 +1334,7 @@ async function main(): Promise<void> {
           "h2_order_detail_finished_visibility",
           "f1_courier_evt_on_expire_reassign_cancel",
           "g3_real_hub_binding_failure_recovery",
+          "p2_customer_api_service_check_upload_order_photo",
         ],
       }),
     );

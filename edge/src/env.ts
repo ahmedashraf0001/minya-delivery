@@ -4,6 +4,7 @@ export interface Env {
   COMMAND_RATE_LIMITER: RateLimit;
   TICKET_RATE_LIMITER: RateLimit;
   READ_RATE_LIMITER: RateLimit;
+  UPLOAD_RATE_LIMITER: RateLimit;
 
   APP_ENV?: string;
   CORS_ALLOWED_ORIGINS?: string;

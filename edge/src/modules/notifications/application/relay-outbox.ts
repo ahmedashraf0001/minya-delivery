@@ -1,6 +1,7 @@
 import { parseOutboxDispatch, type OutboxDispatch } from "../domain/outbox-event.js";
 import type {
   DeviceTokenStore,
+  OrphanPhotoCleaner,
   OutboxStore,
   PushSender,
   RealtimeEventPublisher,
@@ -11,6 +12,7 @@ export interface RelayDeps {
   publisher: RealtimeEventPublisher;
   pushSender: PushSender;
   deviceTokenStore?: DeviceTokenStore;
+  orphanPhotoCleaner?: OrphanPhotoCleaner;
 }
 
 export interface RelayOptions {
@@ -194,6 +196,7 @@ export async function runScheduledMaintenanceUseCase(
 ): Promise<{
   expiredOffers: number;
   prunedDeviceTokens: number;
+  prunedOrphanPhotos: number;
   relay: RelaySummary;
 }> {
   let expiredOffers = 0;
@@ -212,6 +215,15 @@ export async function runScheduledMaintenanceUseCase(
     }
   }
 
+  let prunedOrphanPhotos = 0;
+  if (deps.orphanPhotoCleaner) {
+    try {
+      prunedOrphanPhotos = await deps.orphanPhotoCleaner.cleanupOrphanPhotos();
+    } catch {
+      // Still run outbox relay even if orphan photo cleanup fails transiently
+    }
+  }
+
   const relay = await relayOutboxUseCase(deps, batchLimit, options);
-  return { expiredOffers, prunedDeviceTokens, relay };
+  return { expiredOffers, prunedDeviceTokens, prunedOrphanPhotos, relay };
 }

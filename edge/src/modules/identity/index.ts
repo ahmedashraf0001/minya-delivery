@@ -25,5 +25,6 @@ export {
   type VerifyTokenResult,
 } from "./application/verify-token.js";
 export { canonicalizePhone, isEgyptianMobile } from "./domain/phone.js";
+export { handleGetMeRoute } from "./http/me-route.js";
 export { handleSendSmsRoute } from "./http/send-sms-route.js";
 export { handleRealtimeTicketRoute } from "./http/ticket-route.js";

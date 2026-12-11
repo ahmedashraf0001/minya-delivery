@@ -5,15 +5,21 @@ import {
   readBoundedBody,
 } from "../../../shared/http.js";
 import {
+  AttachmentMissingError,
+  InvalidAttachmentPathError,
   RateLimitExceededError,
+  checkServiceZoneUseCase,
   createAddressUseCase,
   createOrderUseCase,
+  createUploadUseCase,
   endShiftUseCase,
   executeOrderCommandUseCase,
   getAdminCouriersUseCase,
   getAdminQueueUseCase,
   getCourierCurrentUseCase,
+  getCustomerServiceUseCase,
   getOrderUseCase,
+  listCustomerAddressesUseCase,
   listOrdersUseCase,
   startShiftUseCase,
   type AuthenticatedActor,
@@ -22,8 +28,10 @@ import {
 import {
   createAddressBodySchema,
   createOrderBodySchema,
+  createUploadBodySchema,
   emptyBodySchema,
   orderCommandBodySchema,
+  serviceCheckBodySchema,
   uuidSchema,
 } from "../domain/commands.js";
 import { DatabaseRpcError, mapPgError } from "../domain/pg-error.js";
@@ -36,6 +44,12 @@ function handleError(err: unknown, correlationId: string): Response {
       { retry_after_seconds: err.retryAfterSeconds },
       { "Retry-After": String(err.retryAfterSeconds) },
     );
+  }
+  if (err instanceof AttachmentMissingError) {
+    return jsonError(422, "guard_failed:attachment_missing");
+  }
+  if (err instanceof InvalidAttachmentPathError) {
+    return jsonError(400, "invalid_payload:request_attachment_paths");
   }
   if (err instanceof DatabaseRpcError) {
     const mapped = mapPgError(err.pgError, correlationId);
@@ -227,7 +241,13 @@ export async function handleGetOrder(
   }
 
   try {
-    const data = await getOrderUseCase(actor, idParsed.data, deps.repo);
+    const data = await getOrderUseCase(
+      actor,
+      idParsed.data,
+      deps.repo,
+      deps.photoStorage,
+      correlationId,
+    );
     if (!data) {
       return jsonError(404, "not_found");
     }
@@ -270,6 +290,76 @@ export async function handleGetAdminCouriers(
 ): Promise<Response> {
   try {
     const data = await getAdminCouriersUseCase(actor, deps.repo);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleGetCustomerService(
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    const data = await getCustomerServiceUseCase(actor, deps.repo);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleCheckServiceZone(
+  request: Request,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readJsonPayload(request, false);
+  if (!body.ok) return body.response;
+
+  const parsed = serviceCheckBodySchema.safeParse(body.value);
+  if (!parsed.success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+
+  try {
+    const data = await checkServiceZoneUseCase(actor, parsed.data, deps.repo);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleListCustomerAddresses(
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    const data = await listCustomerAddressesUseCase(actor, deps.repo);
+    return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleCreateUpload(
+  request: Request,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readJsonPayload(request, false);
+  if (!body.ok) return body.response;
+
+  const parsed = createUploadBodySchema.safeParse(body.value);
+  if (!parsed.success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+
+  try {
+    const data = await createUploadUseCase(actor, parsed.data, deps);
     return jsonOk(data, 200);
   } catch (err) {
     return handleError(err, correlationId);

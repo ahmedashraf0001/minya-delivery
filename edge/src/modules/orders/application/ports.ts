@@ -2,7 +2,33 @@ import type {
   CreateAddressInput,
   CreateOrderInput,
   OrderCommandInput,
+  ServiceCheckInput,
 } from "../domain/commands.js";
+
+export interface SignedUploadUrl {
+  uploadUrl: string;
+  expiresAt: string;
+}
+
+export type OrderPhotoKind = "request" | "price" | "receipt";
+
+export interface OrderPhotoRef {
+  path: string;
+  kind: OrderPhotoKind;
+}
+
+export interface SignedPhotoUrl {
+  kind: OrderPhotoKind;
+  url: string;
+  expires_at: string;
+}
+
+export interface OrderPhotoStorage {
+  createSignedUploadUrl(path: string): Promise<SignedUploadUrl>;
+  createSignedDownloadUrls(photos: OrderPhotoRef[]): Promise<SignedPhotoUrl[]>;
+  objectExists(path: string): Promise<boolean>;
+  deleteObjects(paths: string[]): Promise<number>;
+}
 
 export interface OrderRepository {
   createOrder(
@@ -29,6 +55,16 @@ export interface OrderRepository {
   ): Promise<{ offer: unknown | null; order: unknown | null }>;
   getAdminQueue(accessToken: string): Promise<unknown[]>;
   getAdminCouriers(accessToken: string): Promise<unknown[]>;
+  getCustomerService(accessToken: string): Promise<unknown>;
+  checkServiceZone(
+    accessToken: string,
+    input: ServiceCheckInput,
+  ): Promise<unknown>;
+  listCustomerAddresses(accessToken: string): Promise<unknown>;
+  prepareOrderUpload(
+    accessToken: string,
+    idempotencyKey: string,
+  ): Promise<{ order_id: string }>;
 }
 
 export interface CommandRateLimiter {

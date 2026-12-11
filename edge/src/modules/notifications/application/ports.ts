@@ -37,3 +37,7 @@ export interface PushSender {
   readonly enabled?: boolean;
   send(message: PushMessage): Promise<PushSendResult | void>;
 }
+
+export interface OrphanPhotoCleaner {
+  cleanupOrphanPhotos(): Promise<number>;
+}

@@ -68,11 +68,17 @@ export function mapPgError(
       detail: parseDetailJson(pgErr?.details),
     };
   }
+  if (sqlstate === "PT409" && message === "order_already_exists") {
+    return { status: 409, code: "order_already_exists", detail: null };
+  }
   if (sqlstate === "P0409" && message === "idempotency_mismatch") {
     return { status: 409, code: "idempotency_mismatch", detail: null };
   }
   if (sqlstate === "PT422" && GUARD_FAILED_RE.test(message)) {
     return { status: 422, code: message, detail: null };
+  }
+  if (sqlstate === "PT429" && message === "rate_limited") {
+    return { status: 429, code: "rate_limited", detail: null };
   }
 
   return {

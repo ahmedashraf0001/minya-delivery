@@ -1,0 +1,9 @@
+P2-customer-api, SECOND RUN, small. Allowed paths: edge/**, supabase/**. The migration 20261211000001_customer_api.sql is not committed yet: edit it in place. Same contract (docs/CUSTOMER_API.md, updated: photo kind, photos_unavailable) and gates as P2-customer-api-body.txt, including the note about port 8799.
+
+C1 GET /v1/orders/:id never fails because signing photos fails: log without upstream text, photos [], photos_unavailable true. Unit test for customer, courier and admin.
+C2 photos carry their kind.
+C3 A customer sends at most 3 request photos; an admin up to 10.
+C4 POST /v1/orders checks that every path belongs to the order id of this key before asking storage, so another order's path gives the database's own error, not attachment_missing.
+C5 Cleanup skips files of an order id whose idempotency key or order exists, and at most 10 files may wait per order id and 30 per user; above that uploads answer 429.
+C6 Tests: deleteObjects gets exactly the listed paths; 429 of the upload limiter; path traversal refused; the service key appears in no order response or log line.
+C7 supabase/README.md lists the migration. The courier's address_point and purchase_point shape is stated in edge/README or the contract's place for it, with an e2e check.

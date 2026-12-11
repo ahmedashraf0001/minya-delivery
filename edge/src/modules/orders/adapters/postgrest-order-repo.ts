@@ -3,6 +3,7 @@ import type {
   CreateAddressInput,
   CreateOrderInput,
   OrderCommandInput,
+  ServiceCheckInput,
 } from "../domain/commands.js";
 import { DatabaseRpcError, type PgErrorPayload } from "../domain/pg-error.js";
 
@@ -108,6 +109,41 @@ export class PostgrestOrderRepository implements OrderRepository {
 
   async getAdminCouriers(accessToken: string): Promise<unknown[]> {
     return this.selectView(accessToken, "admin_couriers?select=*");
+  }
+
+  async getCustomerService(accessToken: string): Promise<unknown> {
+    return this.callRpc(accessToken, "customer_service", {});
+  }
+
+  async checkServiceZone(
+    accessToken: string,
+    input: ServiceCheckInput,
+  ): Promise<unknown> {
+    return this.callRpc(accessToken, "check_service_zone", {
+      p_city_id: input.city_id,
+      p_lat: input.lat,
+      p_lng: input.lng,
+    });
+  }
+
+  async listCustomerAddresses(accessToken: string): Promise<unknown> {
+    return this.callRpc(accessToken, "list_customer_addresses", {});
+  }
+
+  async prepareOrderUpload(
+    accessToken: string,
+    idempotencyKey: string,
+  ): Promise<{ order_id: string }> {
+    const res = (await this.callRpc(accessToken, "prepare_order_upload", {
+      p_idempotency_key: idempotencyKey,
+    })) as { order_id?: unknown } | null;
+    if (!res || typeof res.order_id !== "string") {
+      throw new DatabaseRpcError(
+        { code: "XX000", message: "invalid_prepare_order_upload_response" },
+        500,
+      );
+    }
+    return { order_id: res.order_id };
   }
 
   private async callRpc(

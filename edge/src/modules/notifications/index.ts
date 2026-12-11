@@ -1,9 +1,10 @@
 import type { Env } from "../../env.js";
+import { SupabaseOrderPhotoStorage } from "../orders/index.js";
 import { CityHubEventPublisher } from "./adapters/city-hub-publisher.js";
 import { FcmPushSender } from "./adapters/fcm-push-sender.js";
 import { NoopPushSender } from "./adapters/noop-push-sender.js";
 import { PostgrestOutboxStore } from "./adapters/postgrest-outbox-store.js";
-import type { PushSender } from "./application/ports.js";
+import type { OrphanPhotoCleaner, PushSender } from "./application/ports.js";
 import {
   createCoalescedRelayRunner,
   relayOutboxUseCase,
@@ -18,6 +19,7 @@ export { PostgrestOutboxStore } from "./adapters/postgrest-outbox-store.js";
 export type {
   DeviceTokenRecord,
   DeviceTokenStore,
+  OrphanPhotoCleaner,
   OutboxDispatch,
   OutboxRow,
   OutboxStore,
@@ -59,7 +61,24 @@ function buildRelayDeps(env: Env) {
   );
   const publisher = new CityHubEventPublisher(env.CITY_HUB);
   const pushSender = createPushSenderFromEnv(env);
-  return { store, publisher, pushSender, deviceTokenStore: store };
+  const photoStorage = new SupabaseOrderPhotoStorage(
+    env.SUPABASE_URL,
+    env.SUPABASE_SERVICE_ROLE_KEY,
+  );
+  const orphanPhotoCleaner: OrphanPhotoCleaner = {
+    async cleanupOrphanPhotos(): Promise<number> {
+      const paths = await store.listOrphanOrderPhotos(100);
+      if (paths.length === 0) return 0;
+      return photoStorage.deleteObjects(paths);
+    },
+  };
+  return {
+    store,
+    publisher,
+    pushSender,
+    deviceTokenStore: store,
+    orphanPhotoCleaner,
+  };
 }
 
 let latestEnvForRelay: Env | null = null;
@@ -78,6 +97,7 @@ export async function runOutboxRelayForEnv(env: Env): Promise<RelaySummary> {
 export async function runScheduledForEnv(env: Env): Promise<{
   expiredOffers: number;
   prunedDeviceTokens: number;
+  prunedOrphanPhotos: number;
   relay: RelaySummary;
 }> {
   return runScheduledMaintenanceUseCase(buildRelayDeps(env));

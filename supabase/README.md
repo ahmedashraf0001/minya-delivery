@@ -17,6 +17,8 @@ Local-only Supabase Postgres core enforcing identity, partner/courier dispatch, 
 4. `20261210000004_dispatch.sql` — `app.dispatch_offers`, `api.start_shift`, `api.end_shift`, `app.order_allowed_actions`, and `api` views (`my_orders`, `courier_current_offer`, `courier_current_order`, `admin_order_queue`, `partner_couriers`).
 5. `20261210000005_outbox.sql` — `app.outbox`, `api.create_order`, `api.order_command`, `api.realtime_access`, and service-role functions/wrappers (`claim_outbox`, `mark_outbox_delivered`, `fail_outbox`, `expire_offers`).
 6. `20261210000006_admin_views.sql` — extends `api.admin_order_queue` with `address_lat`, `address_lng`, `purchase_lat`, `purchase_lng` and adds admin-only `api.admin_couriers` view (`security_invoker = true`, active couriers in the admin's city).
+7. `20261210000007_me_view.sql` — adds `api.me` view (`security_invoker = true`, own row only) returning `role`, `name`, and `city_id` for any authenticated caller (`anon` denied).
+8. `20261211000001_customer_api.sql` — adds `app.settings.courier_speed_kmh`, private `order-photos` storage bucket, single-source `app.find_active_zone`, Customer API RPCs (`api.customer_service`, `api.check_service_zone`, `api.list_customer_addresses`, `api.prepare_order_upload`), `app.pending_order_uploads` quotas (10/order, 30/user), updated `api.order_detail` (`address_point`, `purchase_point`, `photo_items`), customer/admin attachment count caps (3/10), and service-role `api.list_orphan_order_photos`.
 
 ## Error Codes and SQLSTATEs
 
@@ -31,6 +33,7 @@ Every command raises stable error messages with a dedicated SQLSTATE in class `P
 | `version_conflict` | `PT409` | `DETAIL` carries JSON: `{"current_version": <int>, "current_state": "<state>"}`. |
 | `idempotency_mismatch` | `P0409` | `(user_id, idempotency_key)` was already used with different arguments. |
 | `guard_failed:<name>` | `PT422` | Business guard failed (see list below). |
+| `rate_limited` | `PT429` | Pending upload quota exceeded (max 10 waiting files per order id, 30 per user). |
 
 ### `guard_failed:<name>` Codes
 

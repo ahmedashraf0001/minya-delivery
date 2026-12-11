@@ -58,6 +58,13 @@ export class PostgrestOutboxStore implements OutboxStore, DeviceTokenStore {
     return typeof res === "number" ? res : 0;
   }
 
+  async listOrphanOrderPhotos(limit = 100): Promise<string[]> {
+    const res = await this.rpc("list_orphan_order_photos", { p_limit: limit });
+    return Array.isArray(res)
+      ? res.filter((item): item is string => typeof item === "string")
+      : [];
+  }
+
   private async rpc(
     fnName: string,
     body: Record<string, unknown>,
