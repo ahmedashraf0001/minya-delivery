@@ -1,0 +1,93 @@
+/* ==========================================================================
+   Design tokens — Direction A ("سوق الصبح"), docs/VISUAL_RULES.md (v2)
+   ALL colour literals in dashboard/src live exclusively in this file.
+   ========================================================================== */
+:root {
+  /* Core palette */
+  --color-bg: #FAF8F2;
+  --color-surface: #FFFFFF;
+  --color-paper: #F2EDE1;
+  --color-paper-press: #E6DFCE;
+  --color-row-divider: #E9E3D5;
+  --color-teal-soft: #E0EFED;
+  --color-ink: #14171C;
+  --color-ink-2: #3D464E;
+  --color-ink-press: #000000;
+  --color-on-ink: #FFFFFF;
+  --color-yellow: #FFC629;
+  --color-yellow-press: #E5AE18;
+  --color-teal: #0F5C5C;
+  --color-teal-dark: #0A4040;
+  --color-on-teal: #FFFFFF;
+  --color-red: #B91C1C;
+  --color-red-soft: #FDECEC;
+  --color-offline-dot: #7F8897;
+
+  /* Map overlay marks */
+  --color-drop-busy: #A3A9A4;
+  --color-drop-lost: #7A817E;
+  --color-disc-shadow: rgba(20, 23, 28, 0.28);
+  --color-pill-shadow: rgba(20, 23, 28, 0.18);
+  --color-trail: #17908a;
+  --color-ring-fill: rgba(23, 144, 138, 0.14);
+  --color-tree-shadow: rgba(60, 80, 50, 0.13);
+  --color-tree-a-crown: #a9c793;
+  --color-tree-a-top: #bcd6a7;
+  --color-tree-b-crown: #b7d0a0;
+  --color-tree-b-top: #c8ddb4;
+
+  /* Derived transparent surfaces & shadows */
+  --color-lip-ink: rgba(20, 23, 28, 0.24);
+  --color-divider: rgba(20, 23, 28, 0.1);
+  --color-tray-shadow: rgba(20, 23, 28, 0.16);
+  --color-attr-bg: rgba(247, 245, 239, 0.92);
+  --color-attr-text: #14171C;
+  --color-on-teal-muted: rgba(255, 255, 255, 0.92);
+
+  /* Typography */
+  --font-family: 'Alexandria', system-ui, -apple-system, sans-serif;
+  --text-brand: 24px;
+  --text-heading: 21px;
+  --text-button: 18px;
+  --text-card-name: 17px;
+  --text-body: 16px;
+  --text-sub: 15px;
+  --text-secondary: 14px;
+  --text-attribution: 11px;
+  --leading-body: 1.55;
+  --leading-tight: 1.4;
+
+  /* Spacing (4px grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* Radii (VISUAL_RULES) */
+  --radius-card: 22px;
+  --radius-ctrl: 16px;
+  --radius-input: 14px;
+  --radius-chip: 12px;
+  --radius-attr: 4px;
+  --radius-pill: 999px;
+
+  /* Layout metrics */
+  --touch-min: 48px;
+  --button-main-h: 56px;
+  --rail-orders-w: 372px;
+
+  /* Shadows */
+  --shadow-rail: -1px 0 0 var(--color-paper-press);
+  --shadow-tray: 0 10px 32px var(--color-tray-shadow);
+  --shadow-btn-lip: 0 3px 0 var(--color-lip-ink);
+  --shadow-btn-lip-press: 0 1px 0 var(--color-lip-ink);
+
+  /* Motion (VISUAL_RULES) */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-sheet: cubic-bezier(0.22, 1.08, 0.36, 1);
+  --duration-fast: 140ms;
+  --duration-small: 200ms;
+  --duration-large: 280ms;
+}

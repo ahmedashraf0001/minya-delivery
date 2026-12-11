@@ -1,0 +1,56 @@
+{
+  "version": 2,
+  "sourceSize": 253.44,
+  "frameWidth": 244,
+  "frameHeight": 246,
+  "cols": 8,
+  "rows": 5,
+  "headings": 72,
+  "canonicalHeadings": 37,
+  "headingStepDeg": 5,
+  "leans": [
+    -16,
+    -8,
+    0,
+    8,
+    16
+  ],
+  "mirrorSecondHalf": true,
+  "anchor": [
+    0.5,
+    0.71493
+  ],
+  "shadow": {
+    "file": "./rider-shadow.webp",
+    "width": 128,
+    "height": 288,
+    "sourceSize": 384,
+    "offset": [
+      0.03,
+      0.02
+    ]
+  },
+  "sheets": {
+    "free": {
+      "0": "./rider-free-l0.webp",
+      "8": "./rider-free-l8.webp",
+      "16": "./rider-free-l16.webp",
+      "-16": "./rider-free-l-16.webp",
+      "-8": "./rider-free-l-8.webp"
+    },
+    "busy": {
+      "0": "./rider-busy-l0.webp",
+      "8": "./rider-busy-l8.webp",
+      "16": "./rider-busy-l16.webp",
+      "-16": "./rider-busy-l-16.webp",
+      "-8": "./rider-busy-l-8.webp"
+    },
+    "lost": {
+      "0": "./rider-lost-l0.webp",
+      "8": "./rider-lost-l8.webp",
+      "16": "./rider-lost-l16.webp",
+      "-16": "./rider-lost-l-16.webp",
+      "-8": "./rider-lost-l-8.webp"
+    }
+  }
+}

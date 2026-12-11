@@ -1,0 +1,10 @@
+P2-dash-motion, CONTINUED by another model. The first run stopped half way when its quota ran out. Its work is in the working tree and is not verified.
+Contract: P2-dash-motion-body.txt, all items, tests and gates. Nothing is dropped.
+
+Already started, read before writing and keep what is right:
+- map/scripts/build-sprites.mjs (rewritten, the sprite build was running when it stopped; the old rider sheets are gone and only rider-shadow.webp exists), build-graph.mjs, build-trees.mjs, data/street-graph.json, data/trees.json, README.
+- dashboard/src/features/map/cameraMotion.ts, streetRouter.ts, mapStore.ts and their tests.
+Not started as far as the files show: LiveMap.tsx, the courier card, choosing from every place, the follow button, UI tests, frame times, the film.
+
+Order: 1) map/ build finishes and is the same twice; 2) unit tests of the started modules pass and are real; 3) LiveMap and the card; 4) UI tests; 5) film beside the reference. After each step the dashboard typechecks, so a stop at any point leaves usable work.
+Never run git. Leave map/data/buildings.geojson.

@@ -1,0 +1,7 @@
+dist/
+node_modules/
+test/shots/
+test/shots-live/
+.env
+.env.*
+!.env.example

@@ -1,0 +1,58 @@
+.dash-shell {
+  width: 100vw;
+  height: 100vh;
+  min-width: 1180px;
+  display: flex;
+  flex-direction: row;
+  background: var(--color-bg);
+  overflow: hidden;
+}
+
+.dash-shell__rail {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  height: 100%;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-rail);
+  z-index: 5;
+}
+
+.dash-shell__map {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+.map-notes {
+  position: absolute;
+  top: 16px;
+  inset-inline-start: 16px;
+  z-index: 5;
+  display: grid;
+  gap: var(--space-2);
+  max-width: 320px;
+}
+
+.map-note {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-ctrl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-tray);
+  font-size: var(--text-sub);
+}
+
+.map-note--news {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-weight: 600;
+}
+
+.map-note button {
+  display: block;
+  min-height: 40px;
+  color: var(--color-teal);
+  font-weight: 700;
+}

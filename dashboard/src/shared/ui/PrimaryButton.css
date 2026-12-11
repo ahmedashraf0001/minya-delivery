@@ -1,0 +1,49 @@
+.primary-btn {
+  width: 100%;
+  min-height: var(--button-main-h);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-ctrl);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-size: var(--text-button);
+  font-weight: 600;
+  line-height: 1.3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-btn-lip);
+  transition: background-color var(--duration-small) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .primary-btn {
+    transition:
+      transform var(--duration-fast) var(--ease-standard),
+      background-color var(--duration-small) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-standard);
+  }
+}
+
+.primary-btn:hover:not(:disabled) {
+  background: var(--color-ink-press);
+}
+
+.primary-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: var(--shadow-btn-lip-press);
+  background: var(--color-ink-press);
+}
+
+.primary-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.primary-btn__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}

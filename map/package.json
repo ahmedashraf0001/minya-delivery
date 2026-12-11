@@ -1,0 +1,28 @@
+{
+  "name": "minya-delivery-map",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch-osm": "node scripts/fetch-osm.mjs",
+    "build:geojson": "node scripts/build-geojson.mjs",
+    "build:graph": "node scripts/build-graph.mjs",
+    "build:trees": "node scripts/build-trees.mjs",
+    "build:glyphs": "node scripts/build-glyphs.mjs",
+    "build:sprites": "node scripts/build-sprites.mjs",
+    "build:style": "node scripts/build-style.mjs",
+    "build": "npm run build:geojson && npm run build:graph && npm run build:trees && npm run build:glyphs && npm run build:sprites && npm run build:style"
+  },
+  "devDependencies": {
+    "@mapbox/tiny-sdf": "2.3.0",
+    "@turf/buffer": "7.5.1",
+    "@turf/helpers": "7.5.1",
+    "@turf/simplify": "7.5.1",
+    "@turf/union": "7.5.1",
+    "esbuild": "0.28.2",
+    "pbf": "5.2.1",
+    "playwright-core": "1.65.2",
+    "sharp": "0.35.6",
+    "three": "0.187.0"
+  }
+}

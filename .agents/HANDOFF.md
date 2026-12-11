@@ -2,17 +2,26 @@
 
 ## State
 - Branch `main`, public repo: https://github.com/ahmedashraf0001/minya-delivery. `minya-delivery` and "مشوار" are temporary names.
-- Plan: `docs/PLAN.md`. Contracts: `docs/REALTIME_PROTOCOL.md`, `docs/ORDER_STATES.md`. Load test: `docs/LOAD_TEST.md`.
-- Phase 1 code is done and reviewed: `supabase/` (330 pgTAP, 7 concurrency tests) and `edge/` (77 tests, 11 end-to-end checks against the local stack). Nothing is deployed.
-- Design: direction A in `design/explore` is approved (2026-12-11). Rules: `docs/VISUAL_RULES.md`. v3 and v4 were not chosen.
-- Local stack: `npm run db:start` at the root (Docker Desktop must run). The hook secret is created in the ignored `supabase/.env.local`.
+- Plan: `docs/PLAN.md`. Contracts: `docs/REALTIME_PROTOCOL.md`, `docs/ORDER_STATES.md`, `docs/CUSTOMER_API.md`. Rules for every screen: `docs/VISUAL_RULES.md`. Nothing is deployed.
+- `supabase/` and `edge/`: orders, dispatch, sign-in, admin and customer API, live hub.
+- `dashboard/`: flat live map, review, offer, sign-in, all connected to the server. `npm run test:live` proves it against the local stack.
+- `android/`: customer sign-in and order screens. The courier app has sign-in and shift only.
+- `map/`: town map, street graph and rider pictures used by the dashboard and the apps.
+- Local stack: `npm run db:start` at the root (Docker Desktop must run). The hook secret is in the ignored `supabase/.env.local`.
 
 ## Next
-1. `P2-admin-api` and `P2-dash-base` are running; then `P2-dash-live` connects the dashboard.
-2. Android apps after Android Studio and the SDK are installed.
-3. Maps: MapLibre with a bundled town map, `docs/adr/0001-maplibre-with-bundled-map.md`.
+1. `P2-android-track`: live tracking in the customer app.
+2. `P2-android-courier`: offers, steps, price, camera that follows; brief not written yet.
+3. Payments, courier float and settlements (phase 4) wait for the owner's answers below.
+
+## Known gaps
+- Orders have no short number on the server.
+- The street data has no one-way information, so a drawn trip may go against a one-way street. Fetch OpenStreetMap again with the one-way tags.
+- The server does not report a courier's float, so the dashboard does not show it.
 
 ## How work runs
+- agy has only Gemini Hydrogen (2026-12-11): light tasks go there, Claude does the heavy ones itself (owner).
+- One heavy thing at a time on this machine: never the emulator and the database or the live test together.
 - Claude writes `.agents/briefs/<id>-body.txt` and dispatches through the `agy-relay` MCP. Pass `model`, `effort` and `forceModel: true`: without it a used-up Gemini quota silently switches the run to Claude Sonnet.
 - Watch runs with `~/agy-relay/data/wait-run.sh <runId> "<label>"` in the background. It returns on finish, quota error or 25 minutes of silence.
 - The relay keeps a model blocked for 5 h after a quota error even if the quota returns earlier: `agy_models` with `clearQuota: "*"`.
@@ -27,4 +36,3 @@
 6. Business accounts for Vodafone Cash and InstaPay, and the refund policy.
 7. Legal review of medicine delivery.
 8. SMS provider for Egypt, CAPTCHA, and a Firebase project (before launch).
-9. Android Studio: the verified installer is in `E:\Android\installers`; the Windows prompt needs the owner at the PC. JDK 17 is in `E:\Android\jdk`.

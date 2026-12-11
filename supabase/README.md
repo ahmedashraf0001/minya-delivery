@@ -19,6 +19,7 @@ Local-only Supabase Postgres core enforcing identity, partner/courier dispatch, 
 6. `20261210000006_admin_views.sql` — extends `api.admin_order_queue` with `address_lat`, `address_lng`, `purchase_lat`, `purchase_lng` and adds admin-only `api.admin_couriers` view (`security_invoker = true`, active couriers in the admin's city).
 7. `20261210000007_me_view.sql` — adds `api.me` view (`security_invoker = true`, own row only) returning `role`, `name`, and `city_id` for any authenticated caller (`anon` denied).
 8. `20261211000001_customer_api.sql` — adds `app.settings.courier_speed_kmh`, private `order-photos` storage bucket, single-source `app.find_active_zone`, Customer API RPCs (`api.customer_service`, `api.check_service_zone`, `api.list_customer_addresses`, `api.prepare_order_upload`), `app.pending_order_uploads` quotas (10/order, 30/user), updated `api.order_detail` (`address_point`, `purchase_point`, `photo_items`), customer/admin attachment count caps (3/10), and service-role `api.list_orphan_order_photos`.
+9. `20261211000002_admin_offer_expiry.sql` — adds `offer_expires_at` to `api.admin_order_queue` (end of the pending offer, otherwise null).
 
 ## Error Codes and SQLSTATEs
 

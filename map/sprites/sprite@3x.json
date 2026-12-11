@@ -1,0 +1,41 @@
+{
+  "pin-shop": {
+    "width": 84,
+    "height": 84,
+    "x": 6,
+    "y": 6,
+    "pixelRatio": 3
+  },
+  "pin-customer": {
+    "width": 84,
+    "height": 84,
+    "x": 96,
+    "y": 6,
+    "pixelRatio": 3
+  },
+  "tag-pill": {
+    "width": 132,
+    "height": 84,
+    "x": 186,
+    "y": 6,
+    "pixelRatio": 3,
+    "stretchX": [
+      [
+        30,
+        102
+      ]
+    ],
+    "stretchY": [
+      [
+        24,
+        60
+      ]
+    ],
+    "content": [
+      24,
+      15,
+      108,
+      69
+    ]
+  }
+}

@@ -11,14 +11,11 @@ P1-db done (284 pgTAP + 6 concurrency)
 P1-worker-auth done (330 pgTAP, 77 tests, 11 e2e checks). Open for launch: SMS provider, CAPTCHA, FCM project
 P0-maps-check waiting: owner supplies 20 real addresses
 P2-admin-api done (350 pgTAP, 83 tests); Sonnet: safe to commit
-P2-dash-base built, all gates pass; Haiku found 6 things, they are item 12 of P2-dash-tray, not committed yet
-P2-dash-tray built, replaced by P2-dash-v2 (owner: no buildings, no tilt, better design)
-P2-dash-v2 built, gates pass; Haiku: wrong courier on Enter, flaky waits; brief P2-dash-motion-fix1 runs after P2-dash-motion, then commit both
-P2-dash-motion running after P2-dash-v2 (gemini-4-neon-high): live map and new rider, approved by the owner 2026-12-11
-P2-dash-live right after P2-dash-motion (owner asked for it): sign-in, queue, review, offer, realtime
+P2-dash-base, P2-dash-tray, P2-dash-v2, P2-dash-motion, P2-dash-live done by Claude; Haiku reviewed the map, Sonnet the sign-in and commands
 P2-android-base done (42 unit tests, emulator tests pass); Sonnet recheck running
-P2-customer-api built, all gates pass; Sonnet: one blocking; second run running (gemini-4-neon-medium), brief P2-customer-api-fix1
-P2-android-order running (gemini-4-neon-high)
-P2-android-track after P2-android-order (gemini-4-neon-high)
+P2-customer-api done 7788ae2 (399 pgTAP, 99 tests, e2e); the last edit, the photo cleanup query, was not reviewed again
+P2-android-order built; Sonnet safety review: 8 findings, all fixed, with tests
+P2-android-track next (Claude)
 P2-android-courier later
 NOTE Android 17 (targetSdk 37) blocks an app from reaching 10.0.2.2. Local debug builds must use http://127.0.0.1 with "adb reverse" for both ports; fix gradle.properties.example, the debug network_security_config files and android/README.md in P2-android-order.
+NOTE agy: only gemini-4-hydrogen-* is available (2026-12-11). Owner: light tasks to Hydrogen, heavy tasks Claude does itself. Neon quota of the earlier account returns about 2026-12-17.

@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(20);
+SELECT plan(23);
 
 CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
 RETURNS void LANGUAGE plpgsql AS $$
@@ -24,6 +24,7 @@ SELECT has_column('api', 'admin_order_queue', 'address_lat', 'admin_order_queue 
 SELECT has_column('api', 'admin_order_queue', 'address_lng', 'admin_order_queue has address_lng');
 SELECT has_column('api', 'admin_order_queue', 'purchase_lat', 'admin_order_queue has purchase_lat');
 SELECT has_column('api', 'admin_order_queue', 'purchase_lng', 'admin_order_queue has purchase_lng');
+SELECT has_column('api', 'admin_order_queue', 'offer_expires_at', 'admin_order_queue has offer_expires_at');
 SELECT has_view('api', 'admin_couriers', 'api.admin_couriers view exists');
 SELECT is(
   (
@@ -192,6 +193,7 @@ BEGIN
   PERFORM api.order_command(v_oid, 'approve', 2, gen_random_uuid(), '{}'::jsonb);
   PERFORM api.order_command(v_oid, 'offer', 3, gen_random_uuid(), '{"courier_id":"30000000-0000-4000-8000-000000000021"}'::jsonb);
 END $$;
+SELECT is((SELECT offer_expires_at FROM api.admin_order_queue WHERE id = (SELECT v::uuid FROM pg_temp.ctx WHERE k = 'o_no_pin')), now() + interval '45 seconds', 'admin sees when the pending offer runs out');
 SELECT pg_temp.reset_actor();
 
 SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000021');
@@ -205,6 +207,7 @@ SELECT pg_temp.reset_actor();
 
 -- === Admin 1 (City 1) assertions ===
 SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000001');
+SELECT is((SELECT offer_expires_at FROM api.admin_order_queue WHERE id = (SELECT v::uuid FROM pg_temp.ctx WHERE k = 'o_no_pin')), NULL::timestamptz, 'no offer end once the courier accepted');
 
 SELECT is(
   (
