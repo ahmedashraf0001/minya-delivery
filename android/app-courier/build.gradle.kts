@@ -77,6 +77,8 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:designsystem"))
     implementation(project(":feature:auth"))
+    implementation(project(":feature:courier"))
+    implementation(project(":core:map"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

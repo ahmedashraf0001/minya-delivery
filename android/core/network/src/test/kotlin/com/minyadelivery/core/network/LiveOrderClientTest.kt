@@ -26,8 +26,9 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveOrderClientTest {
-    private class FakeSocket(val onEvent: (SocketEvent) -> Unit) : AutoCloseable {
+    private class FakeSocket(val onEvent: (SocketEvent) -> Unit) : LiveConnection {
         var closed = false
+        override fun send(text: String) = !closed
         override fun close() { closed = true }
     }
 

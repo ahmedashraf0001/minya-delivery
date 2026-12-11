@@ -39,9 +39,14 @@ internal sealed interface SocketEvent {
     data class Closed(val code: Int) : SocketEvent
 }
 
+/** One open socket. [send] is false when the text could not be queued (closed or full). */
+internal interface LiveConnection : AutoCloseable {
+    fun send(text: String): Boolean
+}
+
 /** Opens one socket and reports what happens on it; the last event is always [SocketEvent.Closed]. */
 internal fun interface LiveSockets {
-    fun open(ticket: LiveTicketDto, onEvent: (SocketEvent) -> Unit): AutoCloseable
+    fun open(ticket: LiveTicketDto, onEvent: (SocketEvent) -> Unit): LiveConnection
 }
 
 /** The customer's live connection: docs/REALTIME_PROTOCOL.md, "Client rules". */
@@ -149,11 +154,11 @@ class LiveOrderClient internal constructor(
     }
 }
 
-private class OkHttpLiveSockets(httpClient: OkHttpClient, private val config: ApiConfig) : LiveSockets {
+internal class OkHttpLiveSockets(httpClient: OkHttpClient, private val config: ApiConfig) : LiveSockets {
     // The ping finds out that a connection died without a word, as mobile networks do.
     private val client = httpClient.newBuilder().pingInterval(25, TimeUnit.SECONDS).build()
 
-    override fun open(ticket: LiveTicketDto, onEvent: (SocketEvent) -> Unit): AutoCloseable {
+    override fun open(ticket: LiveTicketDto, onEvent: (SocketEvent) -> Unit): LiveConnection {
         val request = Request.Builder()
             .url("${config.apiBaseUrl.trim().trimEnd('/')}/v1/realtime/${ticket.cityId}")
             .header("Sec-WebSocket-Protocol", "minya.v1, ${ticket.ticket}")
@@ -171,7 +176,12 @@ private class OkHttpLiveSockets(httpClient: OkHttpClient, private val config: Ap
                     onEvent(SocketEvent.Closed(ABNORMAL))
             },
         )
-        return AutoCloseable { if (!socket.close(NORMAL, null)) socket.cancel() }
+        return object : LiveConnection {
+            override fun send(text: String): Boolean = socket.send(text)
+            override fun close() {
+                if (!socket.close(NORMAL, null)) socket.cancel()
+            }
+        }
     }
 
     private companion object {

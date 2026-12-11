@@ -83,6 +83,14 @@ class MinyaNetworkStack(
 
     fun createLiveOrderClient(apiClient: MinyaApiClient): LiveOrderClient =
         LiveOrderClient(apiClient = apiClient, httpClient = httpClient, config = config)
+
+    fun createCourierClient(apiClient: MinyaApiClient): MinyaCourierClient {
+        val orders = createOrderClient(apiClient)
+        return MinyaCourierClient(apiClient) { url, type, bytes -> orders.uploadPhotoBytes(url, type, bytes) }
+    }
+
+    fun createCourierLiveClient(apiClient: MinyaApiClient): CourierLiveClient =
+        CourierLiveClient(apiClient = apiClient, httpClient = httpClient, config = config)
 }
 
 @OptIn(ExperimentalSerializationApi::class)

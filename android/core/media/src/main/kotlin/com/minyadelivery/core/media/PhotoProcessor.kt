@@ -1,4 +1,4 @@
-package com.minyadelivery.feature.order
+package com.minyadelivery.core.media
 
 import android.content.Context
 import android.graphics.Bitmap

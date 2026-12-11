@@ -10,4 +10,9 @@
     <string name="courier_signed_in_phone">مسجّل برقم &#x2066;%1$s&#x2069;</string>
     <string name="action_sign_out">تسجيل الخروج</string>
     <string name="signing_out">جاري الخروج…</string>
+    <string name="courier_shift_start">ابدأ الوردية</string>
+    <string name="courier_location_needed">محتاجين مكانك عشان تبدأ الوردية. اسمح بالموقع الدقيق.</string>
+    <string name="courier_service_channel">الوردية</string>
+    <string name="courier_service_title">الوردية شغالة</string>
+    <string name="courier_service_body">مكانك بيوصل للإدارة طول الوردية.</string>
 </resources>

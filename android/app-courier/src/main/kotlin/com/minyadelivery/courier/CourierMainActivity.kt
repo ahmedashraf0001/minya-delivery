@@ -28,9 +28,9 @@ class CourierMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val authRepository = (application as CourierApplication).container.authRepository
+        val container = (application as CourierApplication).container
         setContent {
-            CourierAppRoot(authRepository = authRepository)
+            CourierAppRoot(authRepository = container.authRepository, container = container)
         }
     }
 }
@@ -39,6 +39,8 @@ class CourierMainActivity : ComponentActivity() {
 fun CourierAppRoot(
     authRepository: AuthRepository,
     networkReturnFlow: Flow<Unit>? = null,
+    /** Null in UI tests of sign-in: the off-shift screen is shown without the shift button. */
+    container: CourierAppDependencies? = null,
 ) {
     LaunchedEffect(authRepository) {
         authRepository.verifySessionRole()
@@ -79,7 +81,11 @@ fun CourierAppRoot(
                             }
                         },
                     )
-                    CourierOffShiftScreen(viewModel = homeViewModel)
+                    if (container != null) {
+                        CourierHome(container, homeViewModel)
+                    } else {
+                        CourierOffShiftScreen(viewModel = homeViewModel)
+                    }
                 } else {
                     val roleCheckViewModel: RoleCheckViewModel = viewModel(
                         factory = object : ViewModelProvider.Factory {

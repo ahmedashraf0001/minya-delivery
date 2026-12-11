@@ -218,7 +218,7 @@ private data class OrderCommandRequestDto(
 )
 
 @Serializable
-private data class OrderCommandResultDto(
+internal data class OrderCommandResultDto(
     val id: String,
     val state: String,
     val version: Int,
@@ -499,21 +499,7 @@ class MinyaOrderClient(
             jsonBody = body,
             idempotencyKey = idempotencyKey,
         ).mapCatching { resp ->
-            val parsed = decodeOrFail<OrderCommandResultDto>(resp)
-            val state = OrderState.fromWire(parsed.state)
-            OrderCommandResult(
-                id = parsed.id,
-                state = state,
-                version = parsed.version,
-                budgetPiastres = parsed.budgetPiastres,
-                deliveryFeePiastres = parsed.deliveryFeePiastres,
-                quotedPricePiastres = parsed.quotedPricePiastres,
-                approvedPricePiastres = parsed.approvedPricePiastres,
-                needsClarification = parsed.needsClarification,
-                amountDuePiastres = parsed.amountDuePiastres,
-                collectedPiastres = parsed.collectedPiastres,
-                eventId = parsed.eventId,
-            )
+            decodeOrFail<OrderCommandResultDto>(resp).toDomain()
         }
     }
 
@@ -532,23 +518,6 @@ class MinyaOrderClient(
     private fun knownActions(state: OrderState, wire: List<String>): List<OrderAction> =
         if (state == OrderState.UPDATING) emptyList() else wire.mapNotNull(OrderAction::fromWire)
 
-    private fun parsePoint(element: JsonElement?): GeoPoint? {
-        val obj = element as? JsonObject ?: return null
-        val lat = obj["lat"]?.jsonPrimitive?.doubleOrNull
-        val lng = obj["lng"]?.jsonPrimitive?.doubleOrNull
-        if (lat != null && lng != null) {
-            return GeoPoint(lat = lat, lng = lng)
-        }
-        val coords = obj["coordinates"] as? JsonArray
-        if (coords != null && coords.size >= 2) {
-            val cLng = coords[0].jsonPrimitive.doubleOrNull
-            val cLat = coords[1].jsonPrimitive.doubleOrNull
-            if (cLat != null && cLng != null) {
-                return GeoPoint(lat = cLat, lng = cLng)
-            }
-        }
-        return null
-    }
 }
 
 private class ProgressByteArrayBody(
@@ -575,3 +544,36 @@ private class ProgressByteArrayBody(
         }
     }
 }
+
+/** `{lat, lng}` or GeoJSON `{coordinates: [lng, lat]}`. */
+internal fun parsePoint(element: JsonElement?): GeoPoint? {
+    val obj = element as? JsonObject ?: return null
+    val lat = obj["lat"]?.jsonPrimitive?.doubleOrNull
+    val lng = obj["lng"]?.jsonPrimitive?.doubleOrNull
+    if (lat != null && lng != null) {
+        return GeoPoint(lat = lat, lng = lng)
+    }
+    val coords = obj["coordinates"] as? JsonArray
+    if (coords != null && coords.size >= 2) {
+        val cLng = coords[0].jsonPrimitive.doubleOrNull
+        val cLat = coords[1].jsonPrimitive.doubleOrNull
+        if (cLat != null && cLng != null) {
+            return GeoPoint(lat = cLat, lng = cLng)
+        }
+    }
+    return null
+}
+
+internal fun OrderCommandResultDto.toDomain() = OrderCommandResult(
+    id = id,
+    state = OrderState.fromWire(state),
+    version = version,
+    budgetPiastres = budgetPiastres,
+    deliveryFeePiastres = deliveryFeePiastres,
+    quotedPricePiastres = quotedPricePiastres,
+    approvedPricePiastres = approvedPricePiastres,
+    needsClarification = needsClarification,
+    amountDuePiastres = amountDuePiastres,
+    collectedPiastres = collectedPiastres,
+    eventId = eventId,
+)

@@ -9,10 +9,19 @@ import com.minyadelivery.core.domain.UserRole
 import com.minyadelivery.core.network.ApiConfig
 import com.minyadelivery.core.network.MinyaApiClient
 import com.minyadelivery.core.network.MinyaNetworkStack
+import com.minyadelivery.core.domain.CourierApi
+import com.minyadelivery.core.map.BundledTown
+import com.minyadelivery.feature.courier.CourierSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 interface CourierAppDependencies {
     val authRepository: AuthRepository
     val apiClient: MinyaApiClient
+    val courierApi: CourierApi
+    val session: CourierSession
+    val town: BundledTown
 }
 
 class CourierAppContainer(context: Context) : CourierAppDependencies {
@@ -34,6 +43,14 @@ class CourierAppContainer(context: Context) : CourierAppDependencies {
 
     override val authRepository: AuthRepository = sessionManager
     override val apiClient: MinyaApiClient = networkStack.createApiClient(sessionManager)
+    override val courierApi: CourierApi = networkStack.createCourierClient(apiClient)
+
+    // The shift outlives every screen: one session for the app, run by the location service.
+    override val session: CourierSession = CourierSession(
+        live = networkStack.createCourierLiveClient(apiClient),
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
+    override val town: BundledTown = BundledTown(context)
 }
 
 class CourierApplication : Application() {

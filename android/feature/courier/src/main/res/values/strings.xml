@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shift -->
+    <string name="courier_shift_end">إنهاء الوردية</string>
+    <string name="courier_waiting_title">مستني طلب</string>
+    <string name="courier_waiting_body">خليك قريب من وسط البلد. أول ما يجيلك طلب هيظهر هنا.</string>
+
+    <!-- Offer -->
+    <string name="courier_offer_seconds">%1$d ث</string>
+    <string name="courier_offer_fee_cd">أجرة التوصيل %1$s</string>
+    <string name="courier_offer_accept">قبول الطلب</string>
+    <string name="courier_offer_decline">رفض</string>
+    <string name="courier_offer_details">تفاصيل الطلب</string>
+    <string name="courier_detail_request">المطلوب</string>
+    <string name="courier_detail_delivery">التوصيل</string>
+    <string name="courier_detail_budget">الميزانية</string>
+    <string name="courier_budget_value">%1$s · %2$s</string>
+    <string name="courier_payment_cash">كاش</string>
+    <string name="courier_payment_prepaid">مدفوع مقدمًا</string>
+    <string name="courier_place_unknown">المحل اللي يناسبك في %1$s</string>
+
+    <!-- Order -->
+    <string name="courier_map_cd">خريطة طريقك للطلب</string>
+    <string name="courier_follow">تابعني</string>
+    <string name="courier_you">أنت</string>
+    <string name="courier_shop_label">المحل</string>
+    <string name="courier_customer_label">الزبون</string>
+    <string name="courier_minutes">حوالي %1$d د</string>
+    <string name="courier_state_accepted">رايح المحل</string>
+    <string name="courier_state_at_source">في المحل</string>
+    <string name="courier_state_price_pending">السعر متسجل</string>
+    <string name="courier_state_purchased">اشتريت الطلب</string>
+    <string name="courier_state_on_the_way">في الطريق للزبون</string>
+    <string name="courier_state_arrived">عند الزبون</string>
+    <string name="courier_go_arrive_at_source">وصلت المحل</string>
+    <string name="courier_go_start_delivery">طالع للزبون</string>
+    <string name="courier_go_arrive_at_customer">وصلت عند الزبون</string>
+    <string name="courier_enter_price">سجّل السعر</string>
+    <string name="courier_change_price">تعديل السعر</string>
+    <string name="courier_price_label">السعر الفعلي</string>
+    <string name="courier_price_hint">بالجنيه</string>
+    <string name="courier_price_over">أكتر من الميزانية (%1$s): الزبون لازم يوافق الأول.</string>
+    <string name="courier_wait_customer">مستني موافقة الزبون</string>
+    <string name="courier_receipt_add">صوّر الفاتورة</string>
+    <string name="courier_receipt_change">غيّر صورة الفاتورة</string>
+    <string name="courier_receipt_ready">الفاتورة اتصورت</string>
+    <string name="courier_receipt_uploading">بنرفع صورة الفاتورة…</string>
+    <string name="courier_purchase">اشتريت</string>
+    <string name="courier_amount_due">حصّل من الزبون</string>
+    <string name="courier_deliver">سلّمت واستلمت %1$s</string>
+    <string name="courier_call_customer">اتصل بـ%1$s</string>
+    <string name="courier_call_customer_plain">اتصل بالزبون</string>
+    <string name="courier_queued">في انتظار الإرسال</string>
+
+    <!-- Notices -->
+    <string name="courier_notice_offline">مفيش نت. اللي دوست عليه هيتبعت أول ما النت يرجع.</string>
+    <string name="courier_notice_offer_expired">وقت العرض خلص، والطلب رجع للإدارة.</string>
+    <string name="courier_notice_offer_taken">العرض ده مبقاش متاح.</string>
+    <string name="courier_notice_shift_has_order">مينفعش تنهي الوردية وانت معاك طلب.</string>
+    <string name="courier_notice_inactive">حسابك متوقف. كلّم الإدارة.</string>
+    <string name="courier_notice_receipt_required">صوّر الفاتورة الأول.</string>
+    <string name="courier_notice_photo_failed">الصورة مترفعتش. جرّب تاني.</string>
+    <string name="courier_notice_changed">الطلب اتغير من عند الإدارة، وده آخر شكل ليه.</string>
+    <string name="courier_notice_failed">محصلش. جرّب تاني، ولو فضلت المشكلة كلّم الإدارة.</string>
+</resources>

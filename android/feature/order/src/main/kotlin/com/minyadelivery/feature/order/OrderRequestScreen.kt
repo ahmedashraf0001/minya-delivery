@@ -1,5 +1,6 @@
 package com.minyadelivery.feature.order
 
+import com.minyadelivery.core.media.PhotoProcessor
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.Settings

@@ -1,5 +1,6 @@
 package com.minyadelivery.customer
 
+import com.minyadelivery.core.media.PhotoProcessor
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -85,7 +86,6 @@ import com.minyadelivery.feature.order.OrderDetailViewModel
 import com.minyadelivery.feature.order.OrderRequestContent
 import com.minyadelivery.feature.order.OrderRequestUiState
 import com.minyadelivery.feature.order.OrderTrackingViewModel
-import com.minyadelivery.feature.order.PhotoProcessor
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.flow.MutableStateFlow

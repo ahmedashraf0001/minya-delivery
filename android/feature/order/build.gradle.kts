@@ -33,6 +33,7 @@ tasks.withType<KotlinCompile>().configureEach {
 
 dependencies {
     implementation(project(":core:domain"))
+    implementation(project(":core:media"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:map"))
 

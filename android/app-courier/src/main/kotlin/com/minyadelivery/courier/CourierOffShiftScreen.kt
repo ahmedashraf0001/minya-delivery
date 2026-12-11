@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.minyadelivery.core.designsystem.components.PrimaryButton
 import com.minyadelivery.core.designsystem.components.SecondaryButton
 import com.minyadelivery.core.designsystem.components.YellowHeaderField
 import com.minyadelivery.core.designsystem.theme.MinyaRadii
@@ -34,12 +35,18 @@ import com.minyadelivery.core.designsystem.theme.MinyaTheme
 fun CourierOffShiftScreen(
     viewModel: CourierHomeViewModel,
     modifier: Modifier = Modifier,
+    starting: Boolean = false,
+    notice: String? = null,
+    onStartShift: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     CourierOffShiftContent(
         state = state,
         onSignOut = viewModel::onSignOut,
         modifier = modifier,
+        starting = starting,
+        notice = notice,
+        onStartShift = onStartShift,
     )
 }
 
@@ -48,6 +55,9 @@ fun CourierOffShiftContent(
     state: CourierOffShiftUiState,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    starting: Boolean = false,
+    notice: String? = null,
+    onStartShift: (() -> Unit)? = null,
 ) {
     val colors = MinyaTheme.colors
 
@@ -131,7 +141,25 @@ fun CourierOffShiftContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s16),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
         ) {
+            if (notice != null) {
+                Text(
+                    text = notice,
+                    style = MinyaTheme.typography.bodyBold,
+                    color = colors.red,
+                    modifier = Modifier.fillMaxWidth().testTag("courier_shift_notice"),
+                )
+            }
+            if (onStartShift != null) {
+                PrimaryButton(
+                    text = stringResource(R.string.courier_shift_start),
+                    onClick = onStartShift,
+                    loading = starting,
+                    enabled = !state.isSigningOut,
+                    modifier = Modifier.fillMaxWidth().testTag("courier_start_shift"),
+                )
+            }
             SecondaryButton(
                 text = stringResource(
                     if (state.isSigningOut) R.string.signing_out else R.string.action_sign_out,

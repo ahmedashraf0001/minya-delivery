@@ -5,12 +5,12 @@
 - Plan: `docs/PLAN.md`. Contracts: `docs/REALTIME_PROTOCOL.md`, `docs/ORDER_STATES.md`, `docs/CUSTOMER_API.md`. Rules for every screen: `docs/VISUAL_RULES.md`. Nothing is deployed.
 - `supabase/` and `edge/`: orders, dispatch, sign-in, admin and customer API, live hub.
 - `dashboard/`: flat live map, review, offer, sign-in, all connected to the server. `npm run test:live` proves it against the local stack.
-- `android/`: customer sign-in and order screens. The courier app has sign-in and shift only.
+- `android/`: customer sign-in and order screens. The courier app has sign-in, shift (location foreground service, courier socket), offer, steps, price + receipt upload and delivery (`feature/courier`). `core/media` holds PhotoProcessor for both features.
 - `map/`: town map, street graph and rider pictures used by the dashboard and the apps.
 - Local stack: `npm run db:start` at the root (Docker Desktop must run). The hook secret is in the ignored `supabase/.env.local`.
 
 ## Next
-1. `P2-android-courier`: brief `.agents/briefs/P2-android-courier-body.txt` (shift start/end, location service, offer, steps, price + receipt, delivery, offline queue, debug LookActivity). Not started.
+1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.
 2. Track (customer) is done. Seen on the emulator; open polish: at the largest font the sheet leaves little map and the rider sits near its edge; «حوالي 4 د» puts «د» apart from the number.
 3. Payments, courier float and settlements (phase 4) wait for the owner's answers below.
 

@@ -16,6 +16,11 @@ class MinyaApiClient(
     private val logger: RequestLogger? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    /** Server clock minus phone clock, from the last answer's Date header (second precision). */
+    @Volatile
+    var serverSkewMs: Long = 0
+        private set
+
     suspend fun get(
         path: String,
         correlationId: String? = null,
@@ -119,6 +124,7 @@ class MinyaApiClient(
         try {
             httpClient.newCall(builder.build()).execute().use { response ->
                 val respCorr = response.header("X-Correlation-Id") ?: correlationId
+                response.headers.getDate("Date")?.let { serverSkewMs = it.time - System.currentTimeMillis() }
                 logger?.log("$method $pathForLog status=${response.code} corr=$respCorr")
                 val bodyText = response.body.string()
                 if (response.isSuccessful) {

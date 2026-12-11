@@ -1,0 +1,220 @@
+package com.minyadelivery.feature.courier
+
+import com.minyadelivery.core.domain.ApiError
+import com.minyadelivery.core.domain.CourierAction
+import com.minyadelivery.core.domain.CourierApi
+import com.minyadelivery.core.domain.CourierCurrent
+import com.minyadelivery.core.domain.CourierLive
+import com.minyadelivery.core.domain.CourierLiveEvent
+import com.minyadelivery.core.domain.CourierOffer
+import com.minyadelivery.core.domain.CourierOrder
+import com.minyadelivery.core.domain.GeoPoint
+import com.minyadelivery.core.domain.LocationFix
+import com.minyadelivery.core.domain.OrderCommandResult
+import com.minyadelivery.core.domain.OrderState
+import com.minyadelivery.core.domain.PaymentMethod
+import com.minyadelivery.core.domain.PaymentState
+import com.minyadelivery.core.domain.UploadSlot
+import com.minyadelivery.core.domain.tracking.StreetGraph
+import com.minyadelivery.core.domain.tracking.StreetRouter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CourierWorkViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private class Sent(val action: CourierAction, val key: String, val payload: Map<String, Any>)
+
+    private class FakeApi : CourierApi {
+        var offer: CourierOffer? = null
+        var order: CourierOrder? = null
+        var skew = 0L
+        val sent = mutableListOf<Sent>()
+        var failNext: ApiError? = null
+        var onCommand: (CourierAction) -> Unit = {}
+
+        override suspend fun startShift() = Result.success(Unit)
+        override suspend fun endShift() = Result.success(Unit)
+        override suspend fun current() = Result.success(CourierCurrent(offer, order, skew))
+        override suspend fun sendCommand(
+            orderId: String,
+            idempotencyKey: String,
+            action: CourierAction,
+            expectedVersion: Int,
+            payload: Map<String, Any>,
+        ): Result<OrderCommandResult> {
+            sent += Sent(action, idempotencyKey, payload)
+            failNext?.let { failNext = null; return Result.failure(it) }
+            onCommand(action)
+            return Result.success(OrderCommandResult(orderId, OrderState.ACCEPTED, expectedVersion + 1, 0, 0, null, null, false, null, null, "e"))
+        }
+        override suspend fun createUploadSlot(orderId: String, contentType: String, sizeBytes: Long) =
+            Result.success(UploadSlot(orderId, "orders/$orderId/r.jpg", "https://u", "x"))
+        override suspend fun uploadPhotoBytes(uploadUrl: String, contentType: String, bytes: ByteArray) = Result.success(Unit)
+    }
+
+    private object Silent : CourierLive {
+        override fun connect(busy: () -> Boolean): Flow<CourierLiveEvent> = emptyFlow()
+        override fun send(fix: LocationFix) = Unit
+    }
+
+    private fun TestScope.viewModel(api: FakeApi, now: () -> Long = { currentTimeMs() }) = CourierWorkViewModel(
+        api = api,
+        session = CourierSession(Silent, backgroundScope),
+        streets = { StreetRouter(StreetGraph(emptyList(), emptyList())) },
+        nowMs = now,
+        steadyClockMs = { 0L },
+        routing = dispatcher,
+    )
+
+    private fun TestScope.currentTimeMs() = testScheduler.currentTime
+
+    private fun offer(expiresAt: Long) = CourierOffer(
+        "o", 4, expiresAt, "وسط البلد", null, "عيش", null, 15_000, 2_000, PaymentMethod.CASH,
+        listOf(CourierAction.ACCEPT_OFFER, CourierAction.DECLINE_OFFER),
+    )
+
+    private fun order(state: OrderState, actions: List<CourierAction>, due: Long? = null) = CourierOrder(
+        id = "o", state = state, version = 5, customerName = "سلمى", customerPhone = "+201000000011",
+        zoneName = "وسط البلد", addressStreet = "شارع", addressLandmark = null, addressPoint = GeoPoint(30.51, 31.35),
+        requestText = "عيش", purchasePlaceText = null, purchasePoint = GeoPoint(30.52, 31.34), budgetPiastres = 15_000,
+        deliveryFeePiastres = 2_000, quotedPricePiastres = null, approvedPricePiastres = null,
+        paymentMethod = PaymentMethod.CASH, paymentState = PaymentState.UNPAID, amountDuePiastres = due,
+        collectedPiastres = null, allowedActions = actions,
+    )
+
+    @Test
+    fun aPressThatDidNotReachTheServerKeepsItsKeyAndShowsQueued() = runTest(dispatcher) {
+        val api = FakeApi().apply { offer = offer(expiresAt = 45_000) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        api.failNext = ApiError.Offline
+        vm.accept()
+        runCurrent()
+        assertTrue(vm.uiState.value.queued)
+        assertEquals(1, api.sent.size)
+
+        // A second press does nothing new; the next round sends the same key again.
+        vm.accept()
+        api.onCommand = { api.offer = null; api.order = order(OrderState.ACCEPTED, listOf(CourierAction.ARRIVE_AT_SOURCE)) }
+        advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
+        runCurrent()
+        assertEquals(2, api.sent.size)
+        assertEquals(api.sent[0].key, api.sent[1].key)
+        assertFalse(vm.uiState.value.queued)
+        assertEquals(OrderState.ACCEPTED, vm.uiState.value.order?.state)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun aRefusedPressIsDroppedAndTheNextOneGetsANewKey() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ACCEPTED, listOf(CourierAction.ARRIVE_AT_SOURCE)) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        api.failNext = ApiError.VersionConflict()
+        vm.go(CourierAction.ARRIVE_AT_SOURCE)
+        runCurrent()
+        assertEquals(CourierNotice.CHANGED_ON_SERVER, vm.uiState.value.notice)
+        vm.go(CourierAction.ARRIVE_AT_SOURCE)
+        runCurrent()
+        assertEquals(2, api.sent.size)
+        assertTrue(api.sent[0].key != api.sent[1].key)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun theOfferCountsDownOnTheServerClockAndCloses() = runTest(dispatcher) {
+        // Server 5 s ahead of the phone: an offer ending at server 45 s has 40 s left at phone 0.
+        val api = FakeApi().apply { offer = offer(expiresAt = 45_000); skew = 5_000 }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        assertEquals(40, vm.uiState.value.secondsLeft)
+        api.offer = null
+        advanceTimeBy(40_500)
+        runCurrent()
+        assertNull(vm.uiState.value.offer)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun purchaseNeedsTheReceiptAndSendsItsPath() = runTest(dispatcher) {
+        val api = FakeApi().apply {
+            order = order(OrderState.PRICE_PENDING, listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED))
+        }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        vm.purchase()
+        assertEquals(CourierNotice.RECEIPT_REQUIRED, vm.uiState.value.notice)
+        assertTrue(api.sent.isEmpty())
+
+        vm.attachReceipt(byteArrayOf(1, 2, 3))
+        runCurrent()
+        assertEquals("orders/o/r.jpg", vm.uiState.value.receiptPath)
+        vm.purchase()
+        runCurrent()
+        assertEquals(CourierAction.MARK_PURCHASED, api.sent.single().action)
+        assertEquals("orders/o/r.jpg", api.sent.single().payload["receipt_attachment_path"])
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun priceAndCollectedAmountAreSentAsNumbers() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.AT_SOURCE, listOf(CourierAction.ENTER_PRICE)) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        vm.enterPrice(14_000)
+        runCurrent()
+        assertEquals(14_000L, api.sent.last().payload["quoted_price_piastres"])
+
+        api.order = order(OrderState.ARRIVED, listOf(CourierAction.MARK_DELIVERED), due = 16_000)
+        advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
+        runCurrent()
+        vm.deliver()
+        runCurrent()
+        assertEquals(16_000L, api.sent.last().payload["collected_piastres"])
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun theShiftDoesNotEndWithAnOrder() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ON_THE_WAY, listOf(CourierAction.ARRIVE_AT_CUSTOMER)) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        vm.endShift()
+        assertEquals(CourierNotice.SHIFT_HAS_ORDER, vm.uiState.value.notice)
+        assertEquals(ShiftState.ON, vm.uiState.value.shift)
+        vm.endShiftForTest()
+    }
+
+    /** Stops the work loop so runTest can finish. */
+    private fun CourierWorkViewModel.endShiftForTest() = stopForTest()
+}

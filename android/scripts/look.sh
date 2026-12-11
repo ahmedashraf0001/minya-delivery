@@ -8,9 +8,16 @@
 #   scripts/look.sh shot <scene> [wait_s]  open a scene, wait, save screenshot + UI tree + errors + frame times
 #   scripts/look.sh film <scene> [secs]    open a scene and record the screen (mp4)
 #   scripts/look.sh size normal|360dp|largest   phone width and font size for the next shots
+#   scripts/look.sh tap "<text>"           tap the visible element whose text contains <text> (from a fresh UI dump)
+#   scripts/look.sh type <digits>          type into the focused field
+#   scripts/look.sh hidekb                 put the keyboard away
+#   scripts/look.sh enter                  press the keyboard's enter/done key
 #   scripts/look.sh down                   close the emulator
 #
-# Scenes: ride, to_shop, to_customer, lost, arrived, delivered. SPEED=3 plays the ride 3x faster.
+# APP=courier drives the courier app instead (scenes: waiting, offer, to_shop, at_shop, price_pending,
+# purchased, to_customer, arrived; its made-up server moves on as buttons are pressed).
+#
+# Customer scenes: ride, to_shop, to_customer, lost, arrived, delivered. SPEED=3 plays the ride 3x faster.
 # Output: .agents/runs/look/<scene>[_<size>].* (not committed). The demo phone on adb port 5038 is never touched.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1  # Git Bash must not turn /sdcard paths into Windows paths
@@ -20,7 +27,8 @@ ADB="$SDK/platform-tools/adb"
 EMU="$SDK/emulator/emulator"
 AVD="${AVD:-Medium_Phone_API_37.0}"
 SERIAL="emulator-5554"
-PKG="com.minyadelivery.customer"
+APP="${APP:-customer}"   # customer or courier
+PKG="com.minyadelivery.$APP"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/.agents/runs/look"
 SIZE_FILE="$OUT/.size"
@@ -42,8 +50,8 @@ case "${1:-}" in
     echo "emulator did not boot; see $OUT/emulator.log"; exit 1
     ;;
   install)
-    (cd "$ROOT/android" && JAVA_HOME="${JAVA_HOME:-E:/Android/jdk/jdk-17.0.21.1+2}" ./gradlew.bat :app-customer:assembleDebug --console=plain -q)
-    adb install -r "$(cygpath -m "$ROOT")/android/app-customer/build/outputs/apk/debug/app-customer-debug.apk" >/dev/null
+    (cd "$ROOT/android" && JAVA_HOME="${JAVA_HOME:-E:/Android/jdk/jdk-17.0.21.1+2}" ./gradlew.bat :app-$APP:assembleDebug --console=plain -q)
+    adb install -r "$(cygpath -m "$ROOT")/android/app-$APP/build/outputs/apk/debug/app-$APP-debug.apk" >/dev/null
     echo "installed"
     ;;
   size)
@@ -59,7 +67,7 @@ case "${1:-}" in
     echo "${2:-normal}" >"$SIZE_FILE"; echo "size ${2:-normal}"
     ;;
   shot|film)
-    scene="${2:?scene}"; tag="$scene"; [ "$(size_tag)" != normal ] && tag="${scene}_$(size_tag)"
+    scene="${2:?scene}"; tag="$scene"; [ "$APP" != customer ] && tag="${APP}_$scene"; [ "$(size_tag)" != normal ] && tag="${tag}_$(size_tag)"
     adb shell am force-stop "$PKG"
     adb logcat -c
     adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
@@ -83,6 +91,35 @@ case "${1:-}" in
     [ -z "$pid" ] && echo "APP NOT RUNNING (crashed?)" | tee -a "$OUT/$tag.errors.txt"
     echo "--- frames"; cat "$OUT/$tag.frames.txt"
     echo "--- errors: $(wc -l <"$OUT/$tag.errors.txt") lines"; head -20 "$OUT/$tag.errors.txt"
+    ;;
+  tap)
+    want="${2:?text}"
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb pull /sdcard/ui.xml "$OUTW/tap.ui.xml" >/dev/null
+    bounds=$(python -I - "$OUTW/tap.ui.xml" "$want" <<'PY'
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8").read()
+for node in re.finditer(r'<node [^>]*>', xml):
+    n = node.group(0)
+    text = re.search(r' text="([^"]*)"', n).group(1)
+    desc = re.search(r' content-desc="([^"]*)"', n).group(1)
+    if sys.argv[2] in text or sys.argv[2] in desc:
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)
+    [ -z "$bounds" ] && { echo "no element with text: $want"; exit 1; }
+    adb shell input tap $bounds; echo "tapped $want at $bounds"
+    ;;
+  type)
+    adb shell input text "${2:?digits}"
+    ;;
+  enter)
+    adb shell input keyevent 66
+    ;;
+  hidekb)
+    adb shell input keyevent 4
     ;;
   down)
     adb shell wm density reset >/dev/null 2>&1 || true
