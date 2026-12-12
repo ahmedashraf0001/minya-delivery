@@ -13,3 +13,7 @@ android/captures/
 android/*.iml
 android/**/*.iml
 
+
+# Production secrets (never commit)
+.env.production
+**/.env.production
