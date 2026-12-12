@@ -2,12 +2,19 @@
 
 ## State
 - Branch `main`, public repo: https://github.com/ahmedashraf0001/minya-delivery. `minya-delivery` and "مشوار" are temporary names.
-- Plan: `docs/PLAN.md`. Contracts: `docs/REALTIME_PROTOCOL.md`, `docs/ORDER_STATES.md`, `docs/CUSTOMER_API.md`. Rules for every screen: `docs/VISUAL_RULES.md`. Nothing is deployed.
+- Plan: `docs/PLAN.md`. Contracts: `docs/REALTIME_PROTOCOL.md`, `docs/ORDER_STATES.md`, `docs/CUSTOMER_API.md`. Rules for every screen: `docs/VISUAL_RULES.md`. Deployed 2026-12-12 (see Production below).
 - `supabase/` and `edge/`: orders, dispatch, sign-in, admin and customer API, live hub.
 - `dashboard/`: flat live map, review, offer, sign-in, all connected to the server. `npm run test:live` proves it against the local stack.
 - `android/`: customer sign-in and order screens. The courier app has sign-in, shift (location foreground service, courier socket), offer, steps, price + receipt upload and delivery (`feature/courier`). `core/media` holds PhotoProcessor for both features.
 - `map/`: town map, street graph and rider pictures used by the dashboard and the apps.
 - Local stack: `npm run db:start` at the root (Docker Desktop must run). The hook secret is in the ignored `supabase/.env.local`.
+
+## Production (2026-12-12)
+- Supabase project `minya-delivery` (ref `kuctbkyyyrummmrzihxp`, Frankfurt, free) in org AHMEDSOrg. CLI: `npx supabase link --project-ref kuctbkyyyrummmrzihxp`, then `npx supabase db push --linked --yes`. First data: `supabase/production/bootstrap.sql` (town, settings 9:00 to 24:00, one zone; fees and caps marked OWNER are placeholders).
+- Auth/API config: `node supabase/production/make-config.mjs <worker-url>`, then `npx supabase config push --workdir .agents/runs/prod-supabase --remote=kuctbkyyyrummmrzihxp --yes` with `supabase/.env.production` exported (it holds the hook secret).
+- Worker: https://minya-delivery-edge.ashrafalaslogy90.workers.dev (Cloudflare free). `cd edge && npx wrangler deploy`. Secrets set with `wrangler secret bulk`; generated ones are in the ignored `supabase/.env.production`.
+- Firebase project `minya-delivery`: both Android apps registered; `google-services.json` files and `supabase/firebase-admin.json` are local only (ignored). The Worker has the FCM secrets; the key was checked against Google.
+- Not yet: SMS provider (sign-in codes do not go out), dashboard hosting, Play listing.
 
 ## Next
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.
