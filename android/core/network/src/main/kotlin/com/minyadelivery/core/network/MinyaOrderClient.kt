@@ -1,5 +1,7 @@
 package com.minyadelivery.core.network
 
+import com.minyadelivery.core.domain.OrderRating
+import com.minyadelivery.core.domain.RatingTag
 import com.minyadelivery.core.domain.ApiError
 import com.minyadelivery.core.domain.CreateAddressRequest
 import com.minyadelivery.core.domain.CreateOrderRequest
@@ -36,6 +38,15 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
+
+@Serializable
+private data class RateOrderRequestDto(val stars: Int, val tags: List<String>)
+
+@Serializable
+private data class RatingDto(val stars: Int, val tags: List<String> = emptyList())
+
+@Serializable
+private data class RatingResponseDto(val rating: RatingDto? = null)
 
 @Serializable
 private data class ServiceInfoDto(
@@ -238,6 +249,21 @@ class MinyaOrderClient(
     private val logger: RequestLogger? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : OrderApi {
+
+    override suspend fun rateOrder(orderId: String, rating: OrderRating): Result<Unit> =
+        apiClient.post(
+            "/v1/orders/$orderId/rating",
+            networkJson.encodeToString(RateOrderRequestDto(rating.stars, rating.tags.map { it.wire })),
+        ).map { }
+
+    override suspend fun getRating(orderId: String): Result<OrderRating?> =
+        apiClient.get("/v1/orders/$orderId/rating").mapCatching { body ->
+            decodeOrFail<RatingResponseDto>(body).rating?.let { dto ->
+                OrderRating(dto.stars, dto.tags.mapNotNull(RatingTag::fromWire).toSet())
+            }
+        }
+
+    override suspend fun deleteAccount(): Result<Unit> = apiClient.delete("/v1/me").map { }
 
     override suspend fun getService(): Result<ServiceInfo> =
         apiClient.get("/v1/service").mapCatching { body ->

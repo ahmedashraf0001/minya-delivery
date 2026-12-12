@@ -10,6 +10,7 @@ object BundledMapStyle {
     const val ATTRIBUTION_TEXT = "© OpenStreetMap contributors"
 
     private const val STYLE_ASSET_PATH = "map/style.json"
+    private const val NIGHT_STYLE_ASSET_PATH = "map/style-night.json"
     private const val ASSET_BASE = "asset://map"
 
     fun rewriteRelativeUrls(
@@ -23,8 +24,8 @@ object BundledMapStyle {
             .replace("\"./data/", "\"$base/data/")
     }
 
-    fun loadOfflineStyleJson(context: Context): String {
-        val raw = context.assets.open(STYLE_ASSET_PATH).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    fun loadOfflineStyleJson(context: Context, night: Boolean = false): String {
+        val raw = context.assets.open(if (night) NIGHT_STYLE_ASSET_PATH else STYLE_ASSET_PATH).bufferedReader(Charsets.UTF_8).use { it.readText() }
         return rewriteRelativeUrls(raw)
     }
 }

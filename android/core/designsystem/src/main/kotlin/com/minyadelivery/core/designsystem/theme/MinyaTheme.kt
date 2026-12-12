@@ -145,6 +145,7 @@ fun MinyaTheme(
         LocalMinyaColors provides colors,
         LocalMinyaTypography provides typography,
         LocalMinyaIllustrationColors provides illustrationColors,
+        LocalMinyaMapColors provides if (night) MinyaMapColors.Night else MinyaMapColors(),
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalReducedMotion provides rememberReducedMotion(),
     ) {

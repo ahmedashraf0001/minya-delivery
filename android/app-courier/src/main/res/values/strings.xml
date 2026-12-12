@@ -19,4 +19,9 @@
     <string name="courier_battery_body">موبايلات كتير بتقفل التطبيق عشان توفر بطارية، وساعتها الطلبات مش هتوصلك ومكانك مش هيتبعت. اختار «مشوار المندوب» واسمحله يشتغل من غير قيود.</string>
     <string name="courier_battery_allow">افتح الإعدادات</string>
     <string name="courier_battery_later">بعدين</string>
+    <string name="update_title">فيه نسخة جديدة</string>
+    <string name="update_body">النسخة اللي عندك مبقتش تشتغل. حدّثها من المتجر وكمّل.</string>
+    <string name="update_action">حدّث التطبيق</string>
+    <string name="courier_offer_channel">طلبات جديدة</string>
+    <string name="courier_offer_alert_title">طلب جديد · %1$s</string>
 </resources>

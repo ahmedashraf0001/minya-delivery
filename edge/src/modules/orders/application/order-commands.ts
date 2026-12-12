@@ -7,6 +7,7 @@ import {
   type CreateCourierUploadInput,
   type CreateUploadInput,
   type OrderCommandInput,
+  type RateOrderInput,
   type ServiceCheckInput,
 } from "../domain/commands.js";
 import type {
@@ -274,6 +275,31 @@ export async function getAdminCouriersUseCase(
   repo: OrderRepository,
 ): Promise<unknown[]> {
   return repo.getAdminCouriers(actor.accessToken);
+}
+
+export async function rateOrderUseCase(
+  actor: AuthenticatedActor,
+  orderId: string,
+  input: RateOrderInput,
+  repo: OrderRepository,
+): Promise<unknown> {
+  return repo.rateOrder(actor.accessToken, orderId, input);
+}
+
+export async function getOrderRatingUseCase(
+  actor: AuthenticatedActor,
+  orderId: string,
+  repo: OrderRepository,
+): Promise<unknown> {
+  return repo.getOrderRating(actor.accessToken, orderId);
+}
+
+export async function deleteMyAccountUseCase(actor: AuthenticatedActor, repo: OrderRepository): Promise<unknown> {
+  return repo.deleteMyAccount(actor.accessToken);
+}
+
+export async function getAppConfigUseCase(serviceKey: string, repo: OrderRepository): Promise<unknown> {
+  return repo.getAppConfig(serviceKey);
 }
 
 export async function getCustomerServiceUseCase(

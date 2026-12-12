@@ -1,5 +1,6 @@
 package com.minyadelivery.courier
 
+import com.minyadelivery.core.domain.AppConfigApi
 import android.app.Application
 import android.content.Context
 import com.minyadelivery.core.data.EncryptedSessionStorage
@@ -22,6 +23,7 @@ interface CourierAppDependencies {
     val courierApi: CourierApi
     val session: CourierSession
     val town: BundledTown
+    val appConfigApi: AppConfigApi
 }
 
 class CourierAppContainer(context: Context) : CourierAppDependencies {
@@ -51,6 +53,7 @@ class CourierAppContainer(context: Context) : CourierAppDependencies {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
     override val town: BundledTown = BundledTown(context)
+    override val appConfigApi: AppConfigApi = networkStack.createAppClient(apiClient)
 }
 
 class CourierApplication : Application() {

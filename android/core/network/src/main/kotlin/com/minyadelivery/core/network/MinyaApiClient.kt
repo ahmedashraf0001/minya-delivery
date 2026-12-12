@@ -45,6 +45,17 @@ class MinyaApiClient(
         correlationId = correlationId,
     )
 
+    suspend fun delete(
+        path: String,
+        correlationId: String? = null,
+    ): Result<String> = executeRequest(
+        method = "DELETE",
+        path = path,
+        jsonBody = null,
+        idempotencyKey = null,
+        correlationId = correlationId,
+    )
+
     private suspend fun executeRequest(
         method: String,
         path: String,
@@ -118,6 +129,7 @@ class MinyaApiClient(
         when (method) {
             "GET" -> builder.get()
             "POST" -> builder.post((jsonBody ?: "{}").toRequestBody(JSON_MEDIA_TYPE))
+            "DELETE" -> builder.delete()
             else -> error("Unsupported HTTP method: $method")
         }
 

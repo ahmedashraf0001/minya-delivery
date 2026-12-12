@@ -19,6 +19,10 @@ import {
   handleCreateAddress,
   handleCreateOrder,
   handleCreateCourierUpload,
+  handleRateOrder,
+  handleGetOrderRating,
+  handleDeleteMyAccount,
+  handleGetAppConfig,
   handleCreateUpload,
   handleEndShift,
   handleGetAdminCouriers,
@@ -55,6 +59,7 @@ const METRICS_RE = /^\/v1\/metrics\/([^/]+)$/;
 const ORDER_COMMANDS_RE = /^\/v1\/orders\/([^/]+)\/commands$/;
 const ORDER_BY_ID_RE = /^\/v1\/orders\/([^/]+)$/;
 const ORDER_UPLOADS_RE = /^\/v1\/orders\/([^/]+)\/uploads$/;
+const ORDER_RATING_RE = /^\/v1\/orders\/([^/]+)\/rating$/;
 
 const jwksProviders = new Map<string, CachedJwksProvider>();
 const jwtVerifier = new WebCryptoJwtSignatureVerifier();
@@ -211,8 +216,49 @@ export default {
       const orderCmdMatch = ORDER_COMMANDS_RE.exec(pathname);
       const orderByIdMatch = ORDER_BY_ID_RE.exec(pathname);
       const orderUploadsMatch = ORDER_UPLOADS_RE.exec(pathname);
+      const orderRatingMatch = ORDER_RATING_RE.exec(pathname);
 
-      if (pathname === "/v1/me") {
+      if (pathname === "/v1/me" && method === "DELETE") {
+        // Deleting the customer's own account (Google Play requires it in the app).
+        routePattern = "/v1/me";
+        const auth = await authenticateRequest(request, env);
+        if (!auth.ok) {
+          response = jsonError(401, "unauthenticated");
+        } else {
+          userId = auth.userId;
+          response = await handleDeleteMyAccount(auth, buildOrderDeps(env, ctx), correlationId);
+        }
+      } else if (pathname === "/v1/app") {
+        // Before sign-in: minimum versions and opening hours. Read with the service key, limited per address.
+        routePattern = "/v1/app";
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+          const limited = await checkRateLimit(env.READ_RATE_LIMITER, `app:${ip}`);
+          response =
+            limited ?? (await handleGetAppConfig(env.SUPABASE_SERVICE_ROLE_KEY, buildOrderDeps(env, ctx), correlationId));
+        }
+      } else if (orderRatingMatch?.[1]) {
+        routePattern = "/v1/orders/:id/rating";
+        const orderId = safeDecodePathParam(orderRatingMatch[1]);
+        if (method !== "GET" && method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else if (orderId === null) {
+          response = jsonError(400, "invalid_payload:path");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            response =
+              method === "POST"
+                ? await handleRateOrder(request, orderId, auth, buildOrderDeps(env, ctx), correlationId)
+                : await handleGetOrderRating(orderId, auth, buildOrderDeps(env, ctx), correlationId);
+          }
+        }
+      } else if (pathname === "/v1/me") {
         routePattern = "/v1/me";
         if (method !== "GET") {
           response = jsonError(405, "method_not_allowed");

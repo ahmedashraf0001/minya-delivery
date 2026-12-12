@@ -363,6 +363,14 @@ interface OrderApi {
         expectedVersion: Int,
         payload: Map<String, String> = emptyMap(),
     ): Result<OrderCommandResult>
+    /** Once per delivered order. Fakes that do not rate keep the default. */
+    suspend fun rateOrder(orderId: String, rating: OrderRating): Result<Unit> = Result.failure(UnsupportedOperationException())
+
+    /** The customer's own rating, or null. */
+    suspend fun getRating(orderId: String): Result<OrderRating?> = Result.success(null)
+
+    /** Deletes the signed-in customer's account (refused while an order is open). */
+    suspend fun deleteAccount(): Result<Unit> = Result.failure(UnsupportedOperationException())
 }
 
 object MoneyFormatter {

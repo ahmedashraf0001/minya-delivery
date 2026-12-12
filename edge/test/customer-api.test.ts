@@ -284,6 +284,63 @@ describe("P2 Customer API routes", () => {
     expect(JSON.stringify(await errRes.json())).not.toContain("SECRET_ADDR_SQL");
   });
 
+  it("GET /v1/app needs no sign-in and reads with the service key; rating and account deletion go to their RPCs", async () => {
+    const { jwk, token } = await makeEs256Identity(crypto.randomUUID());
+    const calls: { fn: string; auth: string | null; body: unknown }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/.well-known/jwks.json")) {
+        return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+      }
+      const m = /\/rest\/v1\/rpc\/(\w+)/.exec(url);
+      if (m) {
+        const fn = m[1] ?? "";
+        calls.push({ fn, auth: new Headers(init?.headers).get("Authorization"), body: JSON.parse(String(init?.body ?? "{}")) });
+        if (fn === "rate_order") {
+          return new Response(JSON.stringify({ code: "PT422", message: "guard_failed:already_rated" }), {
+            status: 422,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        const payload = fn === "app_config" ? { min_customer_version: 1, open_now: false } : fn === "my_order_rating" ? { rating: null } : { deleted: true };
+        return new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const app = await SELF.fetch("https://example.com/v1/app");
+    expect(app.status).toBe(200);
+    expect(((await app.json()) as { open_now: boolean }).open_now).toBe(false);
+    expect(calls.at(-1)).toMatchObject({ fn: "app_config", auth: "Bearer test-service-role-key" });
+
+    const badStars = await SELF.fetch(`https://example.com/v1/orders/${ORDER_ID}/rating`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ stars: 6 }),
+    });
+    expect(badStars.status).toBe(400);
+
+    const twice = await SELF.fetch(`https://example.com/v1/orders/${ORDER_ID}/rating`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ stars: 4, tags: ["fast"] }),
+    });
+    expect(twice.status).toBe(422);
+    expect(calls.at(-1)).toMatchObject({ fn: "rate_order", body: { p_order_id: ORDER_ID, p_stars: 4, p_tags: ["fast"] } });
+
+    const read = await SELF.fetch(`https://example.com/v1/orders/${ORDER_ID}/rating`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(read.status).toBe(200);
+    expect(calls.at(-1)?.fn).toBe("my_order_rating");
+
+    const anonDelete = await SELF.fetch("https://example.com/v1/me", { method: "DELETE" });
+    expect(anonDelete.status).toBe(401);
+    const del = await SELF.fetch("https://example.com/v1/me", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    expect(del.status).toBe(200);
+    expect(calls.at(-1)).toMatchObject({ fn: "delete_my_account", auth: `Bearer ${token}` });
+  });
+
   it("POST /v1/uploads signs upload URL, validates type/size, maps 409/403, and never leaks service key", async () => {
     const { jwk, token } = await makeEs256Identity(crypto.randomUUID());
 

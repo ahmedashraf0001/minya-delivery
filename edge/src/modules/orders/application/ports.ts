@@ -1,3 +1,4 @@
+import type { RateOrderInput } from "../domain/commands.js";
 import type {
   CreateAddressInput,
   CreateOrderInput,
@@ -69,6 +70,11 @@ export interface OrderRepository {
     accessToken: string,
     orderId: string,
   ): Promise<{ order_id: string }>;
+  rateOrder(accessToken: string, orderId: string, input: RateOrderInput): Promise<unknown>;
+  getOrderRating(accessToken: string, orderId: string): Promise<unknown>;
+  deleteMyAccount(accessToken: string): Promise<unknown>;
+  /** Called with the service key: what an app needs before sign-in. */
+  getAppConfig(serviceKey: string): Promise<unknown>;
 }
 
 export interface CommandRateLimiter {

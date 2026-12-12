@@ -130,11 +130,12 @@ class OrderDetailViewModelTest {
         advanceTimeBy(20_000L)
         runCurrent()
         assertEquals(OrderState.DELIVERED, vm.uiState.value.order?.state)
-        assertEquals(4, server.requestCount)
+        // Delivered: one more request reads the rating; polling stops after it.
+        assertEquals(5, server.requestCount)
 
         advanceTimeBy(60_000L)
         runCurrent()
-        assertEquals(4, server.requestCount)
+        assertEquals(5, server.requestCount)
     }
 
     @Test

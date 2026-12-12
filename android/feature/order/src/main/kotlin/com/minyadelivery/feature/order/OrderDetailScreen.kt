@@ -151,6 +151,7 @@ fun OrderDetailScreen(
         onDismissCancelDialog = viewModel::onDismissCancelDialog,
         onConfirmCancel = viewModel::onConfirmCancel,
         onOrderAgain = onOrderAgain,
+        rating = RatingActions(viewModel::onRatingStars, viewModel::onRatingTag, viewModel::onSendRating),
         modifier = modifier,
     )
 }
@@ -172,6 +173,7 @@ fun OrderDetailContent(
     onConfirmCancel: () -> Unit,
     onOrderAgain: (OrderDetail) -> Unit,
     modifier: Modifier = Modifier,
+    rating: RatingActions? = null,
 ) {
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
@@ -323,6 +325,10 @@ fun OrderDetailContent(
                         modifier = Modifier.testTag("delivered_total"),
                     )
                 }
+            }
+
+            if (rating != null && order.state == OrderState.DELIVERED && state.ratingKnown) {
+                RatingCard(state, rating)
             }
 
             // Clarification question & reply (server-driven via needsClarification & allowed_actions)

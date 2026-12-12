@@ -1,5 +1,8 @@
 package com.minyadelivery.feature.order
 
+import com.minyadelivery.core.designsystem.components.SpotIllustration
+import com.minyadelivery.core.designsystem.components.Spot
+import com.minyadelivery.core.designsystem.components.riseIn
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,6 +97,7 @@ fun CustomerOrderHomeScreen(
     onOpenOrderDetail: (String) -> Unit,
     onOrderAgain: (OrderSummary) -> Unit,
     modifier: Modifier = Modifier,
+    closedNotice: String? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     CustomerOrderHomeContent(
@@ -106,6 +110,7 @@ fun CustomerOrderHomeScreen(
         onOrderAgain = onOrderAgain,
         onRetry = viewModel::refresh,
         onOpenAccount = onOpenAccount,
+        closedNotice = closedNotice,
         modifier = modifier,
     )
 }
@@ -122,6 +127,8 @@ fun CustomerOrderHomeContent(
     onRetry: () -> Unit,
     onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The closed card text (string closed_card) while outside the opening hours. */
+    closedNotice: String? = null,
 ) {
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
@@ -156,6 +163,22 @@ fun CustomerOrderHomeContent(
                 .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s16),
             verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
         ) {
+            if (closedNotice != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .riseIn(0)
+                        .clip(RoundedCornerShape(MinyaRadii.card))
+                        .background(colors.paper)
+                        .padding(MinyaSpacing.s12)
+                        .testTag("home_closed"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+                ) {
+                    SpotIllustration(Spot.MOON, size = 56.dp)
+                    Text(closedNotice, style = MinyaTheme.typography.body, color = colors.ink, modifier = Modifier.weight(1f))
+                }
+            }
             if (state.error != null) {
                 val msg = OrderCopy.mapApiError(resources, state.error)
                 StatusMessageBanner(

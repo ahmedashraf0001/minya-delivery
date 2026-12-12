@@ -49,9 +49,9 @@ const emptyCollection = { type: 'FeatureCollection', features: [] };
 
 const expWidth = (...stops) => ['interpolate', ['exponential', 1.65], ['zoom'], ...stops];
 
-const style = {
+const buildStyle = (MAP_TOKENS, name) => ({
   version: 8,
-  name: 'minya-day',
+  name,
   sprite: './sprites/sprite',
   glyphs: './glyphs/{fontstack}/{range}.pbf',
   sources: {
@@ -439,7 +439,37 @@ const style = {
       },
     },
   ],
+});
+
+// Night: neutral greys, no colour cast (owner's rule). Roads lighter than the ground, main roads a touch warm,
+// water and parks only just told apart. The route keeps the day's yellow; the done part uses the night teal.
+const NIGHT_TOKENS = {
+  ...MAP_TOKENS,
+  outsideFields: '#141414',
+  farmlandFill: '#151515',
+  townGround: '#1C1C1C',
+  parkFill: '#202420',
+  water: '#22302F',
+  railLine: '#3A3A3A',
+  serviceFill: '#262626',
+  residentialFill: '#2E2E2E',
+  tertiaryCasing: '#383838',
+  tertiaryFill: '#333333',
+  secondaryCasing: '#383838',
+  secondaryFill: '#333333',
+  primaryCasing: '#4A443A',
+  primaryFill: '#3D3A34',
+  routeDone: 'rgba(92, 194, 184, 0.40)',
+  routeCasing: '#050505',
+  labelText: '#9E9E9E',
+  labelHalo: '#1C1C1C',
+  placeTeal: '#5CC2B8',
+  placeHalo: '#1C1C1C',
 };
 
-fs.writeFileSync(OUT_STYLE, JSON.stringify(style, null, 2) + '\n', 'utf8');
-console.log(`Built ${OUT_STYLE} (${style.layers.length} layers)`);
+const OUT_NIGHT = path.join(MAP_DIR, 'style-night.json');
+for (const [out, tokens, name] of [[OUT_STYLE, MAP_TOKENS, 'minya-day'], [OUT_NIGHT, NIGHT_TOKENS, 'minya-night']]) {
+  const style = buildStyle(tokens, name);
+  fs.writeFileSync(out, JSON.stringify(style, null, 2) + '\n', 'utf8');
+  console.log(`Built ${out} (${style.layers.length} layers)`);
+}

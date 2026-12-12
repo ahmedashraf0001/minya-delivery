@@ -81,6 +81,8 @@ class MinyaNetworkStack(
         logger = logger,
     )
 
+    fun createAppClient(apiClient: MinyaApiClient): MinyaAppClient = MinyaAppClient(apiClient)
+
     fun createLiveOrderClient(apiClient: MinyaApiClient): LiveOrderClient =
         LiveOrderClient(apiClient = apiClient, httpClient = httpClient, config = config)
 

@@ -14,6 +14,12 @@ Contract between the Worker and the customer app. Sign-in, errors, correlation i
 | `GET /v1/orders/:id` | exists | adds `address_point`, `purchase_point` (null when not given) and `photos`: `[{"kind","url","expires_at"}]`, kind `request`, `price` or `receipt`, for the customer's own order |
 | `POST /v1/orders/:id/commands` | exists | `answer_clarification`, `approve_price`, `cancel` |
 | `POST /v1/realtime/ticket` | exists, `{"orderId"}` | unchanged |
+| `GET /v1/app` | no sign-in | `{"min_customer_version","min_courier_version","open_now","opens_at","open_minute","close_minute"}`. Hours are minutes from midnight in Cairo; null hours mean always open. Read with the service key, limited per address. |
+| `POST /v1/orders/:id/rating` | `{"stars":1..5,"tags":["fast","polite","fair_price","problem"]}` | once per delivered order of the customer; again: 422 `guard_failed:already_rated`, before delivery: 422 `guard_failed:not_delivered` |
+| `GET /v1/orders/:id/rating` | | `{"rating":null}` or `{"rating":{"stars","tags"}}` |
+| `DELETE /v1/me` | | `{"deleted":true}`. Refused with 422 `guard_failed:order_open` while an order is open. Removes name, phone, unused addresses, device tokens and the sign-in; orders stay for the books with blank addresses. |
+
+New orders outside the opening hours are refused with 422 `guard_failed:service_closed`.
 
 ## Photos
 

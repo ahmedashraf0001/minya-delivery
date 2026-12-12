@@ -1,5 +1,9 @@
 package com.minyadelivery.feature.order
 
+import com.minyadelivery.core.domain.AppConfig
+import com.minyadelivery.core.domain.AppConfigApi
+import com.minyadelivery.core.designsystem.components.MessageScreen
+import com.minyadelivery.core.designsystem.components.Spot
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.minyadelivery.core.domain.SessionState
@@ -70,6 +74,8 @@ fun CustomerOrderFlow(
     theme: ThemeChoice = ThemeChoice.SYSTEM,
     onThemeChange: (ThemeChoice) -> Unit = {},
     supportPhone: String? = null,
+    /** Opening hours; null (tests) means always open. */
+    appConfigApi: AppConfigApi? = null,
 ) {
     val resources = LocalResources.current
     var route by rememberSaveable { mutableStateOf(OrderRoute.HOME) }
@@ -95,7 +101,19 @@ fun CustomerOrderFlow(
         },
     )
 
-    val openRequest: (String?) -> Unit = { hint ->
+    // Opening hours, read again whenever home shows. Closed: home says so and a new order explains instead of opening.
+    var appConfig by remember { mutableStateOf<AppConfig?>(null) }
+    var showClosed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(route == OrderRoute.HOME, appConfigApi) {
+        if (route == OrderRoute.HOME && appConfigApi != null) appConfigApi.getAppConfig().onSuccess { appConfig = it }
+    }
+    val closed = appConfig?.takeIf { !it.openNow }
+
+    val openRequest: (String?) -> Unit = openRequest@{ hint ->
+        if (closed != null) {
+            showClosed = true
+            return@openRequest
+        }
         requestHint = hint
         requestSessionKey += 1
         route = OrderRoute.REQUEST
@@ -171,6 +189,7 @@ fun CustomerOrderFlow(
                 },
                 onOrderAgain = startReorderFromSummary,
                 onOpenAccount = { route = OrderRoute.ACCOUNT },
+                closedNotice = closed?.let { c -> spokenOpening(resources, c)?.let { resources.getString(R.string.closed_card, it) } ?: resources.getString(R.string.closed_title) },
                 modifier = modifier,
             )
         }
@@ -192,6 +211,7 @@ fun CustomerOrderFlow(
                 },
                 onOrders = { route = OrderRoute.MY_ORDERS },
                 onSignOut = homeViewModel::onSignOut,
+                onDeleteAccount = { orderApi.deleteAccount() },
                 onBack = { route = OrderRoute.HOME },
                 modifier = modifier,
             )
@@ -333,6 +353,18 @@ fun CustomerOrderFlow(
         }
     }
 
+    }
+
+    if (showClosed && closed != null) {
+        BackHandler { showClosed = false }
+        MessageScreen(
+            spot = Spot.MOON,
+            title = stringResource(R.string.closed_title),
+            body = closedBody(resources, closed),
+            action = stringResource(R.string.closed_ok),
+            onAction = { showClosed = false },
+            modifier = Modifier.testTag("closed_screen"),
+        )
     }
 
     reorderWaiting?.let { draft ->

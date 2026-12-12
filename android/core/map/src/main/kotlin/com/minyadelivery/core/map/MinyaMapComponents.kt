@@ -1,5 +1,6 @@
 package com.minyadelivery.core.map
 
+import androidx.compose.runtime.key
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -96,10 +97,12 @@ fun MinyaPointsMap(
     }
 
     Box(modifier = modifier.testTag("minya_points_map")) {
-        AndroidView(
-            factory = { mapView },
-            modifier = Modifier.fillMaxSize(),
-        )
+        key(mapView) {
+            AndroidView(
+                factory = { mapView },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         MapAttributionBadge(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -158,10 +161,12 @@ fun MinyaPointPickerMap(
     }
 
     Box(modifier = modifier.testTag("minya_point_picker_map")) {
-        AndroidView(
-            factory = { mapView },
-            modifier = Modifier.fillMaxSize(),
-        )
+        key(mapView) {
+            AndroidView(
+                factory = { mapView },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         FixedMapPin(
             visual = pinVisual,
@@ -208,9 +213,11 @@ internal fun rememberOfflineMapView(
     onStyleReady: (MapLibreMap, Style) -> Unit,
 ): MapView {
     val lifecycleOwner = LocalLifecycleOwner.current
-    val styleJson = remember(context) { BundledMapStyle.loadOfflineStyleJson(context) }
+    val night = MinyaTheme.mapColors.night
+    val styleJson = remember(context, night) { BundledMapStyle.loadOfflineStyleJson(context, night) }
 
-    val mapView = remember {
+    // A theme change builds a new map with the other style; the old one is destroyed below.
+    val mapView = remember(night) {
         MapLibre.getInstance(context.applicationContext)
         val options = MapLibreMapOptions.createFromAttributes(context)
             .textureMode(true)

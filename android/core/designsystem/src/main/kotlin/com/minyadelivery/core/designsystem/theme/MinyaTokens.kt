@@ -108,7 +108,23 @@ data class MinyaMapColors(
     val treeTop: Color = Color(0xFFBCD6A7),
     val otherTreeCrown: Color = Color(0xFFB7D0A0),
     val otherTreeTop: Color = Color(0xFFC8DDB4),
-)
+    /** Night map: the app loads map/style-night.json. */
+    val night: Boolean = false,
+) {
+    companion object {
+        /** Night: trees as dim grey-greens over the dark ground, the trail in the night teal. */
+        val Night = MinyaMapColors(
+            trail = Color(0xFF5CC2B8),
+            lost = Color(0xFF8A8A8A),
+            treeShadow = Color(0x40000000),
+            treeCrown = Color(0xFF2C3329),
+            treeTop = Color(0xFF353D31),
+            otherTreeCrown = Color(0xFF2F352C),
+            otherTreeTop = Color(0xFF383F34),
+            night = true,
+        )
+    }
+}
 
 object MinyaSpacing {
     val s4 = 4.dp

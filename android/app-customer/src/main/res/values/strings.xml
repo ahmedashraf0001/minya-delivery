@@ -12,4 +12,7 @@
     <string name="intro_next">التالي</string>
     <string name="intro_start">يلا نبدأ</string>
     <string name="intro_skip">تخطي</string>
+    <string name="update_title">فيه نسخة جديدة</string>
+    <string name="update_body">النسخة اللي عندك مبقتش تشتغل. حدّثها من المتجر وكمّل.</string>
+    <string name="update_action">حدّث التطبيق</string>
 </resources>

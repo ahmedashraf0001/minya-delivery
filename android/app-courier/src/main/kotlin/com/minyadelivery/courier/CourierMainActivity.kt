@@ -1,5 +1,12 @@
 package com.minyadelivery.courier
 
+import androidx.compose.runtime.remember
+import com.minyadelivery.core.designsystem.components.Spot
+import com.minyadelivery.core.designsystem.components.MessageScreen
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import android.net.Uri
+import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +61,11 @@ fun CourierAppRoot(
     }
 
     var showSplash by rememberSaveable { mutableStateOf(container != null) }
+    // A version the server no longer accepts: only the update screen.
+    var mustUpdate by remember { mutableStateOf(false) }
+    LaunchedEffect(container) {
+        container?.appConfigApi?.getAppConfig()?.onSuccess { mustUpdate = it.minCourierVersion > BuildConfig.VERSION_CODE }
+    }
     MinyaTheme {
       Box(Modifier.fillMaxSize()) {
         val sessionState by authRepository.sessionState.collectAsStateWithLifecycle()
@@ -111,6 +123,25 @@ fun CourierAppRoot(
                     )
                 }
             }
+        }
+        if (mustUpdate) {
+            val context = LocalContext.current
+            MessageScreen(
+                spot = Spot.UPDATE,
+                title = stringResource(R.string.update_title),
+                body = stringResource(R.string.update_body),
+                action = stringResource(R.string.update_action),
+                onAction = {
+                    val pkg = context.packageName
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))) }
+                        .onFailure {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
+                            }
+                        }
+                },
+                modifier = Modifier.testTag("update_screen"),
+            )
         }
         if (showSplash) {
             SplashIntro(

@@ -39,7 +39,7 @@ Neutral greys with equal red, green and blue: no navy or any other tint (the own
 
 - Yellow stays `#FFC629`; text on yellow stays dark in both themes (`OnYellow`).
 - Primary button at night: light face, dark text.
-- The town map keeps its day style for now.
+- The town map has a night style, `map/style-night.json` (built with the day one by `map/scripts/build-style.mjs`): neutral grey ground `#1C1C1C`, streets `#2E2E2E` to `#333333`, main roads a touch warm `#3D3A34`, water `#22302F`, labels `#9E9E9E`. The trip keeps its yellow; the done part uses the night teal.
 
 ## Motion
 

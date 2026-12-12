@@ -22,6 +22,10 @@ abstract class CopyBundledMapAssetsTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val styleFile: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val nightStyleFile: RegularFileProperty
+
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val dataDir: DirectoryProperty
@@ -46,6 +50,7 @@ abstract class CopyBundledMapAssetsTask : DefaultTask() {
         outRoot.mkdirs()
 
         styleFile.get().asFile.copyTo(File(outRoot, "style.json"), overwrite = true)
+        nightStyleFile.get().asFile.copyTo(File(outRoot, "style-night.json"), overwrite = true)
 
         val srcData = dataDir.get().asFile
         listOf("town.geojson", "street-graph.json", "trees.json").forEach { name ->
@@ -82,6 +87,7 @@ abstract class CopyBundledMapAssetsTask : DefaultTask() {
 val mapRoot = rootProject.layout.projectDirectory.dir("../map")
 val copyBundledMapAssets = tasks.register<CopyBundledMapAssetsTask>("copyBundledMapAssets") {
     styleFile.set(mapRoot.file("style.json"))
+    nightStyleFile.set(mapRoot.file("style-night.json"))
     dataDir.set(mapRoot.dir("data"))
     glyphsDir.set(mapRoot.dir("glyphs"))
     spritesDir.set(mapRoot.dir("sprites"))

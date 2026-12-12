@@ -1,3 +1,4 @@
+import type { RateOrderInput } from "../domain/commands.js";
 import type { OrderRepository } from "../application/ports.js";
 import type {
   CreateAddressInput,
@@ -160,6 +161,22 @@ export class PostgrestOrderRepository implements OrderRepository {
       );
     }
     return { order_id: res.order_id };
+  }
+
+  async rateOrder(accessToken: string, orderId: string, input: RateOrderInput): Promise<unknown> {
+    return this.callRpc(accessToken, "rate_order", { p_order_id: orderId, p_stars: input.stars, p_tags: input.tags });
+  }
+
+  async getOrderRating(accessToken: string, orderId: string): Promise<unknown> {
+    return this.callRpc(accessToken, "my_order_rating", { p_order_id: orderId });
+  }
+
+  async deleteMyAccount(accessToken: string): Promise<unknown> {
+    return this.callRpc(accessToken, "delete_my_account", {});
+  }
+
+  async getAppConfig(serviceKey: string): Promise<unknown> {
+    return this.callRpc(serviceKey, "app_config", {});
   }
 
   private async callRpc(

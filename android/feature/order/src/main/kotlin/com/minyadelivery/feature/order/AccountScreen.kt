@@ -1,5 +1,14 @@
 package com.minyadelivery.feature.order
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.minyadelivery.core.designsystem.components.SecondaryButton
+import com.minyadelivery.core.domain.ApiError
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
@@ -61,9 +70,12 @@ fun AccountScreen(
     onSignOut: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Deletes the account on the server; null hides the item. On success the app signs out. */
+    onDeleteAccount: (suspend () -> Result<Unit>)? = null,
 ) {
     val colors = MinyaTheme.colors
     val context = LocalContext.current
+    var askDelete by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(colors.bg).testTag("account_root")) {
         MinyaTopBar(
             title = stringResource(R.string.account_title),
@@ -131,8 +143,15 @@ fun AccountScreen(
                     "sign_out_button",
                     red = true,
                 )
+                if (onDeleteAccount != null) {
+                    Divider()
+                    Item(stringResource(R.string.account_delete), { askDelete = true }, "account_delete", red = true)
+                }
             }
         }
+    }
+    if (askDelete && onDeleteAccount != null) {
+        DeleteSheet(onDelete = onDeleteAccount, onDone = { askDelete = false; onSignOut() }, onDismiss = { askDelete = false })
     }
 }
 
@@ -206,3 +225,56 @@ private fun ThemePicker(theme: ThemeChoice, onChange: (ThemeChoice) -> Unit) {
         }
     }
 }
+
+/** The last question before deleting: what goes, that it cannot be undone, and the two answers. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeleteSheet(onDelete: suspend () -> Result<Unit>, onDone: () -> Unit, onDismiss: () -> Unit) {
+    val colors = MinyaTheme.colors
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<Int?>(null) }
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = colors.surface, scrimColor = colors.scrim) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin).padding(bottom = MinyaSpacing.s24).testTag("account_delete_sheet"),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+        ) {
+            Text(stringResource(R.string.account_delete_title), style = MinyaTheme.typography.screenQuestion, color = colors.ink, modifier = Modifier.riseIn(0))
+            Text(stringResource(R.string.account_delete_body), style = MinyaTheme.typography.body, color = colors.ink2, modifier = Modifier.riseIn(1))
+            Text(stringResource(R.string.account_delete_warning), style = MinyaTheme.typography.body, color = colors.ink, modifier = Modifier.riseIn(1))
+            error?.let { Text(stringResource(it), style = MinyaTheme.typography.secondary, color = colors.red) }
+            SecondaryButton(
+                text = stringResource(R.string.account_delete_confirm),
+                onClick = {
+                    if (busy) return@SecondaryButton
+                    busy = true
+                    error = null
+                    scope.launch {
+                        val result = onDelete()
+                        busy = false
+                        result.fold(
+                            onSuccess = { onDone() },
+                            onFailure = { err ->
+                                error = if ((err as? ApiError.GuardFailed)?.reason?.contains("order_open") == true) {
+                                    R.string.account_delete_order_open
+                                } else {
+                                    R.string.account_delete_failed
+                                }
+                            },
+                        )
+                    }
+                },
+                enabled = !busy,
+                destructive = true,
+                modifier = Modifier.fillMaxWidth().riseIn(2).testTag("account_delete_confirm"),
+            )
+            SecondaryButton(
+                text = stringResource(R.string.account_delete_back),
+                onClick = onDismiss,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().riseIn(2),
+            )
+        }
+    }
+}
+

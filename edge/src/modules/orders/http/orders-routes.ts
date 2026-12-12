@@ -19,6 +19,10 @@ import {
   getCourierCurrentUseCase,
   createCourierUploadUseCase,
   getCustomerServiceUseCase,
+  rateOrderUseCase,
+  getOrderRatingUseCase,
+  deleteMyAccountUseCase,
+  getAppConfigUseCase,
   getOrderUseCase,
   listCustomerAddressesUseCase,
   listOrdersUseCase,
@@ -33,6 +37,7 @@ import {
   createUploadBodySchema,
   emptyBodySchema,
   orderCommandBodySchema,
+  rateOrderBodySchema,
   serviceCheckBodySchema,
   uuidSchema,
 } from "../domain/commands.js";
@@ -293,6 +298,61 @@ export async function handleGetAdminCouriers(
   try {
     const data = await getAdminCouriersUseCase(actor, deps.repo);
     return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleRateOrder(
+  request: Request,
+  orderId: string,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readJsonPayload(request, false);
+  if (!body.ok) return body.response;
+  const parsed = rateOrderBodySchema.safeParse(body.value);
+  if (!parsed.success) return jsonError(400, "invalid_payload:body");
+  try {
+    return jsonOk(await rateOrderUseCase(actor, orderId, parsed.data, deps.repo), 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleGetOrderRating(
+  orderId: string,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    return jsonOk(await getOrderRatingUseCase(actor, orderId, deps.repo), 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleDeleteMyAccount(
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    return jsonOk(await deleteMyAccountUseCase(actor, deps.repo), 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+export async function handleGetAppConfig(
+  serviceKey: string,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    return jsonOk(await getAppConfigUseCase(serviceKey, deps.repo), 200);
   } catch (err) {
     return handleError(err, correlationId);
   }

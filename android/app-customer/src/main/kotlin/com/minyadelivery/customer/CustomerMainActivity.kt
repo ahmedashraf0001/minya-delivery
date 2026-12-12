@@ -1,5 +1,12 @@
 package com.minyadelivery.customer
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import com.minyadelivery.core.designsystem.components.MessageScreen
+import com.minyadelivery.core.designsystem.components.Spot
+import com.minyadelivery.core.domain.AppConfigApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +64,7 @@ class CustomerMainActivity : ComponentActivity() {
                 town = container.town,
                 draftStore = container.draftStore,
                 prefs = container.prefs,
+                appConfigApi = container.appConfigApi,
             )
         }
     }
@@ -94,6 +102,7 @@ fun CustomerAppRoot(
     networkReturnFlow: Flow<Unit>? = null,
     /** Null in UI tests: no splash, no introduction, theme follows the phone. */
     prefs: AppPrefs? = null,
+    appConfigApi: AppConfigApi? = null,
 ) {
     LaunchedEffect(authRepository) {
         authRepository.verifySessionRole()
@@ -102,6 +111,11 @@ fun CustomerAppRoot(
     var themeChoice by remember { mutableStateOf(prefs?.theme ?: ThemeChoice.SYSTEM) }
     var showSplash by rememberSaveable { mutableStateOf(prefs != null) }
     var introSeen by remember { mutableStateOf(prefs?.introSeen ?: true) }
+    // A version the server no longer accepts: only the update screen.
+    var mustUpdate by remember { mutableStateOf(false) }
+    LaunchedEffect(appConfigApi) {
+        appConfigApi?.getAppConfig()?.onSuccess { mustUpdate = it.minCustomerVersion > BuildConfig.VERSION_CODE }
+    }
 
     MinyaTheme(choice = themeChoice) {
       Box(Modifier.fillMaxSize()) {
@@ -169,6 +183,7 @@ fun CustomerAppRoot(
                                 town = town,
                                 draftStore = owner.draftStore,
                                 theme = themeChoice,
+                                appConfigApi = appConfigApi,
                                 onThemeChange = { choice ->
                                     prefs?.theme = choice
                                     themeChoice = choice
@@ -193,6 +208,25 @@ fun CustomerAppRoot(
                 }
             }
         }
+        }
+        if (mustUpdate) {
+            val context = LocalContext.current
+            MessageScreen(
+                spot = Spot.UPDATE,
+                title = stringResource(R.string.update_title),
+                body = stringResource(R.string.update_body),
+                action = stringResource(R.string.update_action),
+                onAction = {
+                    val pkg = context.packageName
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))) }
+                        .onFailure {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
+                            }
+                        }
+                },
+                modifier = Modifier.testTag("update_screen"),
+            )
         }
         if (showSplash) {
             SplashIntro(

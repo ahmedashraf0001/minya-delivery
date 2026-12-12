@@ -84,6 +84,17 @@ export const createCourierUploadBodySchema = z
 
 export type CreateCourierUploadInput = z.infer<typeof createCourierUploadBodySchema>;
 
+export const RATING_TAGS = ["fast", "polite", "fair_price", "problem"] as const;
+
+export const rateOrderBodySchema = z
+  .object({
+    stars: z.number().int().min(1).max(5),
+    tags: z.array(z.enum(RATING_TAGS)).max(RATING_TAGS.length).default([]),
+  })
+  .strict();
+
+export type RateOrderInput = z.infer<typeof rateOrderBodySchema>;
+
 const SAFE_ATTACHMENT_PATH_RE =
   /^orders\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[^/?#\\]+$/i;
 

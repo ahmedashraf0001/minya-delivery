@@ -1,5 +1,8 @@
 package com.minyadelivery.feature.order
 
+import com.minyadelivery.core.domain.OrderRating
+import com.minyadelivery.core.domain.RatingTag
+import com.minyadelivery.core.domain.OrderState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.minyadelivery.core.domain.ApiError
@@ -32,6 +35,14 @@ data class OrderDetailUiState(
     val showCancelDialog: Boolean = false,
     val error: Throwable? = null,
     val infoNotice: OrderNotice? = null,
+    /** After delivery: the customer's rating once known (null while unknown or not rated). */
+    val rating: OrderRating? = null,
+    /** True once we know whether this delivered order was rated. */
+    val ratingKnown: Boolean = false,
+    val ratingStars: Int = 0,
+    val ratingTags: Set<RatingTag> = emptySet(),
+    val isSendingRating: Boolean = false,
+    val ratingFailed: Boolean = false,
 )
 
 class OrderDetailViewModel(
@@ -125,6 +136,37 @@ class OrderDetailViewModel(
         )
     }
 
+    fun onRatingStars(stars: Int) = _uiState.update { it.copy(ratingStars = stars.coerceIn(1, 5), ratingFailed = false) }
+
+    fun onRatingTag(tag: RatingTag) = _uiState.update {
+        it.copy(ratingTags = if (tag in it.ratingTags) it.ratingTags - tag else it.ratingTags + tag)
+    }
+
+    fun onSendRating() {
+        val state = _uiState.value
+        if (state.isSendingRating || state.ratingStars == 0 || state.rating != null) return
+        val rating = OrderRating(state.ratingStars, state.ratingTags)
+        _uiState.update { it.copy(isSendingRating = true, ratingFailed = false) }
+        viewModelScope.launch {
+            val result = orderApi.rateOrder(orderId, rating)
+            val alreadyRated = (result.exceptionOrNull() as? ApiError.GuardFailed)?.reason?.contains("already_rated") == true
+            _uiState.update {
+                if (result.isSuccess || alreadyRated) {
+                    it.copy(isSendingRating = false, rating = rating, ratingKnown = true)
+                } else {
+                    it.copy(isSendingRating = false, ratingFailed = true)
+                }
+            }
+        }
+    }
+
+    private suspend fun loadRatingOnce(detail: OrderDetail) {
+        if (detail.state != OrderState.DELIVERED || _uiState.value.ratingKnown) return
+        orderApi.getRating(orderId).onSuccess { rating ->
+            _uiState.update { it.copy(rating = rating, ratingKnown = true) }
+        }
+    }
+
     fun onDismissInfoNotice() {
         _uiState.update { it.copy(infoNotice = null) }
     }
@@ -167,6 +209,7 @@ class OrderDetailViewModel(
                         error = null,
                     )
                 }
+                loadRatingOnce(detail)
             },
             onFailure = { err ->
                 _uiState.update { state ->

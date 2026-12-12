@@ -94,9 +94,13 @@ class LookActivity : ComponentActivity() {
                         MessageScreen(spot, title, body, "جرّب تاني", {}, secondary = "مش دلوقتي", centered = scene != "location_why")
                         return@MinyaTheme
                     }
+                    "update" -> {
+                        MessageScreen(Spot.UPDATE, "فيه نسخة جديدة", "النسخة اللي عندك مبقتش تشتغل. حدّثها من المتجر وكمّل.", "حدّث التطبيق", {})
+                        return@MinyaTheme
+                    }
                     "account" -> {
                         var choice by remember { mutableStateOf(theme) }
-                        AccountScreen("010 0000 0011", choice, { choice = it }, "+201000000000", false, {}, {}, {}, ::finish)
+                        AccountScreen("010 0000 0011", choice, { choice = it }, "+201000000000", false, {}, {}, {}, ::finish, onDeleteAccount = { Result.success(Unit) })
                         return@MinyaTheme
                     }
                 }
@@ -233,6 +237,7 @@ private class FakeRide(private val scene: String, private val speed: Int, privat
             expectedVersion: Int,
             payload: Map<String, String>,
         ): Result<OrderCommandResult> = none()
+        override suspend fun rateOrder(orderId: String, rating: com.minyadelivery.core.domain.OrderRating): Result<Unit> = Result.success(Unit)
     }
 
     private fun <T> none(): Result<T> = Result.failure(UnsupportedOperationException("look screen has no server"))

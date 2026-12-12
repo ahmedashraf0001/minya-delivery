@@ -1,5 +1,6 @@
 package com.minyadelivery.core.map
 
+import androidx.compose.runtime.key
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -159,7 +160,7 @@ fun LiveTripMap(
             }
         }
 
-        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        key(mapView) { AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize()) }
         Canvas(Modifier.fillMaxSize()) {
             val nowMs = drawnAtMs
             if (nowMs != NOT_YET) {

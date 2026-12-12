@@ -1,5 +1,10 @@
 package com.minyadelivery.courier
 
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.map
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.DisposableEffect
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
@@ -81,6 +86,26 @@ fun CourierHome(container: CourierAppDependencies, homeViewModel: CourierHomeVie
                 }.toTypedArray(),
             )
         }
+    }
+
+    // Offers that arrive while the app is behind another one ring; coming back to the front clears the ring.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(work, lifecycle) {
+        work.uiState
+            .map { it.offer }
+            .distinctUntilChangedBy { it?.orderId }
+            .collect { offer ->
+                if (offer != null && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    OfferAlert.show(context, offer)
+                } else {
+                    OfferAlert.clear(context)
+                }
+            }
+    }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) OfferAlert.clear(context) }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     if (explainBattery) {
