@@ -12,6 +12,9 @@ data class AppConfig(
 
 interface AppConfigApi {
     suspend fun getAppConfig(): Result<AppConfig>
+
+    /** Registers this phone's push token for the signed-in person (POST /v1/devices). */
+    suspend fun registerDevice(token: String): Result<Unit> = Result.success(Unit)
 }
 
 /** The tags a customer can add to a rating; wire values match the server. */

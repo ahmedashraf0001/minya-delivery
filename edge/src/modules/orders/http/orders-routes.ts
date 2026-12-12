@@ -38,6 +38,8 @@ import {
   emptyBodySchema,
   orderCommandBodySchema,
   rateOrderBodySchema,
+  registerDeviceBodySchema,
+  unregisterDeviceBodySchema,
   serviceCheckBodySchema,
   uuidSchema,
 } from "../domain/commands.js";
@@ -341,6 +343,29 @@ export async function handleDeleteMyAccount(
 ): Promise<Response> {
   try {
     return jsonOk(await deleteMyAccountUseCase(actor, deps.repo), 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** POST /v1/devices registers this phone for pushes; DELETE removes it (sign-out). */
+export async function handleDevice(
+  request: Request,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readJsonPayload(request, false);
+  if (!body.ok) return body.response;
+  try {
+    if (request.method === "DELETE") {
+      const parsed = unregisterDeviceBodySchema.safeParse(body.value);
+      if (!parsed.success) return jsonError(400, "invalid_payload:body");
+      return jsonOk(await deps.repo.unregisterDevice(actor.accessToken, parsed.data.token), 200);
+    }
+    const parsed = registerDeviceBodySchema.safeParse(body.value);
+    if (!parsed.success) return jsonError(400, "invalid_payload:body");
+    return jsonOk(await deps.repo.registerDevice(actor.accessToken, parsed.data.platform, parsed.data.token), 200);
   } catch (err) {
     return handleError(err, correlationId);
   }

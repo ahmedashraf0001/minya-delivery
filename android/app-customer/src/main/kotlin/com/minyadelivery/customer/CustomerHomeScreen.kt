@@ -1,5 +1,22 @@
 package com.minyadelivery.customer
 
+import androidx.compose.foundation.layout.fillMaxSize
+import com.minyadelivery.core.designsystem.components.Spot
+import com.minyadelivery.core.designsystem.components.MessageScreen
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Box
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.os.Build
+import android.content.pm.PackageManager
+import android.Manifest
 import com.minyadelivery.core.domain.AppConfigApi
 import com.minyadelivery.core.designsystem.theme.ThemeChoice
 import androidx.compose.runtime.Composable
@@ -22,17 +39,52 @@ fun CustomerHomeScreen(
     theme: ThemeChoice = ThemeChoice.SYSTEM,
     onThemeChange: (ThemeChoice) -> Unit = {},
     appConfigApi: AppConfigApi? = null,
+    prefs: AppPrefs? = null,
 ) {
+    val context = LocalContext.current
+    var askNotifications by remember { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val needsPermission = {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    }
+    Box(modifier) {
     CustomerOrderFlow(
         theme = theme,
         onThemeChange = onThemeChange,
         supportPhone = BuildConfig.SUPPORT_PHONE.ifBlank { null },
         appConfigApi = appConfigApi,
+        modifier = Modifier.fillMaxSize(),
         authRepository = authRepository,
         orderApi = orderApi,
         orderLive = orderLive,
         town = town,
         draftStore = draftStore,
-        modifier = modifier,
+        onOrderSent = {
+            if (prefs != null && !prefs.notificationsAsked && needsPermission()) askNotifications = true
+        },
     )
+    // After the first order: why we ask, then the phone's own question. Asked once.
+    if (askNotifications) {
+        MessageScreen(
+            spot = Spot.BELL,
+            title = stringResource(R.string.notify_why_title),
+            body = stringResource(R.string.notify_why_body),
+            action = stringResource(R.string.notify_why_ok),
+            onAction = {
+                prefs?.notificationsAsked = true
+                askNotifications = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            secondary = stringResource(R.string.notify_why_later),
+            onSecondary = {
+                prefs?.notificationsAsked = true
+                askNotifications = false
+            },
+            modifier = Modifier.testTag("notify_why"),
+        )
+    }
+    }
 }

@@ -23,6 +23,7 @@ import {
   handleGetOrderRating,
   handleDeleteMyAccount,
   handleGetAppConfig,
+  handleDevice,
   handleCreateUpload,
   handleEndShift,
   handleGetAdminCouriers,
@@ -227,6 +228,20 @@ export default {
         } else {
           userId = auth.userId;
           response = await handleDeleteMyAccount(auth, buildOrderDeps(env, ctx), correlationId);
+        }
+      } else if (pathname === "/v1/devices") {
+        routePattern = "/v1/devices";
+        if (method !== "POST" && method !== "DELETE") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.COMMAND_RATE_LIMITER, auth.userId);
+            response = limited ?? (await handleDevice(request, auth, buildOrderDeps(env, ctx), correlationId));
+          }
         }
       } else if (pathname === "/v1/app") {
         // Before sign-in: minimum versions and opening hours. Read with the service key, limited per address.

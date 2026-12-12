@@ -84,6 +84,17 @@ export const createCourierUploadBodySchema = z
 
 export type CreateCourierUploadInput = z.infer<typeof createCourierUploadBodySchema>;
 
+export const registerDeviceBodySchema = z
+  .object({
+    platform: z.enum(["android", "web"]),
+    token: z.string().trim().min(1).max(512),
+  })
+  .strict();
+
+export type RegisterDeviceInput = z.infer<typeof registerDeviceBodySchema>;
+
+export const unregisterDeviceBodySchema = z.object({ token: z.string().trim().min(1).max(512) }).strict();
+
 export const RATING_TAGS = ["fast", "polite", "fair_price", "problem"] as const;
 
 export const rateOrderBodySchema = z

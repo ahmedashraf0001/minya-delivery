@@ -29,6 +29,7 @@ export {
   handleGetOrderRating,
   handleDeleteMyAccount,
   handleGetAppConfig,
+  handleDevice,
   handleGetOrder,
   handleListCustomerAddresses,
   handleListOrders,

@@ -29,4 +29,10 @@ internal fun AppConfigDto.toDomain() = AppConfig(
 class MinyaAppClient(private val apiClient: MinyaApiClient) : AppConfigApi {
     override suspend fun getAppConfig(): Result<AppConfig> =
         apiClient.get("/v1/app").mapCatching { networkJson.decodeFromString<AppConfigDto>(it).toDomain() }
+
+    override suspend fun registerDevice(token: String): Result<Unit> =
+        apiClient.post("/v1/devices", networkJson.encodeToString(DeviceDto("android", token))).map { }
 }
+
+@Serializable
+private data class DeviceDto(val platform: String, val token: String)

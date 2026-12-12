@@ -1,5 +1,7 @@
 package com.minyadelivery.customer
 
+import com.minyadelivery.customer.push.CustomerPushTokens
+import com.minyadelivery.customer.push.AppVisibility
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +70,16 @@ class CustomerMainActivity : ComponentActivity() {
             )
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.foreground = true
+    }
+
+    override fun onStop() {
+        AppVisibility.foreground = false
+        super.onStop()
+    }
 }
 
 /** Holds the view models and the draft store of one signed-in user, so the next user never meets their content. */
@@ -132,6 +144,18 @@ fun CustomerAppRoot(
         }
         // Signing out (or never signed in) drops the last user's view models once.
         LaunchedEffect(stage) { if (stage != 2) sessionScope.close() }
+        // Pushes follow the signed-in person: register on sign-in, drop the token on sign-out.
+        val pushContext = LocalContext.current.applicationContext
+        var wasSignedIn by remember { mutableStateOf(false) }
+        LaunchedEffect(stage == 2) {
+            if (stage == 2 && appConfigApi != null) {
+                wasSignedIn = true
+                CustomerPushTokens.register(pushContext, appConfigApi)
+            } else if (wasSignedIn) {
+                wasSignedIn = false
+                CustomerPushTokens.forget(pushContext)
+            }
+        }
         AnimatedContent(
             targetState = stage,
             transitionSpec = { minyaScreenTransition(forward = targetState > initialState, reducedMotion = reducedMotion) },
@@ -184,6 +208,7 @@ fun CustomerAppRoot(
                                 draftStore = owner.draftStore,
                                 theme = themeChoice,
                                 appConfigApi = appConfigApi,
+                                prefs = prefs,
                                 onThemeChange = { choice ->
                                     prefs?.theme = choice
                                     themeChoice = choice

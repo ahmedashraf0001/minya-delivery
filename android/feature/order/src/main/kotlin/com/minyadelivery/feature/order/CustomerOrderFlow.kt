@@ -76,6 +76,8 @@ fun CustomerOrderFlow(
     supportPhone: String? = null,
     /** Opening hours; null (tests) means always open. */
     appConfigApi: AppConfigApi? = null,
+    /** An order was just sent (the app may ask for notifications then). */
+    onOrderSent: () -> Unit = {},
 ) {
     val resources = LocalResources.current
     var route by rememberSaveable { mutableStateOf(OrderRoute.HOME) }
@@ -245,6 +247,7 @@ fun CustomerOrderFlow(
                     route = OrderRoute.ADDRESS
                 },
                 onOrderCreated = { orderId, editKept ->
+                    onOrderSent()
                     activeOrderId = orderId
                     detailNotice = if (editKept) OrderNotice.EDIT_KEPT_AS_DRAFT else null
                     detailReturnRoute = OrderRoute.HOME

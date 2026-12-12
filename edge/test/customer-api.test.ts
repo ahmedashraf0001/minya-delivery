@@ -302,7 +302,7 @@ describe("P2 Customer API routes", () => {
             headers: { "Content-Type": "application/json" },
           });
         }
-        const payload = fn === "app_config" ? { min_customer_version: 1, open_now: false } : fn === "my_order_rating" ? { rating: null } : { deleted: true };
+        const payload = fn === "register_device_token" || fn === "unregister_device_token" ? { ok: true } : fn === "app_config" ? { min_customer_version: 1, open_now: false } : fn === "my_order_rating" ? { rating: null } : { deleted: true };
         return new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response("not found", { status: 404 });
@@ -339,6 +339,27 @@ describe("P2 Customer API routes", () => {
     const del = await SELF.fetch("https://example.com/v1/me", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
     expect(del.status).toBe(200);
     expect(calls.at(-1)).toMatchObject({ fn: "delete_my_account", auth: `Bearer ${token}` });
+
+    const badDevice = await SELF.fetch("https://example.com/v1/devices", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ platform: "ios", token: "t" }),
+    });
+    expect(badDevice.status).toBe(400);
+    const device = await SELF.fetch("https://example.com/v1/devices", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ platform: "android", token: "fcm-token-1" }),
+    });
+    expect(device.status).toBe(200);
+    expect(calls.at(-1)).toMatchObject({ fn: "register_device_token", body: { p_platform: "android", p_token: "fcm-token-1" } });
+    const gone = await SELF.fetch("https://example.com/v1/devices", {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "fcm-token-1" }),
+    });
+    expect(gone.status).toBe(200);
+    expect(calls.at(-1)).toMatchObject({ fn: "unregister_device_token" });
   });
 
   it("POST /v1/uploads signs upload URL, validates type/size, maps 409/403, and never leaks service key", async () => {

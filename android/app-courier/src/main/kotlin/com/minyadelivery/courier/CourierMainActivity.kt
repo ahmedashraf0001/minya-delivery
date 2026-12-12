@@ -1,5 +1,7 @@
 package com.minyadelivery.courier
 
+import com.minyadelivery.courier.push.CourierVisibility
+import com.minyadelivery.courier.push.CourierPushTokens
 import androidx.compose.runtime.remember
 import com.minyadelivery.core.designsystem.components.Spot
 import com.minyadelivery.core.designsystem.components.MessageScreen
@@ -47,6 +49,16 @@ class CourierMainActivity : ComponentActivity() {
             CourierAppRoot(authRepository = container.authRepository, container = container)
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        CourierVisibility.foreground = true
+    }
+
+    override fun onStop() {
+        CourierVisibility.foreground = false
+        super.onStop()
+    }
 }
 
 @Composable
@@ -69,6 +81,19 @@ fun CourierAppRoot(
     MinyaTheme {
       Box(Modifier.fillMaxSize()) {
         val sessionState by authRepository.sessionState.collectAsStateWithLifecycle()
+        // Pushes follow the signed-in courier: register on sign-in, drop the token on sign-out.
+        val signedIn = (sessionState as? SessionState.SignedIn)?.session?.role == UserRole.COURIER
+        val pushContext = LocalContext.current.applicationContext
+        var wasSignedIn by remember { mutableStateOf(false) }
+        LaunchedEffect(signedIn) {
+            if (signedIn && container != null) {
+                wasSignedIn = true
+                CourierPushTokens.register(pushContext, container.appConfigApi)
+            } else if (wasSignedIn) {
+                wasSignedIn = false
+                CourierPushTokens.forget(pushContext)
+            }
+        }
         val badgeText = "${stringResource(R.string.app_name)} · ${stringResource(R.string.town_name)}"
 
         when (val state = sessionState) {

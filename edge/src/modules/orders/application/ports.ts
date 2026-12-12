@@ -73,6 +73,8 @@ export interface OrderRepository {
   rateOrder(accessToken: string, orderId: string, input: RateOrderInput): Promise<unknown>;
   getOrderRating(accessToken: string, orderId: string): Promise<unknown>;
   deleteMyAccount(accessToken: string): Promise<unknown>;
+  registerDevice(accessToken: string, platform: string, token: string): Promise<unknown>;
+  unregisterDevice(accessToken: string, token: string): Promise<unknown>;
   /** Called with the service key: what an app needs before sign-in. */
   getAppConfig(serviceKey: string): Promise<unknown>;
 }

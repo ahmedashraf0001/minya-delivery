@@ -17,3 +17,7 @@ android/**/*.iml
 # Production secrets (never commit)
 .env.production
 **/.env.production
+
+# Firebase (service account key is a secret; app configs stay local)
+supabase/firebase-admin.json
+**/google-services.json

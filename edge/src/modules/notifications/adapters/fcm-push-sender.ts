@@ -102,6 +102,8 @@ export class FcmPushSender implements PushSender {
           message: {
             token,
             data,
+            // Data-only messages wake the app at once only with high priority; offers last seconds.
+            android: { priority: "high", ttl: "60s" },
           },
         }),
         signal: AbortSignal.timeout(FCM_TIMEOUT_MS),

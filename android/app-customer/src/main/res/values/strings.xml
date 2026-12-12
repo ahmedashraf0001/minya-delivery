@@ -15,4 +15,9 @@
     <string name="update_title">فيه نسخة جديدة</string>
     <string name="update_body">النسخة اللي عندك مبقتش تشتغل. حدّثها من المتجر وكمّل.</string>
     <string name="update_action">حدّث التطبيق</string>
+    <string name="push_channel_orders">حالة طلباتك</string>
+    <string name="notify_why_title">نبلغك أول بأول؟</string>
+    <string name="notify_why_body">هنبعتلك إشعار لما المندوب يقبل طلبك، ولما يوصل، ولو محتاجين منك رد.</string>
+    <string name="notify_why_ok">تمام</string>
+    <string name="notify_why_later">مش دلوقتي</string>
 </resources>

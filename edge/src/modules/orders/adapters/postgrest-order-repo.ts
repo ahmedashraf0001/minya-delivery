@@ -175,6 +175,14 @@ export class PostgrestOrderRepository implements OrderRepository {
     return this.callRpc(accessToken, "delete_my_account", {});
   }
 
+  async registerDevice(accessToken: string, platform: string, token: string): Promise<unknown> {
+    return this.callRpc(accessToken, "register_device_token", { p_platform: platform, p_token: token });
+  }
+
+  async unregisterDevice(accessToken: string, token: string): Promise<unknown> {
+    return this.callRpc(accessToken, "unregister_device_token", { p_token: token });
+  }
+
   async getAppConfig(serviceKey: string): Promise<unknown> {
     return this.callRpc(serviceKey, "app_config", {});
   }
