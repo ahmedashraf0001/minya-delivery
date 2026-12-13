@@ -938,4 +938,59 @@ class SessionManagerTest {
         assertEquals(1, Phone(session(role = UserRole.COURIER)).clears)
         assertEquals(0, Phone(session()).clears)
     }
+
+    @Test
+    fun googleSignInPostsIdTokenChecksRoleAndKeepsEmptyPhoneUntilConfirmed() = runTest {
+        enqueue(200, """{"access_token":"g-tok","refresh_token":"g-ref","expires_in":3600,"expires_at":${now + 3600},"user":{"id":"g-1","phone":""}}""")
+        enqueue(200, """{"role":"customer","name":"","city_id":null,"phone":null}""")
+        val phone = Phone(null)
+        val res = phone.manager.signInWithGoogle("id-token-1", "raw-nonce")
+        assertTrue(res.isSuccess)
+        val tokenRequest = server.takeRequest()
+        assertEquals("/auth/v1/token?grant_type=id_token", tokenRequest.target)
+        val body = tokenRequest.body?.utf8().orEmpty()
+        assertTrue(body, body.contains("\"provider\":\"google\"") && body.contains("\"id_token\":\"id-token-1\"") && body.contains("\"nonce\":\"raw-nonce\""))
+        val signedIn = phone.manager.sessionState.value as SessionState.SignedIn
+        assertEquals("", signedIn.session.phone)
+        assertEquals(UserRole.CUSTOMER, signedIn.session.role)
+
+        // Still waiting for the WhatsApp message: nothing changes.
+        enqueue(200, """{"role":"customer","name":"","city_id":null,"phone":null}""")
+        assertEquals(null, phone.manager.refreshConfirmedPhone().getOrNull())
+        // The message arrived: the session and the stored copy get the number.
+        enqueue(200, """{"role":"customer","name":"","city_id":null,"phone":"+201012345678"}""")
+        assertEquals("+201012345678", phone.manager.refreshConfirmedPhone().getOrNull())
+        assertEquals("+201012345678", (phone.manager.sessionState.value as SessionState.SignedIn).session.phone)
+        assertEquals("+201012345678", phone.storage.load()?.phone)
+    }
+
+    @Test
+    fun googleSignInForAnotherRoleIsRefusedAndNothingKept() = runTest {
+        enqueue(200, """{"access_token":"g-tok","refresh_token":"g-ref","expires_in":3600,"expires_at":${now + 3600},"user":{"id":"g-2"}}""")
+        enqueue(200, """{"role":"courier","name":"","city_id":null,"phone":"+201112345678"}""")
+        enqueue(204, "")
+        val phone = Phone(null)
+        val res = phone.manager.signInWithGoogle("id-token-2", null)
+        assertEquals(AuthError.WrongAccountRole, res.exceptionOrNull())
+        assertTrue(phone.manager.sessionState.value is SessionState.SignedOut)
+        assertEquals(null, phone.storage.load())
+    }
+
+    @Test
+    fun rejectedGoogleTokenIsAnAuthError() = runTest {
+        enqueue(400, """{"error_code":"bad_jwt","msg":"invalid id token"}""")
+        val res = Phone(null).manager.signInWithGoogle("bad", null)
+        assertEquals(AuthError.RefreshRejected, res.exceptionOrNull())
+    }
+
+    @Test
+    fun verifySessionRoleSyncsConfirmedPhoneIntoExistingSession() = runTest {
+        val initial = session(role = UserRole.CUSTOMER).copy(phone = "")
+        val phone = Phone(initial)
+        enqueue(200, """{"role":"customer","name":"","city_id":null,"phone":"+201012345678"}""")
+        phone.manager.verifySessionRole()
+        val updated = (phone.manager.sessionState.value as SessionState.SignedIn).session
+        assertEquals("+201012345678", updated.phone)
+        assertEquals("+201012345678", phone.storage.load()?.phone)
+    }
 }

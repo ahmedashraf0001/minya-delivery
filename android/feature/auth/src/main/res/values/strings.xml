@@ -52,4 +52,20 @@
     <string name="auth_role_check_retry">جرّب تاني</string>
     <string name="auth_role_check_retrying">جاري التحقق…</string>
     <string name="auth_role_check_sign_out">تسجيل الخروج</string>
+    <string name="auth_google_title">أهلاً بيك</string>
+    <string name="auth_google_button">كمّل بحساب جوجل</string>
+    <string name="auth_err_google_courier_body">تم تسجيل الخروج. ابعت إيميل حسابك للإدارة عشان تفعّله كمندوب، وبعدها ادخل تاني.</string>
+    <string name="auth_err_google_offline_body">مفيش حاجة اتسجلت. شغّل النت وجرّب تاني.</string>
+    <string name="auth_err_google_rejected_title">مقدرناش ندخلك بالحساب ده</string>
+    <string name="auth_err_google_rejected_body">متسجلش أي دخول. جرّب تاني أو اختار حساب جوجل تاني.</string>
+    <string name="phone_title">رقم موبايلك إيه؟</string>
+    <string name="phone_subtitle">المندوب هيكلمك عليه. هنأكده برسالة واتساب منك، من غير ما ندفعك حاجة.</string>
+    <string name="phone_submit">كمّل</string>
+    <string name="phone_send_title">ابعت الكود على واتساب</string>
+    <string name="phone_send_body">افتح واتساب من نفس الرقم ده وابعت الرسالة زي ما هي. هنأكد رقمك أول ما توصل.</string>
+    <string name="phone_code">الكود %1$s</string>
+    <string name="phone_waiting">مستنيين رسالتك… ارجع هنا بعد ما تبعتها.</string>
+    <string name="phone_change">تغيير الرقم</string>
+    <string name="phone_open_whatsapp">افتح واتساب</string>
+    <string name="phone_err_invalid_body">اكتب رقم مصري يبدأ بـ 010 أو 011 أو 012 أو 015.</string>
 </resources>

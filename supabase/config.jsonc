@@ -350,6 +350,15 @@
         "skip_nonce_check": false,
         // If enabled, it will allow the user to successfully authenticate when the provider does not return an email address.
         "email_optional": false
+      },
+      "google": {
+        "enabled": false,
+        "client_id": "",
+        "secret": "env(GOOGLE_WEB_CLIENT_SECRET)",
+        "redirect_uri": "",
+        "url": "",
+        "skip_nonce_check": false,
+        "email_optional": false
       }
     },
 

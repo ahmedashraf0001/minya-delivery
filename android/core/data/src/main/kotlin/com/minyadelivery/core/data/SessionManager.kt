@@ -83,9 +83,38 @@ class SessionManager(
         authClient.sendOtp(canonicalPhone, createUser = createUserOnOtp)
 
     override suspend fun verifyOtp(canonicalPhone: String, code: String): Result<AuthSession> {
-        val authResult = authClient.verifyOtp(canonicalPhone, code)
-        val rawSession = authResult.getOrElse { return Result.failure(it) }
+        val rawSession = authClient.verifyOtp(canonicalPhone, code).getOrElse { return Result.failure(it) }
+        return completeSignIn(rawSession)
+    }
 
+    override suspend fun signInWithGoogle(idToken: String, rawNonce: String?): Result<AuthSession> {
+        val rawSession = authClient.signInWithIdToken(idToken, rawNonce).getOrElse { return Result.failure(it) }
+        return completeSignIn(rawSession)
+    }
+
+    override suspend fun refreshConfirmedPhone(): Result<String?> {
+        val currentUserId = (_sessionState.value as? SessionState.SignedIn)?.session?.userId
+            ?: return Result.success(null)
+        val token = when (val tokRes = currentAccessToken()) {
+            is TokenResult.Token -> tokRes.accessToken
+            TokenResult.SignedOut -> return Result.success(null)
+            is TokenResult.Failure -> return Result.failure(tokRes.error)
+        }
+        val profile = profileFetcher.fetchMe(token).getOrElse { return Result.failure(it) }
+        val phone = profile.phone ?: return Result.success(null)
+        stateMutex.withLock {
+            val current = (_sessionState.value as? SessionState.SignedIn)?.session
+            if (current?.userId == currentUserId && current.phone != phone) {
+                val updated = current.copy(phone = phone)
+                runCatching { storage.save(updated) }
+                _sessionState.value = SessionState.SignedIn(updated)
+            }
+        }
+        return Result.success(phone)
+    }
+
+    /** After the sign-in itself: the role must match this app, then the session is kept. */
+    private suspend fun completeSignIn(rawSession: AuthSession): Result<AuthSession> {
         val meResult = profileFetcher.fetchMe(rawSession.accessToken)
         val resolved = meResult.fold(
             onSuccess = { profile ->
@@ -93,7 +122,7 @@ class SessionManager(
                     runCatching { authClient.signOut(rawSession.accessToken) }
                     return Result.failure(AuthError.WrongAccountRole)
                 }
-                rawSession.copy(role = profile.role)
+                rawSession.copy(role = profile.role, phone = profile.phone ?: rawSession.phone)
             },
             onFailure = { err ->
                 if (isTransientMeFailure(err)) {
@@ -160,8 +189,9 @@ class SessionManager(
                         if (generation != snapGen) return@withLock
                         val current = (_sessionState.value as? SessionState.SignedIn)?.session
                             ?: return@withLock
-                        if (current.role != profile.role) {
-                            val updated = current.copy(role = profile.role)
+                        val syncedPhone = profile.phone ?: current.phone
+                        if (current.role != profile.role || current.phone != syncedPhone) {
+                            val updated = current.copy(role = profile.role, phone = syncedPhone)
                             runCatching { storage.save(updated) }
                             _sessionState.value = SessionState.SignedIn(updated)
                         }

@@ -17,6 +17,11 @@ swap('"additional_redirect_urls": ["https://127.0.0.1:3000"]', '"additional_redi
 swap('"uri": "http://host.docker.internal:8799/v1/hooks/send-sms"', `"uri": "${worker}/v1/hooks/send-sms"`);
 // The local fake Twilio block is only there so the local CLI allows phone sign-in; production uses the hook.
 swap('"twilio": {\n        "enabled": true,', '"twilio": {\n        "enabled": false,');
+// Enable Google OAuth (ID token + web flow) in production from supabase/.env.production.
+swap(
+  '"google": {\n        "enabled": false,\n        "client_id": "",',
+  '"google": {\n        "enabled": true,\n        "client_id": "env(GOOGLE_WEB_CLIENT_ID)",',
+);
 // One OTP a minute per number, not the local 1s.
 s = s.replace(/"max_frequency": "1s"/g, '"max_frequency": "1m0s"');
 

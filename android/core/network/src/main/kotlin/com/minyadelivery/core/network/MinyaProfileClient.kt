@@ -18,6 +18,7 @@ private data class MeResponseDto(
     val role: String,
     val name: String = "",
     @SerialName("city_id") val cityId: String? = null,
+    val phone: String? = null,
 )
 
 class MinyaProfileClient(
@@ -67,6 +68,7 @@ class MinyaProfileClient(
                         role = role,
                         name = dto.name,
                         cityId = dto.cityId,
+                        phone = dto.phone?.takeIf { it.isNotBlank() },
                     ),
                 )
             }

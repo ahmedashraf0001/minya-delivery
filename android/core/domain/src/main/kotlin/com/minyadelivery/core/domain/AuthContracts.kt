@@ -19,6 +19,8 @@ data class UserProfile(
     val role: UserRole,
     val name: String,
     val cityId: String?,
+    /** Confirmed phone (+20...), or null until the WhatsApp check is done. */
+    val phone: String? = null,
 )
 
 data class AuthSession(
@@ -46,6 +48,7 @@ sealed class AuthError : Exception() {
     data object Offline : AuthError()
     data object Timeout : AuthError()
     data object NotConfigured : AuthError()
+    data object GoogleCancelled : AuthError()
     data class ServerError(val correlationId: String? = null) : AuthError()
 }
 
@@ -102,4 +105,11 @@ interface AuthRepository {
     suspend fun verifyOtp(canonicalPhone: String, code: String): Result<AuthSession>
     suspend fun verifySessionRole()
     suspend fun signOut()
+
+    /** Signs in with a Google ID token (Credential Manager); same role rules as the OTP sign-in. */
+    suspend fun signInWithGoogle(idToken: String, rawNonce: String?): Result<AuthSession> =
+        Result.failure(UnsupportedOperationException())
+
+    /** Reads the confirmed phone from the server; when there is one it is saved into the session. */
+    suspend fun refreshConfirmedPhone(): Result<String?> = Result.success(null)
 }

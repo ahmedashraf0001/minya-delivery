@@ -27,4 +27,5 @@ export {
 export { canonicalizePhone, isEgyptianMobile } from "./domain/phone.js";
 export { handleGetMeRoute } from "./http/me-route.js";
 export { handleSendSmsRoute } from "./http/send-sms-route.js";
+export { handleStartPhoneCheck, handleWhatsAppWebhook, phoneCheckMessage } from "./http/phone-check-routes.js";
 export { handleRealtimeTicketRoute } from "./http/ticket-route.js";

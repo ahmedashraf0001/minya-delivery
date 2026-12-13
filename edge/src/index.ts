@@ -6,6 +6,8 @@ import {
   handleGetMeRoute,
   handleRealtimeTicketRoute,
   handleSendSmsRoute,
+  handleStartPhoneCheck,
+  handleWhatsAppWebhook,
   verifySupabaseToken,
 } from "./modules/identity/index.js";
 import {
@@ -342,6 +344,27 @@ export default {
             response = jsonError(400, "invalid_payload:path");
           } else {
             response = await handleMetricsRequest(request, env, cityId);
+          }
+        }
+      } else if (pathname === "/v1/hooks/whatsapp") {
+        routePattern = "/v1/hooks/whatsapp";
+        if (method !== "GET" && method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          response = await handleWhatsAppWebhook(request, env, correlationId);
+        }
+      } else if (pathname === "/v1/me/phone") {
+        routePattern = "/v1/me/phone";
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.COMMAND_RATE_LIMITER, auth.userId);
+            response = limited ?? (await handleStartPhoneCheck(request, auth, env, correlationId));
           }
         }
       } else if (pathname === "/v1/hooks/send-sms") {

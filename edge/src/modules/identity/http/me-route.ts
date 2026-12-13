@@ -16,6 +16,7 @@ export async function handleGetMeRoute(
         role: profile.role,
         name: profile.name,
         city_id: profile.city_id,
+        phone: profile.phone,
       },
       200,
     );

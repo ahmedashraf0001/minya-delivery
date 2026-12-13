@@ -23,6 +23,14 @@ export interface Env {
   SMS_PROVIDER?: string;
   SMS_DAILY_GLOBAL_LIMIT?: string;
 
+  /** The app's WhatsApp number (digits, e.g. 2010...), where people send their phone code. */
+  WHATSAPP_NUMBER?: string;
+  WHATSAPP_VERIFY_TOKEN?: string;
+  WHATSAPP_APP_SECRET?: string;
+  /** Optional: with these the webhook answers "number confirmed" (free inside the 24h window). */
+  WHATSAPP_TOKEN?: string;
+  WHATSAPP_PHONE_NUMBER_ID?: string;
+
   FCM_PROJECT_ID?: string;
   FCM_CLIENT_EMAIL?: string;
   FCM_PRIVATE_KEY?: string;

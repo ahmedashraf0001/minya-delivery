@@ -30,6 +30,13 @@ private data class VerifyOtpRequest(
 )
 
 @Serializable
+private data class IdTokenRequest(
+    val provider: String,
+    @SerialName("id_token") val idToken: String,
+    val nonce: String? = null,
+)
+
+@Serializable
 private data class RefreshTokenRequest(
     @SerialName("refresh_token") val refreshToken: String,
 )
@@ -52,6 +59,7 @@ private data class SupabaseSessionDto(
 private enum class AuthEndpoint {
     SEND_OTP,
     VERIFY_OTP,
+    ID_TOKEN,
     REFRESH_TOKEN,
     SIGN_OUT,
 }
@@ -89,6 +97,19 @@ class SupabaseAuthClient(
             bearerToken = null,
         ).mapCatching { responseBody ->
             parseSession(responseBody, fallbackPhone = canonicalPhone)
+        }
+    }
+
+    /** Google sign-in: Supabase checks the ID token against the Google client and returns a session. */
+    suspend fun signInWithIdToken(idToken: String, rawNonce: String?): Result<AuthSession> {
+        val body = networkJson.encodeToString(IdTokenRequest(provider = "google", idToken = idToken, nonce = rawNonce))
+        return executeAuthPost(
+            endpoint = AuthEndpoint.ID_TOKEN,
+            path = "/auth/v1/token?grant_type=id_token",
+            jsonBody = body,
+            bearerToken = null,
+        ).mapCatching { responseBody ->
+            parseSession(responseBody, fallbackPhone = "")
         }
     }
 
@@ -232,6 +253,11 @@ class SupabaseAuthClient(
 
                 errorCode.isEmpty() && msg.contains("expired") -> AuthError.ExpiredOtp
                 errorCode.isEmpty() && (statusCode == 401 || statusCode == 403) -> AuthError.InvalidOtp
+                else -> AuthError.ServerError(correlationId)
+            }
+
+            AuthEndpoint.ID_TOKEN -> when {
+                statusCode == 400 || statusCode == 401 || statusCode == 403 -> AuthError.RefreshRejected
                 else -> AuthError.ServerError(correlationId)
             }
 

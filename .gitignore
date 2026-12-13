@@ -6,6 +6,7 @@ dist/
 edge/sim/results/
 android/local.properties
 android/.gradle/
+android/.kotlin/
 android/.idea/
 android/build/
 android/**/build/

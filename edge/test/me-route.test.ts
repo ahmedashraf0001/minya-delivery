@@ -106,6 +106,7 @@ describe("S1 GET /v1/me", () => {
       role: "courier",
       name: "Dev Courier 1",
       city_id: "10000000-0000-4000-8000-000000000001",
+      phone: "+201000000021",
     });
   });
 

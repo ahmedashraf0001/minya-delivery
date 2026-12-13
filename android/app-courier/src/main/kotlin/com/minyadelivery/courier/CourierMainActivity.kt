@@ -1,5 +1,14 @@
 package com.minyadelivery.courier
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.minyadelivery.feature.auth.PhoneConfirmViewModel
+import com.minyadelivery.feature.auth.PhoneConfirmScreen
+import com.minyadelivery.feature.auth.GoogleSignInViewModel
+import com.minyadelivery.feature.auth.GoogleSignInScreen
+import com.minyadelivery.feature.auth.GoogleIdSource
+import com.minyadelivery.feature.auth.CredentialManagerGoogleIdSource
+import com.minyadelivery.core.domain.AuthError
 import com.minyadelivery.courier.push.CourierVisibility
 import com.minyadelivery.courier.push.CourierPushTokens
 import androidx.compose.runtime.remember
@@ -27,15 +36,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.minyadelivery.core.designsystem.theme.MinyaTheme
 import com.minyadelivery.core.domain.AuthRepository
 import com.minyadelivery.core.domain.SessionState
 import com.minyadelivery.core.domain.UserRole
-import com.minyadelivery.feature.auth.AuthScreen
-import com.minyadelivery.feature.auth.AuthViewModel
 import com.minyadelivery.feature.auth.RoleCheckScreen
 import com.minyadelivery.feature.auth.RoleCheckViewModel
 import kotlinx.coroutines.flow.Flow
@@ -46,7 +52,11 @@ class CourierMainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as CourierApplication).container
         setContent {
-            CourierAppRoot(authRepository = container.authRepository, container = container)
+            CourierAppRoot(
+                authRepository = container.authRepository,
+                container = container,
+                googleIdSource = CredentialManagerGoogleIdSource(BuildConfig.GOOGLE_WEB_CLIENT_ID),
+            )
         }
     }
 
@@ -67,6 +77,7 @@ fun CourierAppRoot(
     networkReturnFlow: Flow<Unit>? = null,
     /** Null in UI tests of sign-in: the off-shift screen is shown without the shift button. */
     container: CourierAppDependencies? = null,
+    googleIdSource: GoogleIdSource = GoogleIdSource { Result.failure(AuthError.NotConfigured) },
 ) {
     LaunchedEffect(authRepository) {
         authRepository.verifySessionRole()
@@ -98,27 +109,40 @@ fun CourierAppRoot(
 
         when (val state = sessionState) {
             SessionState.SignedOut -> {
-                val authViewModel: AuthViewModel = viewModel(
+                val signInViewModel: GoogleSignInViewModel = viewModel(
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
-                        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
-                            return AuthViewModel(
-                                authRepository = authRepository,
-                                savedStateHandle = extras.createSavedStateHandle(),
-                            ) as T
-                        }
+                        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
+                            GoogleSignInViewModel(authRepository) as T
                     },
                 )
-                AuthScreen(
-                    viewModel = authViewModel,
+                GoogleSignInScreen(
+                    viewModel = signInViewModel,
                     expectedRole = UserRole.COURIER,
                     badgeText = badgeText,
-                    phoneSubtitle = stringResource(R.string.courier_auth_phone_subtitle),
+                    subtitle = stringResource(R.string.courier_auth_google_subtitle),
+                    idSource = googleIdSource,
                 )
             }
 
             is SessionState.SignedIn -> {
-                if (state.session.role == UserRole.COURIER) {
+                if (state.session.role == UserRole.COURIER && state.session.phone.isBlank() && container != null) {
+                    // Customers call the courier on this number, so it is confirmed first.
+                    val phoneViewModel: PhoneConfirmViewModel = viewModel(
+                        key = "phone_${state.session.userId}",
+                        factory = object : ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
+                                PhoneConfirmViewModel(container.phoneCheckApi, authRepository) as T
+                        },
+                    )
+                    val signOutScope = rememberCoroutineScope()
+                    PhoneConfirmScreen(
+                        viewModel = phoneViewModel,
+                        badgeText = badgeText,
+                        onSignOut = { signOutScope.launch { authRepository.signOut() } },
+                    )
+                } else if (state.session.role == UserRole.COURIER) {
                     val homeViewModel: CourierHomeViewModel = viewModel(
                         factory = object : ViewModelProvider.Factory {
                             @Suppress("UNCHECKED_CAST")

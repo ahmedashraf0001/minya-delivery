@@ -36,8 +36,8 @@ SELECT is(
     FROM information_schema.columns
     WHERE table_schema = 'api' AND table_name = 'me'
   ),
-  ARRAY['role', 'name', 'city_id']::text[],
-  'api.me exposes role, name, city_id and nothing else'
+  ARRAY['role', 'name', 'city_id', 'phone']::text[],
+  'api.me exposes role, name, city_id, own phone and nothing else'
 );
 
 -- Customer sees own row only

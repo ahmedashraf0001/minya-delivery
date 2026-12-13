@@ -1,0 +1,52 @@
+BEGIN;
+SELECT plan(9);
+
+CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', p_user_id::text, 'role', 'authenticated')::text, true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+END;
+$$;
+
+CREATE TEMP TABLE pg_temp.ctx (k text PRIMARY KEY, v text);
+GRANT ALL ON TABLE pg_temp.ctx TO authenticated, service_role;
+
+-- A Google user: no phone yet.
+INSERT INTO auth.users (id, instance_id, aud, role, email, raw_user_meta_data, created_at, updated_at)
+VALUES ('30000000-0000-4000-8000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+        'google-user@example.com', '{"name":"Google User"}', now(), now());
+
+SELECT is((SELECT role FROM app.profiles WHERE id = '30000000-0000-4000-8000-0000000000a1'), 'customer', 'a Google user becomes a customer');
+
+SELECT pg_temp.act_as('30000000-0000-4000-8000-0000000000a1');
+SELECT throws_ok($$SELECT api.start_phone_check('12345')$$, 'PT400', 'validation_failed:phone', 'only Egyptian mobiles');
+SELECT throws_ok(
+  $$SELECT api.create_order(gen_random_uuid(), '10000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'x', 5000, 'cash')$$,
+  'PT422', NULL, 'no order before the phone is confirmed'
+);
+INSERT INTO pg_temp.ctx SELECT 'code', (api.start_phone_check('0109 999 8888'))->>'code';
+RESET ROLE;
+
+SELECT is((api.confirm_phone_check('201099998887', 'code ' || (SELECT v FROM pg_temp.ctx WHERE k = 'code')))->>'matched', 'false',
+  'a message from another number does not confirm');
+SELECT is((api.confirm_phone_check('201099998888', 'كود التأكيد 000000'))->>'matched', 'false', 'a wrong code does not confirm');
+SELECT is((api.confirm_phone_check('201099998888', 'كود التأكيد ' || (SELECT v FROM pg_temp.ctx WHERE k = 'code')))->>'matched', 'true',
+  'the right code from the same number confirms');
+SELECT is((SELECT phone FROM app.profiles WHERE id = '30000000-0000-4000-8000-0000000000a1'), '+201099998888', 'the profile has the phone');
+
+SET LOCAL ROLE authenticated;
+SELECT throws_ok($$SELECT api.confirm_phone_check('201099998888', '123456')$$, '42501', NULL, 'the app cannot confirm by itself');
+RESET ROLE;
+
+-- Five new codes an hour at most.
+SELECT pg_temp.act_as('30000000-0000-4000-8000-0000000000a1');
+SELECT throws_ok(
+  $$SELECT api.start_phone_check('01099998888'), api.start_phone_check('01099998888'), api.start_phone_check('01099998888'),
+           api.start_phone_check('01099998888'), api.start_phone_check('01099998888'), api.start_phone_check('01099998888')$$,
+  'PT429', 'rate_limited', 'no endless new codes'
+);
+RESET ROLE;
+
+SELECT * FROM finish();
+ROLLBACK;

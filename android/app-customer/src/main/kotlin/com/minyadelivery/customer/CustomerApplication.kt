@@ -1,5 +1,6 @@
 package com.minyadelivery.customer
 
+import com.minyadelivery.core.domain.PhoneCheckApi
 import com.minyadelivery.core.domain.AppConfigApi
 import android.app.Application
 import android.content.Context
@@ -25,6 +26,7 @@ interface CustomerAppDependencies {
     val draftStore: OrderDraftStore
     val prefs: AppPrefs
     val appConfigApi: AppConfigApi
+    val phoneCheckApi: PhoneCheckApi
 }
 
 class CustomerAppContainer(context: Context) : CustomerAppDependencies {
@@ -53,7 +55,9 @@ class CustomerAppContainer(context: Context) : CustomerAppDependencies {
     override val orderLive: OrderLive = networkStack.createLiveOrderClient(apiClient)
     override val town = BundledTown(context)
     override val prefs = AppPrefs(context)
-    override val appConfigApi: AppConfigApi = networkStack.createAppClient(apiClient)
+    private val appClient = networkStack.createAppClient(apiClient)
+    override val appConfigApi: AppConfigApi = appClient
+    override val phoneCheckApi: PhoneCheckApi = appClient
 }
 
 class CustomerApplication : Application() {

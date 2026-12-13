@@ -38,3 +38,11 @@ fun minuteToClock12(minute: Int): Pair<Int, Int> {
     val h12 = if (h24 % 12 == 0) 12 else h24 % 12
     return h12 to minute % 60
 }
+
+/** A code for confirming a phone on WhatsApp: the person sends it from that phone to the app's number. */
+data class PhoneCheck(val phone: String, val code: String, val whatsappLink: String)
+
+interface PhoneCheckApi {
+    /** POST /v1/me/phone. */
+    suspend fun startPhoneCheck(phone: String): Result<PhoneCheck>
+}

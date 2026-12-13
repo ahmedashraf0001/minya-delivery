@@ -42,6 +42,7 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"${configProp("MINYA_SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${configProp("MINYA_SUPABASE_PUBLISHABLE_KEY")}\"")
         buildConfigField("String", "ADMIN_PHONE", "\"${configProp("MINYA_ADMIN_PHONE")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${configProp("MINYA_GOOGLE_WEB_CLIENT_ID")}\"")
     }
 
     buildTypes {

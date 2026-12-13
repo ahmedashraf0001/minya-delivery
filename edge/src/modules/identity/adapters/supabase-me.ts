@@ -13,12 +13,15 @@ export interface MeProfile {
   role: "customer" | "courier" | "admin" | "partner_manager";
   name: string;
   city_id: string | null;
+  /** Confirmed phone, or null until the WhatsApp check is done. */
+  phone: string | null;
 }
 
 interface RawMeRow {
   role?: unknown;
   name?: unknown;
   city_id?: unknown;
+  phone?: unknown;
 }
 
 export class PostgrestMeReader {
@@ -28,7 +31,7 @@ export class PostgrestMeReader {
     supabaseUrl: string,
     private readonly anonKey: string,
   ) {
-    this.viewUrl = `${supabaseUrl.replace(/\/+$/, "")}/rest/v1/me?select=role,name,city_id`;
+    this.viewUrl = `${supabaseUrl.replace(/\/+$/, "")}/rest/v1/me?select=role,name,city_id,phone`;
   }
 
   async getMe(accessToken: string): Promise<MeProfile> {
@@ -69,6 +72,7 @@ export class PostgrestMeReader {
       role: row.role as MeProfile["role"],
       name: row.name,
       city_id: row.city_id,
+      phone: typeof row.phone === "string" ? row.phone : null,
     };
   }
 }

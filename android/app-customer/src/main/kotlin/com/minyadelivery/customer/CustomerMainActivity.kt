@@ -1,5 +1,15 @@
 package com.minyadelivery.customer
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.minyadelivery.feature.auth.PhoneConfirmViewModel
+import com.minyadelivery.feature.auth.PhoneConfirmScreen
+import com.minyadelivery.feature.auth.GoogleSignInViewModel
+import com.minyadelivery.feature.auth.GoogleSignInScreen
+import com.minyadelivery.feature.auth.GoogleIdSource
+import com.minyadelivery.feature.auth.CredentialManagerGoogleIdSource
+import com.minyadelivery.core.domain.PhoneCheckApi
+import com.minyadelivery.core.domain.AuthError
 import com.minyadelivery.customer.push.CustomerPushTokens
 import com.minyadelivery.customer.push.AppVisibility
 import android.content.Intent
@@ -35,7 +45,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -47,8 +56,6 @@ import com.minyadelivery.core.domain.SessionState
 import com.minyadelivery.core.domain.UserRole
 import com.minyadelivery.core.domain.tracking.OrderLive
 import com.minyadelivery.core.map.BundledTown
-import com.minyadelivery.feature.auth.AuthScreen
-import com.minyadelivery.feature.auth.AuthViewModel
 import com.minyadelivery.feature.auth.RoleCheckScreen
 import com.minyadelivery.feature.auth.RoleCheckViewModel
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +74,8 @@ class CustomerMainActivity : ComponentActivity() {
                 draftStore = container.draftStore,
                 prefs = container.prefs,
                 appConfigApi = container.appConfigApi,
+                phoneCheckApi = container.phoneCheckApi,
+                googleIdSource = CredentialManagerGoogleIdSource(BuildConfig.GOOGLE_WEB_CLIENT_ID),
             )
         }
     }
@@ -115,6 +124,8 @@ fun CustomerAppRoot(
     /** Null in UI tests: no splash, no introduction, theme follows the phone. */
     prefs: AppPrefs? = null,
     appConfigApi: AppConfigApi? = null,
+    phoneCheckApi: PhoneCheckApi? = null,
+    googleIdSource: GoogleIdSource = GoogleIdSource { Result.failure(AuthError.NotConfigured) },
 ) {
     LaunchedEffect(authRepository) {
         authRepository.verifySessionRole()
@@ -176,27 +187,40 @@ fun CustomerAppRoot(
         }
         when (val state = shownState) {
             SessionState.SignedOut -> {
-                val authViewModel: AuthViewModel = viewModel(
+                val signInViewModel: GoogleSignInViewModel = viewModel(
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
-                        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
-                            return AuthViewModel(
-                                authRepository = authRepository,
-                                savedStateHandle = extras.createSavedStateHandle(),
-                            ) as T
-                        }
+                        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
+                            GoogleSignInViewModel(authRepository) as T
                     },
                 )
-                AuthScreen(
-                    viewModel = authViewModel,
+                GoogleSignInScreen(
+                    viewModel = signInViewModel,
                     expectedRole = UserRole.CUSTOMER,
                     badgeText = badgeText,
-                    phoneSubtitle = stringResource(R.string.customer_auth_phone_subtitle),
+                    subtitle = stringResource(R.string.customer_auth_google_subtitle),
+                    idSource = googleIdSource,
                 )
             }
 
             is SessionState.SignedIn -> {
-                if (state.session.role == UserRole.CUSTOMER) {
+                if (state.session.role == UserRole.CUSTOMER && state.session.phone.isBlank() && phoneCheckApi != null) {
+                    // Signed in with Google, number not confirmed yet: nothing else until it is.
+                    val phoneViewModel: PhoneConfirmViewModel = viewModel(
+                        key = "phone_${state.session.userId}",
+                        factory = object : ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
+                                PhoneConfirmViewModel(phoneCheckApi, authRepository) as T
+                        },
+                    )
+                    val signOutScope = rememberCoroutineScope()
+                    PhoneConfirmScreen(
+                        viewModel = phoneViewModel,
+                        badgeText = badgeText,
+                        onSignOut = { signOutScope.launch { authRepository.signOut() } },
+                    )
+                } else if (state.session.role == UserRole.CUSTOMER) {
                     key(state.session.userId) {
                         val owner = sessionScope.ownerFor(state.session.userId, draftStore)
                         CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {

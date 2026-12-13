@@ -1,5 +1,6 @@
 package com.minyadelivery.courier
 
+import com.minyadelivery.core.domain.PhoneCheckApi
 import com.minyadelivery.core.domain.AppConfigApi
 import android.app.Application
 import android.content.Context
@@ -24,6 +25,7 @@ interface CourierAppDependencies {
     val session: CourierSession
     val town: BundledTown
     val appConfigApi: AppConfigApi
+    val phoneCheckApi: PhoneCheckApi
 }
 
 class CourierAppContainer(context: Context) : CourierAppDependencies {
@@ -53,7 +55,9 @@ class CourierAppContainer(context: Context) : CourierAppDependencies {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
     override val town: BundledTown = BundledTown(context)
-    override val appConfigApi: AppConfigApi = networkStack.createAppClient(apiClient)
+    private val appClient = networkStack.createAppClient(apiClient)
+    override val appConfigApi: AppConfigApi = appClient
+    override val phoneCheckApi: PhoneCheckApi = appClient
 }
 
 class CourierApplication : Application() {

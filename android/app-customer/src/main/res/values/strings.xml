@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name">مشوار</string>
     <string name="town_name">منيا القمح</string>
-    <string name="customer_auth_phone_subtitle">هنبعتلك كود من 6 أرقام في رسالة عشان تتابع طلباتك.</string>
     <string name="intro_1_title">اكتب أي حاجة عايزها</string>
     <string name="intro_1_body">عيش، دوا بروشتة، قطعة غيار، ورق من مصلحة. اكتبها زي ما بتقولها.</string>
     <string name="intro_2_title">المندوب بيشتريها ويبعتلك السعر</string>
@@ -20,4 +19,5 @@
     <string name="notify_why_body">هنبعتلك إشعار لما المندوب يقبل طلبك، ولما يوصل، ولو محتاجين منك رد.</string>
     <string name="notify_why_ok">تمام</string>
     <string name="notify_why_later">مش دلوقتي</string>
+    <string name="customer_auth_google_subtitle">ادخل بحساب جوجل اللي على موبايلك، من غير باسورد ولا رسايل.</string>
 </resources>
