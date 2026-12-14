@@ -58,6 +58,8 @@
     <string name="auth_err_google_offline_body">مفيش حاجة اتسجلت. شغّل النت وجرّب تاني.</string>
     <string name="auth_err_google_rejected_title">مقدرناش ندخلك بالحساب ده</string>
     <string name="auth_err_google_rejected_body">متسجلش أي دخول. جرّب تاني أو اختار حساب جوجل تاني.</string>
+    <string name="auth_err_no_google_account_title">مفيش حساب جوجل متاح</string>
+    <string name="auth_err_no_google_account_body">تأكد إن موبايلك عليه حساب جوجل شغال، أو ضيف حساب في الإعدادات وجرّب تاني.</string>
     <string name="phone_title">رقم موبايلك إيه؟</string>
     <string name="phone_subtitle">المندوب هيكلمك عليه. هنأكده برسالة واتساب منك، من غير ما ندفعك حاجة.</string>
     <string name="phone_submit">كمّل</string>

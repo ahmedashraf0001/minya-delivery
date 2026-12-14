@@ -48,6 +48,7 @@ sealed class AuthError : Exception() {
     data object Offline : AuthError()
     data object Timeout : AuthError()
     data object NotConfigured : AuthError()
+    data object NoGoogleAccount : AuthError()
     data object GoogleCancelled : AuthError()
     data class ServerError(val correlationId: String? = null) : AuthError()
 }

@@ -1,6 +1,9 @@
 package com.minyadelivery.feature.auth
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,11 +25,14 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.minyadelivery.core.designsystem.components.MessageTone
 import com.minyadelivery.core.designsystem.components.PrimaryButton
@@ -54,20 +60,19 @@ fun interface GoogleIdSource {
     suspend fun request(context: Context): Result<GoogleIdResult>
 }
 
-/** The real source: Credential Manager with the web client id Supabase checks tokens against. */
+/** The real source: Credential Manager explicit Google sign-in button flow. */
 class CredentialManagerGoogleIdSource(private val serverClientId: String) : GoogleIdSource {
     override suspend fun request(context: Context): Result<GoogleIdResult> {
         if (serverClientId.isBlank()) return Result.failure(AuthError.NotConfigured)
+        val activityContext = context.findActivity() ?: context
         val rawNonce = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
         val hashed = MessageDigest.getInstance("SHA-256").digest(rawNonce.toByteArray()).joinToString("") { "%02x".format(it) }
-        val option = GetGoogleIdOption.Builder()
-            .setServerClientId(serverClientId)
-            .setFilterByAuthorizedAccounts(false)
+        val option = GetSignInWithGoogleOption.Builder(serverClientId)
             .setNonce(hashed)
             .build()
         return try {
-            val response = CredentialManager.create(context)
-                .getCredential(context, GetCredentialRequest.Builder().addCredentialOption(option).build())
+            val response = CredentialManager.create(activityContext)
+                .getCredential(activityContext, GetCredentialRequest.Builder().addCredentialOption(option).build())
             val credential = response.credential
             if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 Result.success(GoogleIdResult(GoogleIdTokenCredential.createFrom(credential.data).idToken, rawNonce))
@@ -76,12 +81,29 @@ class CredentialManagerGoogleIdSource(private val serverClientId: String) : Goog
             }
         } catch (_: GetCredentialCancellationException) {
             Result.failure(AuthError.GoogleCancelled)
-        } catch (_: NoCredentialException) {
-            Result.failure(AuthError.GoogleCancelled)
-        } catch (_: Exception) {
+        } catch (e: NoCredentialException) {
+            Log.w("GoogleSignIn", "NoCredentialException: ${e.message}")
+            Result.failure(AuthError.NoGoogleAccount)
+        } catch (e: GetCredentialProviderConfigurationException) {
+            Log.w("GoogleSignIn", "ProviderConfigurationException: ${e.message}")
+            Result.failure(AuthError.NotConfigured)
+        } catch (e: GetCredentialInterruptedException) {
+            Log.w("GoogleSignIn", "InterruptedException: ${e.message}")
+            Result.failure(AuthError.Offline)
+        } catch (e: GetCredentialException) {
+            Log.w("GoogleSignIn", "GetCredentialException(${e.type}): ${e.message}")
+            Result.failure(AuthError.ServerError())
+        } catch (e: Exception) {
+            Log.w("GoogleSignIn", "Unexpected credential error: ${e::class.java.simpleName}")
             Result.failure(AuthError.Offline)
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 data class GoogleSignInUiState(val busy: Boolean = false, val error: AuthError? = null)
@@ -161,6 +183,7 @@ internal fun AuthErrorMessage(error: AuthError, expectedRole: UserRole, modifier
             stringResource(R.string.auth_err_wrong_role_customer_title) to stringResource(R.string.auth_err_wrong_role_customer_body)
         }
         AuthError.Offline, AuthError.Timeout -> stringResource(R.string.auth_err_offline_title) to stringResource(R.string.auth_err_google_offline_body)
+        AuthError.NoGoogleAccount -> stringResource(R.string.auth_err_no_google_account_title) to stringResource(R.string.auth_err_no_google_account_body)
         AuthError.NotConfigured -> stringResource(R.string.auth_err_not_configured_title) to stringResource(R.string.auth_err_not_configured_body)
         is AuthError.TooManyAttempts -> stringResource(R.string.auth_err_too_many_title) to stringResource(R.string.auth_err_too_many_body_generic)
         AuthError.RefreshRejected -> stringResource(R.string.auth_err_google_rejected_title) to stringResource(R.string.auth_err_google_rejected_body)
