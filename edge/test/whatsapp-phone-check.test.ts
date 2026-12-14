@@ -53,5 +53,18 @@ describe("WhatsApp phone check", () => {
     expect(calls).toEqual([
       { fn: "confirm_phone_check", auth: "Bearer test-service-role-key", body: { p_from: "201099998888", p_text: "كود التأكيد 123456" } },
     ]);
+
+    const arabicDigitsBody = message("201099998888", "كود التأكيد ١٢٣٤٥٦");
+    const okArabic = await SELF.fetch("https://example.com/v1/hooks/whatsapp", {
+      method: "POST",
+      body: arabicDigitsBody,
+      headers: { "X-Hub-Signature-256": await sign(arabicDigitsBody) },
+    });
+    expect(okArabic.status).toBe(200);
+    expect(calls[1]).toEqual({
+      fn: "confirm_phone_check",
+      auth: "Bearer test-service-role-key",
+      body: { p_from: "201099998888", p_text: "كود التأكيد 123456" },
+    });
   });
 });

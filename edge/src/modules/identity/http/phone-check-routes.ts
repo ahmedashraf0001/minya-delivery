@@ -1,6 +1,17 @@
 import type { Env } from "../../../env.js";
 import { jsonError, jsonOk, logServerError, readBoundedBody } from "../../../shared/http.js";
 
+const ARABIC_DIGITS: Record<string, string> = {
+  "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4",
+  "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+  "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4",
+  "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",
+};
+
+function normalizeDigits(text: string): string {
+  return text.replace(/[٠-٩۰-۹]/g, (d) => ARABIC_DIGITS[d] ?? d);
+}
+
 /** The text the person sends on WhatsApp; the webhook finds the 6 digits in it. */
 export function phoneCheckMessage(code: string): string {
   return `كود التأكيد ${code}`;
@@ -104,6 +115,7 @@ export async function handleWhatsAppWebhook(request: Request, env: Env, correlat
   const header = request.headers.get("X-Hub-Signature-256") ?? "";
   const given = header.startsWith("sha256=") ? header.slice(7).toLowerCase() : "";
   if (!given || !timingSafeEqualHex(given, await hmacHex(secret, raw))) {
+    console.warn(JSON.stringify({ level: "warn", event: "whatsapp_invalid_signature", correlation_id: correlationId }));
     return jsonError(401, "invalid_signature");
   }
 
@@ -114,11 +126,28 @@ export async function handleWhatsAppWebhook(request: Request, env: Env, correlat
     return new Response(null, { status: 200 });
   }
   const messages = (payload.entry ?? []).flatMap((e) => e.changes ?? []).flatMap((c) => c.value?.messages ?? []);
+  console.log(JSON.stringify({ level: "info", event: "whatsapp_webhook", correlation_id: correlationId, message_count: messages.length }));
   for (const m of messages) {
     if (m.type !== "text" || !m.from || !m.text?.body) continue;
     try {
-      const resp = await rpc(env, env.SUPABASE_SERVICE_ROLE_KEY, "confirm_phone_check", { p_from: m.from, p_text: m.text.body });
-      const result = (await resp.json().catch(() => null)) as { matched?: boolean } | null;
+      const resp = await rpc(env, env.SUPABASE_SERVICE_ROLE_KEY, "confirm_phone_check", {
+        p_from: m.from,
+        p_text: normalizeDigits(m.text.body),
+      });
+      if (!resp.ok) {
+        logServerError(correlationId, null, resp.status);
+        continue;
+      }
+      const result = (await resp.json().catch(() => null)) as { matched?: boolean; reason?: string } | null;
+      console.log(
+        JSON.stringify({
+          level: "info",
+          event: "whatsapp_confirm_result",
+          correlation_id: correlationId,
+          matched: Boolean(result?.matched),
+          reason: result?.reason ?? null,
+        }),
+      );
       if (result?.matched) await replyConfirmed(env, m.from);
     } catch {
       logServerError(correlationId, null, null);
@@ -129,7 +158,7 @@ export async function handleWhatsAppWebhook(request: Request, env: Env, correlat
 
 async function replyConfirmed(env: Env, to: string): Promise<void> {
   if (!env.WHATSAPP_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID) return;
-  await fetch(`https://graph.facebook.com/v23.0/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+  const resp = await fetch(`https://graph.facebook.com/v23.0/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -138,5 +167,8 @@ async function replyConfirmed(env: Env, to: string): Promise<void> {
       type: "text",
       text: { body: "تم تأكيد رقمك ✅ ارجع للتطبيق وكمّل." },
     }),
-  }).catch(() => undefined);
+  }).catch(() => null);
+  if (resp && !resp.ok) {
+    console.warn(JSON.stringify({ level: "warn", event: "whatsapp_reply_failed", status: resp.status }));
+  }
 }
