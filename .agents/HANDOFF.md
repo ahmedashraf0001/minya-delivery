@@ -24,6 +24,9 @@
 - Both apps installed on the owner's phone (Samsung A56, adb wireless `192.168.1.14:36095`, port changes on reconnect).
 - UI review done (`.agents/runs/ui-review/REVIEW.md`); mockup `design/v6` APPROVED by the owner (its small visual bugs are not the design). Type scale made smaller (28/24/36/18/16/14) in `MinyaTypography`. Implementation queued as UI-v6-1..4 in `.agents/queue.txt`; each phase: build, look.sh shots day/night/largest font, install on the owner's phone, commit.
 
+- UI-v6-1 (017eebd): splash v2, home rebuilt (running order is the whole screen), bottom tabs اطلب/طلباتي/حسابي. UI-v6-2: request steps with scenes (step 2 = two choice cards + full-screen shop map, step 3 = only the number in the card, fee/total above send), sent moment with SceneTick, order state screen before a courier (scene per state, one action, facts folded). New look scenes: home, home_live, home_review, req1..3, req2_shop, sent, review, clarify, finding, price.
+- Known: 2 older sign-in UI tests fail since the setup redesign (`whatsappConfirmationOpensHome` looks for "الكود 482915", `b2CustomerUnchecked…` for the wrong-role title); not touched yet. On Windows run look.sh with Git Bash (`"C:\Program Files\Git\bin\bash.exe"`), plain `bash` is WSL.
+
 ## Next
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.
 2. Track (customer) is done. Open question to the owner: cap the rider at 88 dp instead of 124 dp when zoomed in (`LiveTripPainter.kt`).

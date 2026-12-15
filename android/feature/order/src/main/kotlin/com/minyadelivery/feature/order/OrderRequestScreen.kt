@@ -4,7 +4,6 @@ import com.minyadelivery.core.designsystem.theme.OnYellow
 import com.minyadelivery.core.media.PhotoProcessor
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -71,7 +69,28 @@ import com.minyadelivery.core.designsystem.components.SecondaryButton
 import com.minyadelivery.core.designsystem.components.SelectableOptionCard
 import com.minyadelivery.core.designsystem.components.StatusMessageBanner
 import com.minyadelivery.core.designsystem.components.TealSoftButton
-import com.minyadelivery.core.designsystem.components.YellowStepHeader
+import com.minyadelivery.core.designsystem.components.GroceryIllustration
+import com.minyadelivery.core.designsystem.components.MinyaTopBar
+import com.minyadelivery.core.designsystem.components.SceneRider
+import com.minyadelivery.core.designsystem.components.SceneRoad
+import com.minyadelivery.core.designsystem.components.SceneShop
+import com.minyadelivery.core.designsystem.components.SceneTick
+import com.minyadelivery.core.designsystem.components.SceneWritingNote
+import com.minyadelivery.core.designsystem.components.SetupField
+import com.minyadelivery.core.designsystem.components.SetupProgress
+import com.minyadelivery.core.designsystem.components.SetupSkip
+import com.minyadelivery.core.designsystem.components.Spot
+import com.minyadelivery.core.designsystem.components.SpotIllustration
+import com.minyadelivery.core.designsystem.components.TextLinkButton
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import com.minyadelivery.core.designsystem.theme.MinyaMotion
 import com.minyadelivery.core.designsystem.theme.MinyaRadii
 import com.minyadelivery.core.designsystem.theme.MinyaSpacing
@@ -183,25 +202,14 @@ fun RequestSentMoment(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val colors = MinyaTheme.colors
-    val reducedMotion = remember(context) {
-        val scale = runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        }.getOrDefault(1f)
-        scale == 0f
-    }
-    val progress = remember { Animatable(if (reducedMotion) 1f else 0f) }
-
+    val still = MinyaTheme.reducedMotion
+    // The rider sets off along the road while the tick draws itself; the whole moment stays under 900 ms.
+    val ride = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        if (!reducedMotion) {
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 420, easing = MinyaMotion.standardEasing),
-            )
-            delay(360L)
-        } else {
+        if (still) {
             delay(180L)
+        } else {
+            ride.animateTo(1f, tween(durationMillis = 850, easing = MinyaMotion.emphasizedEasing))
         }
         onContinue()
     }
@@ -209,55 +217,37 @@ fun RequestSentMoment(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.yellow)
+            .background(MinyaTheme.colors.yellow)
             .clickable(role = Role.Button, onClick = onContinue)
-            .padding(MinyaSpacing.s24)
             .testTag("request_sent_moment"),
-        contentAlignment = Alignment.Center,
     ) {
         OnYellow {
-        @Suppress("NAME_SHADOWING") val colors = MinyaTheme.colors
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
-            modifier = Modifier
-                .alpha(progress.value)
-                .graphicsLayer {
-                    val s = 0.92f + 0.08f * progress.value
-                    scaleX = s
-                    scaleY = s
-                },
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(colors.ink),
-                contentAlignment = Alignment.Center,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
+                modifier = Modifier.align(Alignment.Center).padding(MinyaSpacing.s24).padding(bottom = 120.dp),
             ) {
+                SceneTick()
                 Text(
-                    text = "✓",
+                    text = stringResource(R.string.order_request_sent_title),
                     style = MinyaTheme.typography.homeQuestion,
-                    color = colors.onPrimary,
+                    color = MinyaTheme.colors.ink,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(R.string.order_request_sent_body),
+                    style = MinyaTheme.typography.body,
+                    color = MinyaTheme.colors.ink2,
+                    textAlign = TextAlign.Center,
                 )
             }
-            Text(
-                text = stringResource(R.string.order_request_sent_title),
-                style = MinyaTheme.typography.homeQuestion,
-                color = colors.ink,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.order_request_sent_body),
-                style = MinyaTheme.typography.body,
-                color = colors.ink,
-                textAlign = TextAlign.Center,
-            )
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(160.dp).navigationBarsPadding()) {
+                SceneRoad()
+                SceneRider(0.62f, Modifier.graphicsLayer { translationX = -ride.value * size.width * 2.4f })
+            }
         }
     }
 }
-}
-
 @Composable
 fun OrderRequestContent(
     state: OrderRequestUiState,
@@ -283,16 +273,20 @@ fun OrderRequestContent(
 ) {
     val colors = MinyaTheme.colors
     val step = state.draft.step
-    val whereSummary = when {
-        state.draft.anyNearbyPlace -> stringResource(R.string.order_any_nearby_place)
-        state.draft.purchasePlaceText.isNotBlank() -> state.draft.purchasePlaceText.trim()
-        state.draft.purchasePoint != null -> stringResource(R.string.order_request_point_on_map)
-        else -> stringResource(R.string.order_any_nearby_place)
-    }
-    val headerSummary = when (step) {
-        2 -> stringResource(R.string.order_request_summary_prefix, state.draft.requestText.trim())
-        3 -> "${state.draft.requestText.trim()} · $whereSummary"
-        else -> null
+
+    // The shop on step 2 is picked on a map that fills the screen, not inside the scroll.
+    if (step == 2 && state.showMapPickerInStep2) {
+        ShopMapPicker(
+            point = state.draft.purchasePoint,
+            onPicked = onPurchasePointPicked,
+            onDone = { onToggleMapPicker(false) },
+            onClear = {
+                onClearPurchasePoint()
+                onToggleMapPicker(false)
+            },
+            modifier = modifier,
+        )
+        return
     }
 
     // Every step opens at its top, wherever the one before it was scrolled to.
@@ -306,19 +300,46 @@ fun OrderRequestContent(
             .imePadding()
             .testTag("order_request_root_step_$step"),
     ) {
-        YellowStepHeader(
-            step = step,
-            totalSteps = 3,
-            onBack = onBack,
-            summaryText = headerSummary,
-            backButtonModifier = Modifier.testTag("request_back_button"),
-        )
-
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(scroll)
-                .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s16),
+                .verticalScroll(scroll),
+        ) {
+        // The rider rides one stop further per step: the note, the shop, the receipt (design/v6 req-1..3).
+        SetupField(
+            leading = {
+                SetupSkip(
+                    text = "→ " + stringResource(R.string.order_request_back),
+                    onClick = onBack,
+                    modifier = Modifier.testTag("request_back_button"),
+                )
+            },
+            trailing = {
+                Text(
+                    stringResource(R.string.order_request_step_of, step, 3),
+                    style = MinyaTheme.typography.secondaryTabular,
+                    color = MinyaTheme.colors.ink2,
+                )
+            },
+            sceneHeight = 150.dp,
+        ) {
+            when (step) {
+                1 -> SceneWritingNote(Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 40.dp, bottom = 36.dp))
+                2 -> SceneShop(open = true, modifier = Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 44.dp, bottom = 26.dp))
+                else -> SpotIllustration(Spot.RECEIPT, Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 44.dp, bottom = 26.dp), size = 104.dp)
+            }
+            SceneRoad()
+            SceneRider(
+                when (step) {
+                    1 -> 0.08f
+                    2 -> 0.4f
+                    else -> 0.5f
+                },
+            )
+        }
+        Column(
+            modifier = Modifier
+                .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s20),
             verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
         ) {
             when (step) {
@@ -352,12 +373,27 @@ fun OrderRequestContent(
                 )
             }
         }
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s12),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
         ) {
+            // The fee and the total once, above the send button (only the number lives in the budget card).
+            val fee = state.selectedAddress?.deliveryFeePiastres
+            val budget = state.draft.budgetPiastres
+            if (step == 3 && fee != null && budget > 0L) {
+                Text(
+                    stringResource(R.string.order_request_totals, MoneyFormatter.formatEgp(fee), MoneyFormatter.formatEgp(budget + fee)),
+                    style = MinyaTheme.typography.secondaryTabular,
+                    color = colors.ink2,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().testTag("request_delivery_fee_text"),
+                )
+            }
+            SetupProgress(position = (step - 1).toFloat(), count = 3)
             if (step < 3) {
                 PrimaryButton(
                     text = stringResource(R.string.order_request_next),
@@ -390,7 +426,6 @@ private fun Step1WhatSection(
     onRetryAttachment: (String) -> Unit,
 ) {
     val colors = MinyaTheme.colors
-    val isLargeFont = LocalDensity.current.fontScale > 1.35f
     val canAddMore = state.draft.attachments.size < MoneyFormatter.MAX_ATTACHMENTS && !state.isProcessingPhoto
 
     Text(
@@ -407,56 +442,25 @@ private fun Step1WhatSection(
         inputModifier = Modifier.testTag("request_text_input"),
     )
 
-    // Photo picker & camera controls (NO voice button!)
-    if (isLargeFont) {
-        Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
-            TealSoftButton(
-                text = stringResource(
-                    R.string.order_request_gallery_large,
-                    state.draft.attachments.size,
-                    MoneyFormatter.MAX_ATTACHMENTS,
-                ),
-                onClick = onPickGalleryPhoto,
-                enabled = canAddMore,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("request_pick_photo_button"),
-            )
-            SecondaryButton(
-                text = stringResource(R.string.order_request_camera_large),
-                onClick = onTakeCameraPhoto,
-                enabled = canAddMore,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("request_camera_button"),
-            )
-        }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
-        ) {
-            TealSoftButton(
-                text = stringResource(
-                    R.string.order_request_gallery,
-                    state.draft.attachments.size,
-                    MoneyFormatter.MAX_ATTACHMENTS,
-                ),
-                onClick = onPickGalleryPhoto,
-                enabled = canAddMore,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("request_pick_photo_button"),
-            )
-            SecondaryButton(
-                text = stringResource(R.string.order_request_camera),
-                onClick = onTakeCameraPhoto,
-                enabled = canAddMore,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("request_camera_button"),
-            )
-        }
+    // One photo tile with a camera picture (NO voice button!); the count shows only after the first photo.
+    val count = state.draft.attachments.size
+    RowLink(
+        text = stringResource(R.string.order_request_photo_tile),
+        end = if (count == 0) {
+            stringResource(R.string.order_request_photo_optional)
+        } else {
+            stringResource(R.string.order_request_photo_count, count, MoneyFormatter.MAX_ATTACHMENTS)
+        },
+        onClick = onTakeCameraPhoto,
+        enabled = canAddMore,
+        modifier = Modifier.testTag("request_camera_button"),
+    ) { CameraMark() }
+    if (canAddMore) {
+        TextLinkButton(
+            stringResource(R.string.order_request_photo_gallery),
+            onPickGalleryPhoto,
+            Modifier.fillMaxWidth().testTag("request_pick_photo_button"),
+        )
     }
 
     if (state.isProcessingPhoto) {
@@ -501,57 +505,168 @@ private fun Step2WhereSection(
         color = colors.ink,
     )
 
-    MinyaTextField(
-        value = state.draft.purchasePlaceText,
-        onValueChange = onPurchasePlaceTextChanged,
-        label = stringResource(R.string.order_request_place_label),
-        placeholder = stringResource(R.string.order_request_place_placeholder),
-        inputModifier = Modifier.testTag("request_place_input"),
-    )
-
-    SelectableOptionCard(
-        text = stringResource(R.string.order_any_nearby_place),
-        selected = state.draft.anyNearbyPlace,
-        onClick = { onSelectAnyNearby(!state.draft.anyNearbyPlace) },
+    // Two choices, one picture and one word each; the second opens the name and the map.
+    val nearby = state.draft.anyNearbyPlace
+    ChoiceCard(
+        title = stringResource(R.string.order_any_nearby_place),
+        line = stringResource(R.string.order_request_any_nearby_sub),
+        selected = nearby,
+        onClick = { onSelectAnyNearby(true) },
         modifier = Modifier.testTag("request_any_nearby_option"),
-    )
+    ) { GroceryIllustration(it) }
+    ChoiceCard(
+        title = stringResource(R.string.order_request_specific_shop),
+        line = stringResource(R.string.order_request_specific_shop_sub),
+        selected = !nearby,
+        onClick = { onSelectAnyNearby(false) },
+        modifier = Modifier.testTag("request_specific_shop_option"),
+    ) { SceneShop(open = true, modifier = it) }
 
-    if (!state.showMapPickerInStep2) {
-        TealSoftButton(
-            text = stringResource(R.string.order_request_open_map),
-            onClick = { onToggleMapPicker(true) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("request_open_map_button"),
+    if (!nearby) {
+        MinyaTextField(
+            value = state.draft.purchasePlaceText,
+            onValueChange = onPurchasePlaceTextChanged,
+            label = stringResource(R.string.order_request_place_label),
+            placeholder = stringResource(R.string.order_request_place_placeholder),
+            inputModifier = Modifier.testTag("request_place_input"),
         )
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.order_request_map_hint),
-                    style = MinyaTheme.typography.secondary,
-                    color = colors.ink2,
-                    modifier = Modifier.weight(1f),
-                )
-                SecondaryButton(
-                    text = stringResource(R.string.order_request_clear_point),
-                    onClick = onClearPurchasePoint,
-                    modifier = Modifier.testTag("request_clear_map_point"),
-                )
-            }
-            MinyaPointPickerMap(
-                initialPoint = state.draft.purchasePoint ?: BundledMapStyle.MINYA_CENTER,
-                pinKind = MapPinKind.SHOP,
-                onCenterChanged = onPurchasePointPicked,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(250.dp)
-                    .clip(RoundedCornerShape(MinyaRadii.card)),
-            )
+        RowLink(
+            text = stringResource(if (state.draft.purchasePoint != null) R.string.order_request_map_set else R.string.order_request_open_map),
+            end = if (state.draft.purchasePoint != null) stringResource(R.string.order_request_change) else null,
+            onClick = { onToggleMapPicker(true) },
+            modifier = Modifier.testTag("request_open_map_button"),
+        ) { SpotIllustration(Spot.PIN, size = 36.dp) }
+    }
+}
+
+/** The shop on the town map, full screen: move the map under the pin, then confirm. */
+@Composable
+private fun ShopMapPicker(
+    point: GeoPoint?,
+    onPicked: (GeoPoint) -> Unit,
+    onDone: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MinyaTheme.colors
+    BackHandler(onBack = onDone)
+    Column(modifier.fillMaxSize().background(colors.bg).navigationBarsPadding().testTag("request_map_picker")) {
+        MinyaTopBar(title = stringResource(R.string.order_request_map_hint), onBack = onDone)
+        MinyaPointPickerMap(
+            initialPoint = point ?: BundledMapStyle.MINYA_CENTER,
+            pinKind = MapPinKind.SHOP,
+            onCenterChanged = onPicked,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s12),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s4),
+        ) {
+            PrimaryButton(stringResource(R.string.order_request_map_done), onDone, Modifier.fillMaxWidth().testTag("request_map_done"))
+            TextLinkButton(stringResource(R.string.order_request_clear_point), onClear, Modifier.fillMaxWidth().testTag("request_clear_map_point"))
+        }
+    }
+}
+
+/** A big choice: a picture, a word and a line; chosen is teal with a tick (the tick says it, not only the colour). */
+@Composable
+private fun ChoiceCard(
+    title: String,
+    line: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    picture: @Composable (Modifier) -> Unit,
+) {
+    val colors = MinyaTheme.colors
+    val ink = if (selected) colors.onTeal else colors.ink
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 84.dp)
+            .clip(RoundedCornerShape(MinyaRadii.card))
+            .background(if (selected) colors.teal else colors.paper)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        picture(Modifier.size(56.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MinyaTheme.typography.titleButton, color = ink)
+            Text(line, style = MinyaTheme.typography.secondary, color = ink.copy(alpha = 0.8f))
+        }
+        if (selected) Text("✓", style = MinyaTheme.typography.titleButton, color = ink)
+    }
+}
+
+/** A short tappable row on the surface: a small picture, the words, and a teal word at the end. */
+@Composable
+private fun RowLink(
+    text: String,
+    end: String?,
+    /** Null: a plain fact, not a button. */
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: @Composable () -> Unit,
+) {
+    val colors = MinyaTheme.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(MinyaRadii.control))
+            .background(colors.surface)
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
+            .padding(horizontal = 14.dp, vertical = MinyaSpacing.s8)
+            .alpha(if (enabled) 1f else 0.5f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+    ) {
+        icon()
+        Text(text, style = MinyaTheme.typography.body, color = colors.ink, modifier = Modifier.weight(1f))
+        if (end != null) Text(end, style = MinyaTheme.typography.secondary.copy(fontWeight = FontWeight.SemiBold), color = colors.teal)
+    }
+}
+
+/** A camera on a paper tile, for the photo row. */
+@Composable
+private fun CameraMark() {
+    val colors = MinyaTheme.colors
+    val ill = MinyaTheme.illustrationColors
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(colors.paper), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(22.dp)) {
+            val w = size.width
+            drawRoundRect(ill.case, Offset(w * 0.32f, w * 0.14f), Size(w * 0.36f, w * 0.2f), CornerRadius(w * 0.06f))
+            drawRoundRect(ill.case, Offset(0f, w * 0.26f), Size(w, w * 0.62f), CornerRadius(w * 0.14f))
+            drawCircle(ill.paper, w * 0.2f, Offset(w / 2, w * 0.57f))
+            drawCircle(ill.body, w * 0.12f, Offset(w / 2, w * 0.57f))
+        }
+    }
+}
+
+/** A pin on a paper tile, for the address row. */
+@Composable
+private fun PinMark() {
+    Box(
+        Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(MinyaTheme.colors.paper),
+        contentAlignment = Alignment.Center,
+    ) { SpotIllustration(Spot.PIN, size = 28.dp) }
+}
+
+/** Cash: a teal note with a yellow coin on a paper tile, for the payment row. */
+@Composable
+private fun CashMark() {
+    val ill = MinyaTheme.illustrationColors
+    Box(
+        Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(MinyaTheme.colors.paper),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(24.dp)) {
+            val w = size.width / 24f
+            drawRoundRect(ill.body, Offset(2f * w, 6f * w), Size(20f * w, 12f * w), CornerRadius(3f * w))
+            drawCircle(ill.accent, 3f * w, Offset(12f * w, 12f * w))
         }
     }
 }
@@ -595,166 +710,50 @@ private fun Step3BudgetSection(
         )
     }
 
-    // Budget stepper card matching design/explore/shots/a-02c-req-budget.png
+    // The card holds only the number and its − and + (design/v6 req-3). Fee and total sit above the send button.
     val isLargeFont = LocalDensity.current.fontScale > 1.35f
-    Column(
+    val numberStyle = if (isLargeFont) MinyaTheme.typography.screenQuestion.copy(fontFeatureSettings = "tnum") else MinyaTheme.typography.largeNumber
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(MinyaRadii.card))
             .background(colors.paper)
-            .padding(MinyaSpacing.s20),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+            .padding(MinyaSpacing.s16),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        if (isLargeFont) {
-            // Stack editable number above -/+ row at large system font so nothing clips at 360dp
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                BasicTextField(
-                    value = state.budgetText,
-                    onValueChange = onBudgetTextChanged,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = MinyaTheme.typography.screenQuestion.copy(
-                        fontFeatureSettings = "tnum",
-                        color = if (state.isBudgetAboveLimit) colors.red else colors.ink,
-                        textAlign = TextAlign.Center,
-                    ),
-                    cursorBrush = SolidColor(colors.teal),
-                    decorationBox = { field -> BudgetField(isEmpty = state.budgetText.isEmpty(), field = field) },
-                    modifier = Modifier
-                        .widthIn(min = 72.dp, max = 180.dp)
-                        .testTag("budget_input"),
-                )
-                Text(
-                    text = stringResource(R.string.order_currency_egp),
-                    style = MinyaTheme.typography.titleButton,
-                    color = colors.ink,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = MinyaSpacing.primaryButtonHeight)
-                        .clip(RoundedCornerShape(MinyaRadii.control))
-                        .background(colors.surface)
-                        .clickable(role = Role.Button) { onBudgetStep(-1) }
-                        .testTag("budget_minus_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = "- 5", style = MinyaTheme.typography.titleButton, color = colors.ink)
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = MinyaSpacing.primaryButtonHeight)
-                        .clip(RoundedCornerShape(MinyaRadii.control))
-                        .background(colors.surface)
-                        .clickable(role = Role.Button) { onBudgetStep(+1) }
-                        .testTag("budget_plus_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = "+ 5", style = MinyaTheme.typography.titleButton, color = colors.ink)
-                }
-            }
-        } else {
-            // RTL layout matches a-02c-req-budget.png: [-] on right, 120 EGP centered, [+] on left
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(MinyaRadii.control))
-                        .background(colors.surface)
-                        .clickable(role = Role.Button) { onBudgetStep(-1) }
-                        .testTag("budget_minus_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "-",
-                        style = MinyaTheme.typography.screenQuestion,
-                        color = colors.ink,
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = MinyaSpacing.s8),
-                ) {
-                    BasicTextField(
-                        value = state.budgetText,
-                        onValueChange = onBudgetTextChanged,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = MinyaTheme.typography.largeNumber.copy(
-                            color = if (state.isBudgetAboveLimit) colors.red else colors.ink,
-                            textAlign = TextAlign.Center,
-                        ),
-                        cursorBrush = SolidColor(colors.teal),
-                        decorationBox = { field -> BudgetField(isEmpty = state.budgetText.isEmpty(), field = field) },
-                        modifier = Modifier
-                            .widthIn(min = 60.dp, max = 124.dp)
-                            .testTag("budget_input"),
-                    )
-                    Text(
-                        text = stringResource(R.string.order_currency_egp),
-                        style = MinyaTheme.typography.titleButton,
-                        color = colors.ink,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(MinyaRadii.control))
-                        .background(colors.surface)
-                        .clickable(role = Role.Button) { onBudgetStep(+1) }
-                        .testTag("budget_plus_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "+",
-                        style = MinyaTheme.typography.screenQuestion,
-                        color = colors.ink,
-                    )
-                }
-            }
-        }
-
-        val feePiastres = addr?.deliveryFeePiastres
-        if (feePiastres != null) {
+        BudgetStepButton("−", { onBudgetStep(-1) }, Modifier.testTag("budget_minus_button"))
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.weight(1f).padding(horizontal = MinyaSpacing.s8),
+        ) {
+            BasicTextField(
+                value = state.budgetText,
+                onValueChange = onBudgetTextChanged,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                textStyle = numberStyle.copy(
+                    color = if (state.isBudgetAboveLimit) colors.red else colors.ink,
+                    textAlign = TextAlign.Center,
+                ),
+                cursorBrush = SolidColor(colors.teal),
+                decorationBox = { field -> BudgetField(isEmpty = state.budgetText.isEmpty(), style = numberStyle, field = field) },
+                modifier = Modifier
+                    .widthIn(min = 56.dp, max = 124.dp)
+                    .testTag("budget_input"),
+            )
             Text(
-                text = stringResource(R.string.order_request_delivery_fee, MoneyFormatter.formatEgp(feePiastres)),
-                style = MinyaTheme.typography.secondaryTabular,
-                color = colors.ink2,
-                modifier = Modifier.testTag("request_delivery_fee_text"),
+                text = stringResource(R.string.order_currency_egp),
+                style = MinyaTheme.typography.titleButton,
+                color = colors.ink,
+                modifier = Modifier.padding(bottom = 6.dp),
             )
         }
-        if (svc != null) {
-            Text(
-                text = stringResource(R.string.order_request_max_budget, MoneyFormatter.formatEgp(svc.maxBudgetPiastres)),
-                style = MinyaTheme.typography.secondaryTabular,
-                color = if (state.isBudgetAboveLimit) colors.red else colors.ink2,
-                modifier = Modifier.testTag("request_max_budget_text"),
-            )
-        }
+        BudgetStepButton("+", { onBudgetStep(+1) }, Modifier.testTag("budget_plus_button"))
     }
 
+    // The ceiling only when it is passed.
     if (state.isBudgetAboveLimit && svc != null) {
         StatusMessageBanner(
             tone = MessageTone.ERROR,
@@ -767,44 +766,27 @@ private fun Step3BudgetSection(
         )
     }
 
-    // Delivery address summary row
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MinyaRadii.card))
-            .background(colors.paper)
-            .clickable(role = Role.Button, onClick = onOpenAddressPicker)
-            .padding(MinyaSpacing.s16)
-            .testTag("request_address_row"),
-        horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s4),
-        ) {
-            Text(
-                text = stringResource(R.string.order_delivery_address_title),
-                style = MinyaTheme.typography.secondary,
-                color = colors.ink2,
-            )
-            Text(
-                text = addr?.let { "${it.street}${it.landmark?.let { l -> " · $l" }.orEmpty()}" }
-                    ?: stringResource(R.string.order_request_select_address_prompt),
-                style = MinyaTheme.typography.bodyBold,
-                color = if (addr == null || !addr.isInsideServiceArea) colors.red else colors.ink,
-            )
-        }
-        TealSoftButton(
-            text = stringResource(if (addr == null) R.string.order_request_choose else R.string.order_request_change),
-            onClick = onOpenAddressPicker,
-        )
-    }
+    // Address and payment: two short rows, each with a picture.
+    RowLink(
+        text = addr?.let { "${it.street}${it.landmark?.let { l -> "، $l" }.orEmpty()}" }
+            ?: stringResource(R.string.order_request_select_address_prompt),
+        end = stringResource(if (addr == null) R.string.order_request_choose else R.string.order_request_change),
+        onClick = onOpenAddressPicker,
+        modifier = Modifier.testTag("request_address_row"),
+    ) { PinMark() }
 
-    // Payment methods strictly from server
-    if (svc != null && svc.paymentMethods.isNotEmpty()) {
+    // Payment methods strictly from server: one is a plain row, more are choices.
+    val methods = svc?.paymentMethods.orEmpty()
+    if (methods.size == 1) {
+        RowLink(
+            text = OrderCopy.paymentMethodLabel(resources, methods.first()),
+            end = null,
+            onClick = null,
+            modifier = Modifier.testTag("payment_method_${methods.first().wireValue}"),
+        ) { CashMark() }
+    } else if (methods.size > 1) {
         Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
-            svc.paymentMethods.forEach { method ->
+            methods.forEach { method ->
                 SelectableOptionCard(
                     text = OrderCopy.paymentMethodLabel(resources, method),
                     selected = state.draft.paymentMethod == method,
@@ -814,7 +796,6 @@ private fun Step3BudgetSection(
             }
         }
     }
-
     if (state.draft.attachments.isNotEmpty()) {
         AttachmentListSection(
             attachments = state.draft.attachments,
@@ -835,12 +816,26 @@ private fun Step3BudgetSection(
 }
 
 @Composable
-private fun BudgetField(isEmpty: Boolean, field: @Composable () -> Unit) {
+private fun BudgetField(isEmpty: Boolean, style: TextStyle, field: @Composable () -> Unit) {
     Box(contentAlignment = Alignment.Center) {
         if (isEmpty) {
-            Text(text = "0", style = MinyaTheme.typography.largeNumber, color = MinyaTheme.colors.ink2)
+            Text(text = "0", style = style, color = MinyaTheme.colors.ink2)
         }
         field()
+    }
+}
+
+@Composable
+private fun BudgetStepButton(sign: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(56.dp)
+            .clip(RoundedCornerShape(MinyaRadii.control))
+            .background(MinyaTheme.colors.surface)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = sign, style = MinyaTheme.typography.screenQuestion, color = MinyaTheme.colors.ink)
     }
 }
 

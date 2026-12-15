@@ -211,13 +211,10 @@ class OrderRequestViewModel(
         }
     }
 
+    /** Opens or closes the full-screen shop map; closing keeps the point (clearing is [onClearPurchasePoint]). */
     fun onToggleStep2MapPicker(show: Boolean) {
         commit { state ->
-            val updated = if (show) {
-                state.draft.copy(anyNearbyPlace = false)
-            } else {
-                state.draft.copy(purchasePoint = null)
-            }
+            val updated = if (show) state.draft.copy(anyNearbyPlace = false) else state.draft
             state.copy(draft = updated, showMapPickerInStep2 = show)
         }
     }

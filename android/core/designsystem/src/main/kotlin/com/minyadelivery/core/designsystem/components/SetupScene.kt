@@ -300,9 +300,9 @@ fun SceneWritingNote(modifier: Modifier = Modifier) {
     }
 }
 
-/** The receipt rises and its price pops up beside it. [price] reads like "190 ج.م". */
+/** The receipt rises and its price pops up beside it. [price] reads like "190 ج.م"; [over] shows it in red (above budget). */
 @Composable
-fun SceneReceipt(price: String, modifier: Modifier = Modifier) {
+fun SceneReceipt(price: String, modifier: Modifier = Modifier, over: Boolean = false) {
     val c = MinyaTheme.illustrationColors
     val p = loopPhase(RECEIPT_MS, 0.5f, "scene_receipt")
     val rise = ease(seg(p, 0f, 0.18f))
@@ -332,7 +332,7 @@ fun SceneReceipt(price: String, modifier: Modifier = Modifier) {
                     scaleY = pop
                 }
                 .clip(RoundedCornerShape(12.dp))
-                .background(c.ink)
+                .background(if (over) c.alarm else c.ink)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
@@ -361,6 +361,81 @@ fun SceneHouse(modifier: Modifier = Modifier) {
             val s = 0.4f + p
             scale(s) {
                 drawOval(c.ink.copy(alpha = 0.6f * (1f - p)), style = Stroke(3.dp.toPx() / s))
+            }
+        }
+    }
+}
+
+/**
+ * A small shop with a teal awning (design/v6). Open: a dark door with goods on the shelf. Closed: a grey shutter;
+ * with [shutting] it rolls half up and down again, slowly.
+ */
+@Composable
+fun SceneShop(open: Boolean, modifier: Modifier = Modifier, shutting: Boolean = false) {
+    val c = MinyaTheme.illustrationColors
+    val p = loopPhase(SHUTTER_MS, 0f, "scene_shutter")
+    val awning = rememberPath("M4 20h112l-6 18H10z")
+    val awningLit = rememberPath("M4 20h28l-4 18H10z")
+    Canvas(modifier.size(120.dp, 110.dp)) {
+        val k = size.width / 120f
+        withTransform({ scale(k, k, pivot = Offset.Zero) }) {
+            drawRect(c.paper, Offset(10f, 34f), Size(100f, 72f))
+            drawRect(c.paperShade, Offset(10f, 34f), Size(18f, 72f))
+            drawPath(awning, c.body)
+            drawPath(awningLit, c.bodyHi)
+            if (open) {
+                drawRect(c.case, Offset(34f, 50f), Size(52f, 56f))
+                drawRoundRect(c.accent, Offset(40f, 60f), Size(16f, 12f), CornerRadius(2f))
+                drawRoundRect(c.bread, Offset(62f, 60f), Size(18f, 12f), CornerRadius(2f))
+            } else {
+                val lift = if (!shutting) 1f else 1f - 0.75f * when {
+                    p < 0.2f -> 0f
+                    p < 0.5f -> ease(seg(p, 0.2f, 0.5f))
+                    p < 0.7f -> 1f
+                    else -> 1f - ease(seg(p, 0.7f, 1f))
+                }
+                val h = 62f * lift
+                drawRect(c.case, Offset(30f, 44f), Size(60f, 62f))
+                drawRect(c.metal, Offset(30f, 44f), Size(60f, h))
+                var y = 54f
+                while (y < 44f + h - 2f) {
+                    drawRect(c.metalDark, Offset(30f, y), Size(60f, 3f))
+                    y += 12f
+                }
+            }
+        }
+    }
+}
+
+/** A clipboard whose lines get ticked one after another: the office is reading the request. */
+@Composable
+fun SceneClipboard(modifier: Modifier = Modifier) {
+    val c = MinyaTheme.illustrationColors
+    val p = loopPhase(CLIP_MS, 0.6f, "scene_clip")
+    Canvas(modifier.size(104.dp, 136.dp)) {
+        val k = size.width / 104f
+        withTransform({ scale(k, k, pivot = Offset.Zero) }) {
+            drawRoundRect(c.shadow, Offset(0f, 11f), Size(104f, 128f), CornerRadius(12f))
+            drawRoundRect(c.paper, Offset(0f, 8f), Size(104f, 128f), CornerRadius(12f))
+            drawRoundRect(c.case, Offset(34f, 0f), Size(36f, 16f), CornerRadius(6f))
+            val lines = listOf(60f to c.case, 48f to c.printLine, 56f to c.printLine, 40f to c.printLine)
+            lines.forEachIndexed { i, (w, color) ->
+                drawRoundRect(color, Offset(104f - 16f - w, 34f + i * 20f), Size(w, 7f), CornerRadius(3.5f))
+            }
+            for (i in 0 until 3) {
+                val start = 0.1f + i * 0.2f
+                val s = when {
+                    p < start -> 0f
+                    p < start + 0.08f -> 1.15f * ease(seg(p, start, start + 0.08f))
+                    p < 0.9f -> 1f
+                    else -> 1f - seg(p, 0.9f, 1f)
+                }
+                if (s > 0f) {
+                    val center = Offset(22f, 38f + i * 20f)
+                    scale(s, pivot = center) {
+                        drawRoundRect(c.body, center - Offset(8f, 8f), Size(16f, 16f), CornerRadius(5f))
+                    }
+                }
             }
         }
     }
@@ -670,3 +745,5 @@ private const val RINGING_MS = 1_600
 private const val SEND_MS = 2_800
 private const val DOTS_MS = 1_000
 private const val TICK_MS = 1_100
+private const val SHUTTER_MS = 3_000
+private const val CLIP_MS = 3_000

@@ -1,5 +1,27 @@
 package com.minyadelivery.feature.order
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import com.minyadelivery.core.designsystem.components.SceneClipboard
+import com.minyadelivery.core.designsystem.components.SceneHouse
+import com.minyadelivery.core.designsystem.components.ScenePhone
+import com.minyadelivery.core.designsystem.components.SceneReceipt
+import com.minyadelivery.core.designsystem.components.SceneRider
+import com.minyadelivery.core.designsystem.components.SceneRoad
+import com.minyadelivery.core.designsystem.components.SceneShop
+import com.minyadelivery.core.designsystem.components.SetupField
+import com.minyadelivery.core.designsystem.components.SetupSkip
+import com.minyadelivery.core.designsystem.components.Spot
+import com.minyadelivery.core.designsystem.components.SpotIllustration
+import com.minyadelivery.core.designsystem.components.TextLinkButton
 import android.graphics.BitmapFactory
 import com.minyadelivery.core.designsystem.components.RiderLoader
 import com.minyadelivery.core.designsystem.components.riseIn
@@ -50,8 +72,6 @@ import com.minyadelivery.core.designsystem.components.MinyaMultilineTextField
 import com.minyadelivery.core.designsystem.components.MinyaTopBar
 import com.minyadelivery.core.designsystem.components.PrimaryButton
 import com.minyadelivery.core.designsystem.components.SecondaryButton
-import com.minyadelivery.core.designsystem.components.StateBadge
-import com.minyadelivery.core.designsystem.components.StateBadgeTone
 import com.minyadelivery.core.designsystem.components.StatusMessageBanner
 import com.minyadelivery.core.designsystem.theme.MinyaRadii
 import com.minyadelivery.core.designsystem.theme.MinyaSpacing
@@ -160,6 +180,10 @@ fun OrderDetailScreen(
 private val OrderDetail.showsTracking: Boolean
     get() = state.hasCourierOnMap && state != OrderState.PRICE_PENDING
 
+/**
+ * An order before a courier is on the map (design/v6 order-review, order-price): the yellow field with a scene for the
+ * state, one question, one action; the facts are folded (order_detail_details).
+ */
 @Composable
 fun OrderDetailContent(
     state: OrderDetailUiState,
@@ -178,7 +202,59 @@ fun OrderDetailContent(
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
     val order = state.order
-    val shortCode = order?.let { OrderCopy.orderCode(resources, it.id) }
+
+    if (order == null) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(colors.bg)
+                .navigationBarsPadding()
+                .testTag("order_detail_root"),
+        ) {
+            MinyaTopBar(
+                title = stringResource(R.string.order_detail_title),
+                onBack = onBack,
+                backButtonModifier = Modifier.testTag("order_detail_back_button"),
+            )
+            if (state.isLoading || state.error == null) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(MinyaSpacing.s24), contentAlignment = Alignment.Center) {
+                    RiderLoader(label = stringResource(R.string.order_detail_loading), modifier = Modifier.riseIn())
+                }
+            } else {
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(MinyaSpacing.screenMargin),
+                    verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
+                ) {
+                    val msg = OrderCopy.mapApiError(resources, state.error)
+                    StatusMessageBanner(
+                        tone = if (msg.isOffline) MessageTone.OFFLINE else MessageTone.ERROR,
+                        title = msg.title,
+                        body = msg.body,
+                        modifier = Modifier.testTag("order_detail_error_banner"),
+                    )
+                    PrimaryButton(
+                        text = stringResource(R.string.order_retry),
+                        onClick = onRefresh,
+                        modifier = Modifier.testTag("order_detail_retry_button"),
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val presentation = OrderCopy.statePresentation(resources, order)
+    val canAnswer = OrderAction.ANSWER_CLARIFICATION in order.allowedActions
+    val canApprovePrice = OrderAction.APPROVE_PRICE in order.allowedActions
+    val canCancel = OrderAction.CANCEL in order.allowedActions
+    val quoted = order.quotedPricePiastres
+    val isPriceDecision = order.state == OrderState.PRICE_PENDING && quoted != null && canApprovePrice
+    val asking = order.needsClarification && !order.question.isNullOrBlank()
+    var detailsOpen by rememberSaveable(order.id) { mutableStateOf(false) }
+
+    // News about the order stands at the top, so go there when it changes.
+    val scroll = rememberScrollState()
+    LaunchedEffect(order.state, order.needsClarification) { scroll.animateScrollTo(0) }
 
     Column(
         modifier = modifier
@@ -188,404 +264,356 @@ fun OrderDetailContent(
             .imePadding()
             .testTag("order_detail_root"),
     ) {
-        MinyaTopBar(
-            title = stringResource(R.string.order_detail_title),
-            onBack = onBack,
-            trailingText = shortCode,
-            backButtonModifier = Modifier.testTag("order_detail_back_button"),
-        )
-
-        if (state.isLoading && order == null) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(MinyaSpacing.s24),
-                contentAlignment = Alignment.Center,
+        Column(Modifier.weight(1f).verticalScroll(scroll)) {
+            SetupField(
+                modifier = Modifier.testTag("order_state_hero_${order.state.wireValue}"),
+                leading = {
+                    SetupSkip(
+                        text = "→ " + stringResource(R.string.order_request_back),
+                        onClick = onBack,
+                        modifier = Modifier.testTag("order_detail_back_button"),
+                    )
+                },
+                trailing = {
+                    Text(
+                        presentation.badge,
+                        style = MinyaTheme.typography.secondary,
+                        color = MinyaTheme.colors.ink2,
+                        maxLines = 1,
+                    )
+                },
+                sceneHeight = 170.dp,
             ) {
-                RiderLoader(label = stringResource(R.string.order_detail_loading), modifier = Modifier.riseIn())
+                StateScene(order, isPriceDecision)
             }
-            return
-        }
 
-        if (order == null && state.error != null) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(MinyaSpacing.screenMargin),
+                Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s20),
                 verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
             ) {
-                val msg = OrderCopy.mapApiError(resources, state.error)
-                StatusMessageBanner(
-                    tone = if (msg.isOffline) MessageTone.OFFLINE else MessageTone.ERROR,
-                    title = msg.title,
-                    body = msg.body,
-                    modifier = Modifier.testTag("order_detail_error_banner"),
-                )
-                PrimaryButton(
-                    text = stringResource(R.string.order_retry),
-                    onClick = onRefresh,
-                    modifier = Modifier.testTag("order_detail_retry_button"),
-                )
-            }
-            return
-        }
-
-        if (order == null) return
-
-        val presentation = OrderCopy.statePresentation(resources, order)
-        val canAnswer = OrderAction.ANSWER_CLARIFICATION in order.allowedActions
-        val canApprovePrice = OrderAction.APPROVE_PRICE in order.allowedActions
-        val canCancel = OrderAction.CANCEL in order.allowedActions
-        val isPriceDecision = order.state == OrderState.PRICE_PENDING && order.quotedPricePiastres != null && canApprovePrice
-
-        // News about the order stands at the top, so go there when it changes.
-        val scroll = rememberScrollState()
-        LaunchedEffect(order.state, order.needsClarification) { scroll.animateScrollTo(0) }
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(scroll)
-                .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s8),
-            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
-        ) {
-            if (state.infoNotice != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(MinyaRadii.card))
-                        .background(colors.tealSoft)
-                        .padding(MinyaSpacing.s16)
-                        .testTag("order_detail_conflict_notice"),
-                ) {
+                if (state.infoNotice != null) {
                     Text(
                         text = OrderCopy.noticeText(resources, state.infoNotice),
                         style = MinyaTheme.typography.bodyBold,
                         color = colors.tealDark,
-                    )
-                }
-            }
-
-            if (state.error != null) {
-                val msg = OrderCopy.mapApiError(resources, state.error, moneyMoved = order.paymentState.hasMoneyMoved)
-                StatusMessageBanner(
-                    tone = if (msg.isOffline) MessageTone.OFFLINE else MessageTone.ERROR,
-                    title = msg.title,
-                    body = msg.body,
-                    modifier = Modifier.testTag("order_detail_inline_error"),
-                )
-                SecondaryButton(
-                    text = stringResource(R.string.order_detail_refresh),
-                    onClick = onRefresh,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            // Status hero surface (at most one yellow field per screen)
-            val heroBg = when (presentation.tone) {
-                StateBadgeTone.YELLOW -> colors.yellow
-                StateBadgeTone.TEAL -> colors.tealSoft
-                StateBadgeTone.RED -> colors.redSoft
-                StateBadgeTone.PAPER -> colors.paper
-            }
-            // Text on the yellow hero stays dark in both themes.
-            val onYellowHero = presentation.tone == StateBadgeTone.YELLOW
-            val heroInk = if (onYellowHero) colors.onYellow else colors.ink
-            val heroInk2 = if (onYellowHero) colors.onYellow2 else colors.ink2
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MinyaRadii.card))
-                    .background(heroBg)
-                    .padding(MinyaSpacing.s20)
-                    .testTag("order_state_hero_${order.state.wireValue}"),
-                verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8),
-            ) {
-                StateBadge(
-                    label = presentation.badge,
-                    tone = if (presentation.tone == StateBadgeTone.YELLOW) StateBadgeTone.PAPER else presentation.tone,
-                )
-                Text(
-                    text = presentation.title,
-                    style = MinyaTheme.typography.screenQuestion,
-                    color = heroInk,
-                )
-                Text(
-                    text = presentation.subtitle,
-                    style = MinyaTheme.typography.body,
-                    color = heroInk2,
-                )
-                if (order.state == OrderState.DELIVERED) {
-                    Text(
-                        text = MoneyFormatter.formatEgp(order.displayTotalPiastres),
-                        style = MinyaTheme.typography.largeNumber,
-                        color = heroInk,
-                        modifier = Modifier.testTag("delivered_total"),
-                    )
-                }
-            }
-
-            if (rating != null && order.state == OrderState.DELIVERED && state.ratingKnown) {
-                RatingCard(state, rating)
-            }
-
-            // Clarification question & reply (server-driven via needsClarification & allowed_actions)
-            if (order.needsClarification && !order.question.isNullOrBlank()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(MinyaRadii.card))
-                        .background(colors.surface)
-                        .padding(MinyaSpacing.s20)
-                        .testTag("clarification_card"),
-                    verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
-                ) {
-                    Text(
-                        text = stringResource(R.string.order_detail_clarification_header),
-                        style = MinyaTheme.typography.secondary,
-                        color = colors.ink2,
-                    )
-                    Text(
-                        text = order.question.orEmpty(),
-                        style = MinyaTheme.typography.titleButton,
-                        color = colors.ink,
-                    )
-                    if (canAnswer) {
-                        MinyaMultilineTextField(
-                            value = state.answerInput,
-                            onValueChange = onAnswerChanged,
-                            placeholder = stringResource(R.string.order_detail_clarification_placeholder),
-                            maxChars = MoneyFormatter.MAX_ANSWER_LENGTH,
-                            minHeight = 112.dp,
-                            enabled = !state.isSubmittingCommand,
-                            inputModifier = Modifier.testTag("clarification_answer_input"),
-                        )
-                        PrimaryButton(
-                            text = stringResource(
-                                if (state.isSubmittingCommand) {
-                                    R.string.order_detail_sending
-                                } else {
-                                    R.string.order_detail_send_reply
-                                },
-                            ),
-                            onClick = onSubmitAnswer,
-                            enabled = state.answerInput.trim().isNotEmpty() && !state.isSubmittingCommand,
-                            loading = state.isSubmittingCommand,
-                            modifier = Modifier.testTag("clarification_submit_button"),
-                        )
-                    }
-                }
-            }
-
-            // Price above budget decision (server-driven via quotedPricePiastres & allowed_actions)
-            val quoted = order.quotedPricePiastres
-            if (order.state == OrderState.PRICE_PENDING && quoted != null) {
-                val diff = quoted - order.budgetPiastres
-                val total = quoted + order.deliveryFeePiastres
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(MinyaRadii.card))
-                        .background(colors.paper)
-                        .padding(MinyaSpacing.s20)
-                        .testTag("price_approval_card"),
-                    verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
-                ) {
-                    FactRow(
-                        label = stringResource(R.string.order_detail_agreed_budget),
-                        value = MoneyFormatter.formatEgp(order.budgetPiastres),
-                    )
-                    FactRow(
-                        label = stringResource(R.string.order_detail_actual_price),
-                        value = MoneyFormatter.formatEgp(quoted),
-                    )
-                    if (diff > 0L) {
-                        FactRow(
-                            label = stringResource(R.string.order_detail_price_diff),
-                            value = MoneyFormatter.formatSignedDiffEgp(diff),
-                            highlightRed = true,
-                        )
-                    }
-                    FactRow(
-                        label = stringResource(R.string.order_detail_delivery_fee),
-                        value = MoneyFormatter.formatEgp(order.deliveryFeePiastres),
-                    )
-                    FactRow(
-                        label = stringResource(R.string.order_detail_total_with_delivery),
-                        value = MoneyFormatter.formatEgp(total),
-                        emphasize = true,
-                    )
-                }
-
-                if (canApprovePrice) {
-                    PrimaryButton(
-                        text = stringResource(
-                            if (state.isSubmittingCommand) {
-                                R.string.order_detail_confirming
-                            } else {
-                                R.string.order_detail_approve_price
-                            },
-                        ),
-                        onClick = onApprovePrice,
-                        enabled = !state.isSubmittingCommand,
-                        loading = state.isSubmittingCommand,
-                        modifier = Modifier.testTag("price_approve_button"),
-                    )
-                }
-                if (canCancel) {
-                    SecondaryButton(
-                        text = stringResource(R.string.order_detail_refuse_price),
-                        onClick = onRequestCancel,
-                        enabled = !state.isSubmittingCommand,
-                        destructive = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("price_refuse_button"),
+                            .clip(RoundedCornerShape(MinyaRadii.card))
+                            .background(colors.tealSoft)
+                            .padding(MinyaSpacing.s16)
+                            .testTag("order_detail_conflict_notice"),
                     )
                 }
-            }
+                if (state.error != null) {
+                    val msg = OrderCopy.mapApiError(resources, state.error, moneyMoved = order.paymentState.hasMoneyMoved)
+                    StatusMessageBanner(
+                        tone = if (msg.isOffline) MessageTone.OFFLINE else MessageTone.ERROR,
+                        title = msg.title,
+                        body = msg.body,
+                        modifier = Modifier.testTag("order_detail_inline_error"),
+                    )
+                    SecondaryButton(
+                        text = stringResource(R.string.order_detail_refresh),
+                        onClick = onRefresh,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
 
-            // Courier card (only when server provides courierName)
-            if (!order.courierName.isNullOrBlank()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(MinyaRadii.card))
-                        .background(colors.paper)
-                        .padding(MinyaSpacing.s16)
-                        .testTag("order_courier_card"),
-                    verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s4),
-                ) {
+                // One question.
+                Column(Modifier.riseIn(0), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s4)) {
                     Text(
-                        text = stringResource(R.string.order_courier_default_name),
-                        style = MinyaTheme.typography.secondary,
-                        color = colors.ink2,
-                    )
-                    Text(
-                        text = order.courierName.orEmpty(),
-                        style = MinyaTheme.typography.titleButton,
+                        presentation.title,
+                        style = MinyaTheme.typography.screenQuestion,
                         color = colors.ink,
+                        modifier = Modifier.semantics { heading() },
                     )
-                    val courierPhone = order.courierPhone
-                    if (!courierPhone.isNullOrBlank()) {
-                        Text(
-                            text = "\u2066${PhoneRules.formatForDisplay(courierPhone)}\u2069",
-                            style = MinyaTheme.typography.tabularBody,
-                            color = colors.teal,
-                        )
+                    if (!isPriceDecision) {
+                        Text(presentation.subtitle, style = MinyaTheme.typography.body, color = colors.ink2)
                     }
                 }
-            }
 
-            // Photos returned by server
-            if (order.photos.isNotEmpty()) {
-                OrderPhotosStrip(photos = order.photos)
-            }
+                when {
+                    asking -> Column(
+                        Modifier.riseIn(1).testTag("clarification_card"),
+                        verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+                    ) {
+                        Text(
+                            text = order.question.orEmpty(),
+                            style = MinyaTheme.typography.titleButton,
+                            color = colors.ink,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(MinyaRadii.card))
+                                .background(colors.surface)
+                                .padding(MinyaSpacing.s16),
+                        )
+                        if (canAnswer) {
+                            MinyaMultilineTextField(
+                                value = state.answerInput,
+                                onValueChange = onAnswerChanged,
+                                placeholder = stringResource(R.string.order_detail_clarification_placeholder),
+                                maxChars = MoneyFormatter.MAX_ANSWER_LENGTH,
+                                minHeight = 112.dp,
+                                enabled = !state.isSubmittingCommand,
+                                inputModifier = Modifier.testTag("clarification_answer_input"),
+                            )
+                        }
+                    }
 
-            // The town map when points are present
-            val markers = buildList {
-                order.purchasePoint?.let {
-                    add(MapPointMarker(point = it, kind = MapPinKind.SHOP, label = order.purchasePlaceText))
-                }
-                order.addressPoint?.let {
-                    add(MapPointMarker(point = it, kind = MapPinKind.CUSTOMER, label = order.addressStreet))
-                }
-            }
-            if (markers.isNotEmpty()) {
-                MinyaPointsMap(
-                    points = markers,
-                    closeUp = markers.size == 1,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(210.dp)
-                        .clip(RoundedCornerShape(MinyaRadii.card)),
-                )
-            }
+                    isPriceDecision -> Column(
+                        Modifier.riseIn(1),
+                        verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+                    ) {
+                        Row(Modifier.fillMaxWidth().testTag("price_approval_card"), horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
+                            PriceBox(stringResource(R.string.order_detail_your_budget), MoneyFormatter.formatEgp(order.budgetPiastres), over = false, Modifier.weight(1f))
+                            PriceBox(stringResource(R.string.order_detail_shop_price), MoneyFormatter.formatEgp(quoted), over = quoted > order.budgetPiastres, Modifier.weight(1f))
+                        }
+                        val courier = order.courierName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.order_courier_default_name)
+                        Text(stringResource(R.string.order_detail_price_wait, courier), style = MinyaTheme.typography.secondary, color = colors.ink2)
+                    }
 
-            // Order facts (warm paper block, generous spacing, no hairline tables)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MinyaRadii.card))
-                    .background(colors.paper)
-                    .padding(MinyaSpacing.s20),
-                verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
-            ) {
-                LabeledDetail(label = stringResource(R.string.order_detail_requested_label), value = order.requestText)
-                LabeledDetail(
-                    label = stringResource(R.string.order_detail_purchase_place_label),
-                    value = order.purchasePlaceText?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.order_any_nearby_place),
-                )
-                LabeledDetail(
-                    label = stringResource(R.string.order_delivery_address_title),
-                    value = listOfNotNull(
-                        order.addressStreet.takeIf { it.isNotBlank() },
-                        order.addressLandmark?.takeIf { it.isNotBlank() },
-                    ).joinToString(" · "),
-                )
-                FactRow(
-                    label = stringResource(R.string.order_detail_approx_budget),
-                    value = MoneyFormatter.formatEgp(order.budgetPiastres),
-                )
-                FactRow(
-                    label = stringResource(R.string.order_detail_delivery_fee),
-                    value = MoneyFormatter.formatEgp(order.deliveryFeePiastres),
-                )
-                val amountDue = order.amountDuePiastres
-                if (amountDue != null && !order.state.isTerminal) {
-                    FactRow(
-                        label = stringResource(R.string.order_detail_amount_due),
-                        value = MoneyFormatter.formatEgp(amountDue),
-                        emphasize = true,
+                    order.state == OrderState.DELIVERED -> Text(
+                        text = MoneyFormatter.formatEgp(order.displayTotalPiastres),
+                        style = MinyaTheme.typography.largeNumber,
+                        color = colors.ink,
+                        modifier = Modifier.riseIn(1).testTag("delivered_total"),
                     )
+
+                    else -> Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .riseIn(1)
+                            .clip(RoundedCornerShape(MinyaRadii.card))
+                            .background(colors.paper)
+                            .padding(MinyaSpacing.s16),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+                    ) {
+                        SpotIllustration(Spot.BAG, size = 52.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(order.requestText, style = MinyaTheme.typography.body, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                stringResource(
+                                    R.string.order_detail_budget_line,
+                                    MoneyFormatter.formatEgp(order.budgetPiastres),
+                                    OrderCopy.paymentMethodLabel(resources, order.paymentMethod),
+                                ),
+                                style = MinyaTheme.typography.secondaryTabular,
+                                color = colors.ink2,
+                            )
+                        }
+                    }
                 }
-                FactRow(
-                    label = stringResource(R.string.order_detail_payment_method),
-                    value = OrderCopy.paymentMethodLabel(resources, order.paymentMethod),
-                )
+
+                if (rating != null && order.state == OrderState.DELIVERED && state.ratingKnown) {
+                    RatingCard(state, rating)
+                }
+
+                // The facts, folded.
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(MinyaRadii.control))
+                        .background(colors.paper)
+                        .clickable(role = Role.Button) { detailsOpen = !detailsOpen }
+                        .padding(horizontal = MinyaSpacing.s16)
+                        .testTag("order_detail_details_toggle"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.order_detail_details), style = MinyaTheme.typography.bodyBold, color = colors.ink, modifier = Modifier.weight(1f))
+                    Text(if (detailsOpen) "⌃" else "⌄", style = MinyaTheme.typography.titleButton, color = colors.ink2)
+                }
+                if (detailsOpen) {
+                    OrderFacts(order)
+                }
             }
         }
 
-        // Bottom actions driven strictly by server allowed_actions / terminal state
-        if ((canCancel && !isPriceDecision) || order.state.isTerminal) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s12),
-                verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8),
-            ) {
-                if (canCancel && !isPriceDecision) {
-                    SecondaryButton(
-                        text = stringResource(R.string.order_detail_cancel),
-                        onClick = onRequestCancel,
-                        enabled = !state.isSubmittingCommand,
-                        destructive = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("order_cancel_button"),
-                    )
-                }
-                if (order.state.isTerminal) {
+        // One action at the bottom, driven strictly by the server's allowed actions.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s12),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8),
+        ) {
+            when {
+                asking && canAnswer -> PrimaryButton(
+                    text = stringResource(if (state.isSubmittingCommand) R.string.order_detail_sending else R.string.order_detail_send_reply),
+                    onClick = onSubmitAnswer,
+                    enabled = state.answerInput.trim().isNotEmpty() && !state.isSubmittingCommand,
+                    loading = state.isSubmittingCommand,
+                    modifier = Modifier.fillMaxWidth().testTag("clarification_submit_button"),
+                )
+
+                isPriceDecision -> {
                     PrimaryButton(
-                        text = stringResource(R.string.order_again),
-                        onClick = { onOrderAgain(order) },
-                        modifier = Modifier.testTag("order_detail_reorder_button"),
+                        text = if (state.isSubmittingCommand) {
+                            stringResource(R.string.order_detail_confirming)
+                        } else {
+                            stringResource(R.string.order_detail_approve_amount, MoneyFormatter.formatEgp(quoted))
+                        },
+                        onClick = onApprovePrice,
+                        enabled = !state.isSubmittingCommand,
+                        loading = state.isSubmittingCommand,
+                        modifier = Modifier.fillMaxWidth().testTag("price_approve_button"),
                     )
+                    if (canCancel) {
+                        SecondaryButton(
+                            text = stringResource(R.string.order_detail_refuse_price),
+                            onClick = onRequestCancel,
+                            enabled = !state.isSubmittingCommand,
+                            destructive = true,
+                            modifier = Modifier.fillMaxWidth().testTag("price_refuse_button"),
+                        )
+                    }
                 }
+
+                order.state.isTerminal -> PrimaryButton(
+                    text = stringResource(R.string.order_again),
+                    onClick = { onOrderAgain(order) },
+                    modifier = Modifier.fillMaxWidth().testTag("order_detail_reorder_button"),
+                )
+            }
+            if (canCancel && !isPriceDecision) {
+                TextLinkButton(
+                    stringResource(R.string.order_detail_cancel),
+                    onRequestCancel,
+                    Modifier.fillMaxWidth().testTag("order_cancel_button"),
+                    destructive = true,
+                )
             }
         }
     }
 
-    if (state.showCancelDialog && order != null) {
+    if (state.showCancelDialog) {
         CancelOrderDialog(
             moneyNotice = OrderCopy.cancelMoneyNotice(resources, order.paymentState),
             onConfirm = onConfirmCancel,
             onDismiss = onDismissCancelDialog,
         )
+    }
+}
+
+/** The state as a scene on the road: the clipboard under review, the phone asking, the rider off to the shop, the receipt. */
+@Composable
+private fun BoxScope.StateScene(order: OrderDetail, isPriceDecision: Boolean) {
+    when {
+        isPriceDecision -> {
+            val over = (order.quotedPricePiastres ?: 0L) - order.budgetPiastres
+            SceneReceipt(
+                price = if (over > 0L) "+" + MoneyFormatter.formatEgp(over) else MoneyFormatter.formatEgp(order.quotedPricePiastres ?: 0L),
+                over = over > 0L,
+                modifier = Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 110.dp, bottom = 26.dp),
+            )
+            SceneRoad(moving = false)
+            SceneRider(1f)
+        }
+        order.needsClarification -> {
+            ScenePhone(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp))
+            SceneRoad(moving = false)
+        }
+        order.state == OrderState.SUBMITTED || order.state == OrderState.IN_REVIEW -> {
+            SceneClipboard(Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
+            SceneRoad(moving = false)
+        }
+        order.state == OrderState.APPROVED || order.state == OrderState.OFFERED -> {
+            SceneShop(open = true, modifier = Modifier.align(AbsoluteAlignment.BottomLeft).padding(start = 24.dp, bottom = 26.dp))
+            SceneRoad()
+            SceneRider(0.85f)
+        }
+        order.state == OrderState.DELIVERED -> {
+            SceneHouse(Modifier.align(AbsoluteAlignment.BottomLeft).padding(start = 24.dp, bottom = 28.dp))
+            SceneRoad(moving = false)
+            SceneRider(0.6f)
+        }
+        else -> {
+            SceneRoad(moving = false)
+            SceneRider(0.5f)
+        }
+    }
+}
+
+/** Budget or shop price, side by side; above the budget the box gets a red edge and the word says so in red. */
+@Composable
+private fun PriceBox(label: String, amount: String, over: Boolean, modifier: Modifier = Modifier) {
+    val colors = MinyaTheme.colors
+    Column(
+        modifier
+            .clip(RoundedCornerShape(MinyaRadii.control))
+            .background(if (over) colors.surface else colors.paper)
+            .then(if (over) Modifier.border(2.dp, colors.red, RoundedCornerShape(MinyaRadii.control)) else Modifier)
+            .padding(horizontal = 14.dp, vertical = MinyaSpacing.s12),
+    ) {
+        Text(label, style = MinyaTheme.typography.secondary, color = if (over) colors.red else colors.ink2)
+        Text(amount, style = MinyaTheme.typography.titleButton.copy(fontFeatureSettings = "tnum"), color = colors.ink)
+    }
+}
+
+/** Everything about the order, opened from the folded details row. */
+@Composable
+private fun OrderFacts(order: OrderDetail) {
+    val colors = MinyaTheme.colors
+    val resources = LocalResources.current
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16)) {
+        if (!order.courierName.isNullOrBlank()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(MinyaRadii.card))
+                    .background(colors.paper)
+                    .padding(MinyaSpacing.s16)
+                    .testTag("order_courier_card"),
+                verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s4),
+            ) {
+                Text(stringResource(R.string.order_courier_default_name), style = MinyaTheme.typography.secondary, color = colors.ink2)
+                Text(order.courierName.orEmpty(), style = MinyaTheme.typography.titleButton, color = colors.ink)
+                val courierPhone = order.courierPhone
+                if (!courierPhone.isNullOrBlank()) {
+                    Text("\u2066${PhoneRules.formatForDisplay(courierPhone)}\u2069", style = MinyaTheme.typography.tabularBody, color = colors.teal)
+                }
+            }
+        }
+        if (order.photos.isNotEmpty()) {
+            OrderPhotosStrip(photos = order.photos)
+        }
+        val markers = buildList {
+            order.purchasePoint?.let { add(MapPointMarker(point = it, kind = MapPinKind.SHOP, label = order.purchasePlaceText)) }
+            order.addressPoint?.let { add(MapPointMarker(point = it, kind = MapPinKind.CUSTOMER, label = order.addressStreet)) }
+        }
+        if (markers.isNotEmpty()) {
+            MinyaPointsMap(
+                points = markers,
+                closeUp = markers.size == 1,
+                modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(MinyaRadii.card)),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(MinyaRadii.card))
+                .background(colors.paper)
+                .padding(MinyaSpacing.s20),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+        ) {
+            LabeledDetail(label = stringResource(R.string.order_detail_requested_label), value = order.requestText)
+            LabeledDetail(
+                label = stringResource(R.string.order_detail_purchase_place_label),
+                value = order.purchasePlaceText?.takeIf { it.isNotBlank() } ?: stringResource(R.string.order_any_nearby_place),
+            )
+            LabeledDetail(
+                label = stringResource(R.string.order_delivery_address_title),
+                value = listOfNotNull(order.addressStreet.takeIf { it.isNotBlank() }, order.addressLandmark?.takeIf { it.isNotBlank() }).joinToString(" · "),
+            )
+            FactRow(stringResource(R.string.order_detail_approx_budget), MoneyFormatter.formatEgp(order.budgetPiastres))
+            FactRow(stringResource(R.string.order_detail_delivery_fee), MoneyFormatter.formatEgp(order.deliveryFeePiastres))
+            val amountDue = order.amountDuePiastres
+            if (amountDue != null && !order.state.isTerminal) {
+                FactRow(stringResource(R.string.order_detail_amount_due), MoneyFormatter.formatEgp(amountDue), emphasize = true)
+            }
+            FactRow(stringResource(R.string.order_detail_payment_method), OrderCopy.paymentMethodLabel(resources, order.paymentMethod))
+            FactRow(stringResource(R.string.order_detail_title), OrderCopy.orderCode(resources, order.id))
+        }
     }
 }
 

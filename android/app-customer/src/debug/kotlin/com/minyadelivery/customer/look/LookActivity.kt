@@ -109,6 +109,7 @@ class LookActivity : ComponentActivity() {
                         return@MinyaTheme
                     }
                     "home", "home_live", "home_review" -> { LookHome(scene); return@MinyaTheme }
+                    "req1", "req2", "req2_shop", "req3", "sent" -> { LookRequest(scene); return@MinyaTheme }
                 }
                 val detail = remember { OrderDetailViewModel(ORDER_ID, ride.api) }
                 val tracking = remember {
@@ -137,6 +138,10 @@ private class FakeRide(private val scene: String, private val speed: Int, privat
         "to_customer", "lost" -> OrderState.ON_THE_WAY
         "arrived" -> OrderState.ARRIVED
         "delivered" -> OrderState.DELIVERED
+        "review" -> OrderState.SUBMITTED
+        "clarify" -> OrderState.IN_REVIEW
+        "finding" -> OrderState.APPROVED
+        "price" -> OrderState.PRICE_PENDING
         else -> OrderState.ACCEPTED
     }
     @Volatile private var version = 1
@@ -147,6 +152,7 @@ private class FakeRide(private val scene: String, private val speed: Int, privat
         emit(LiveEvent.Connection(up = true))
         val router = town.streets()
         when (scene) {
+            "review", "clarify", "finding", "price" -> Unit // before a courier: nothing moves
             "arrived", "delivered" -> emit(LiveEvent.Positions(listOf(sampleAt(customer, 0.0))))
             "to_shop" -> drive(router.route(courierStart, shop)?.path ?: return)
             "to_customer" -> drive(router.route(shop, customer)?.path ?: return)
@@ -208,18 +214,23 @@ private class FakeRide(private val scene: String, private val speed: Int, privat
         purchasePoint = shop,
         budgetPiastres = 15_000,
         deliveryFeePiastres = 2_500,
-        quotedPricePiastres = 12_000,
+        quotedPricePiastres = if (scene == "price") 19_000 else 12_000,
         approvedPricePiastres = if (state.ordinal >= OrderState.PURCHASED.ordinal) 12_000 else null,
         paymentMethod = PaymentMethod.CASH,
         paymentState = if (state == OrderState.DELIVERED) PaymentState.CONFIRMED else PaymentState.UNPAID,
-        needsClarification = false,
-        question = null,
+        needsClarification = scene == "clarify",
+        question = if (scene == "clarify") "العيش بلدي ولا فينو؟ وكام رغيف بالظبط؟" else null,
         answer = null,
         amountDuePiastres = if (state.ordinal >= OrderState.PURCHASED.ordinal) 14_500 else null,
         collectedPiastres = if (state == OrderState.DELIVERED) 14_500 else null,
-        courierName = "كريم",
+        courierName = if (state.ordinal < OrderState.ACCEPTED.ordinal) null else "كريم",
         courierPhone = "+201000000000",
-        allowedActions = emptyList(),
+        allowedActions = when (scene) {
+            "review", "finding" -> listOf(OrderAction.CANCEL)
+            "clarify" -> listOf(OrderAction.ANSWER_CLARIFICATION, OrderAction.CANCEL)
+            "price" -> listOf(OrderAction.APPROVE_PRICE, OrderAction.CANCEL)
+            else -> emptyList()
+        },
         photos = emptyList(),
         createdAt = "2026-12-11T10:00:00Z",
         updatedAt = "2026-12-11T10:00:00Z",

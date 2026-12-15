@@ -31,6 +31,9 @@ import com.minyadelivery.core.domain.UserRole
 import com.minyadelivery.core.domain.tracking.OrderLive
 import com.minyadelivery.core.map.BundledTown
 import com.minyadelivery.feature.order.CustomerOrderFlow
+import com.minyadelivery.feature.order.OrderRequestScreen
+import com.minyadelivery.feature.order.OrderRequestViewModel
+import com.minyadelivery.feature.order.RequestSentMoment
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -58,7 +61,38 @@ fun LookHome(scene: String) {
     )
 }
 
-private val ADDRESS = CustomerAddress("a1", "Ø´Ø§Ø±Ø¹ Ø§Ù„Ø¬ÙŠØ´", "Ø¬Ù†Ø¨ Ø§Ù„ØµÙŠØ¯Ù„ÙŠØ©", GeoPoint(30.5146, 31.3480), "ÙˆØ³Ø· Ø§Ù„Ø¨Ù„Ø¯", 2_000)
+/** Debug only: the request steps on made-up data. Scenes: req1, req2, req2_shop, req3, sent. */
+@Composable
+fun LookRequest(scene: String) {
+    if (scene == "sent") {
+        RequestSentMoment(onContinue = {})
+        return
+    }
+    val store = remember {
+        LookDraftStore().apply {
+            saveSelectedAddressId(ADDRESS.id)
+            save(
+                OrderDraft(
+                    idempotencyKey = "look",
+                    step = when (scene) {
+                        "req1" -> 1
+                        "req3" -> 3
+                        else -> 2
+                    },
+                    requestText = "عيش بلدي 10 أرغفة وربع جبنة رومي",
+                    anyNearbyPlace = scene != "req2_shop",
+                    purchasePlaceText = if (scene == "req2_shop") "محل الترعة" else "",
+                    budgetPiastres = 15_000,
+                    selectedAddressId = ADDRESS.id,
+                ),
+            )
+        }
+    }
+    val vm = remember { OrderRequestViewModel(LookHomeApi(null), store, null) }
+    OrderRequestScreen(viewModel = vm, onExitToHome = {}, onOpenAddressPicker = {}, onOrderCreated = { _, _ -> })
+}
+
+private val ADDRESS = CustomerAddress("a1", "شارع الجيش", "جنب الصيدلية", GeoPoint(30.5146, 31.3480), "وسط البلد", 2_000)
 
 private fun sampleOrder(state: OrderState) = OrderSummary(
     id = "look-order",
@@ -66,10 +100,10 @@ private fun sampleOrder(state: OrderState) = OrderSummary(
     state = state,
     version = 1,
     addressId = ADDRESS.id,
-    zoneName = "ÙˆØ³Ø· Ø§Ù„Ø¨Ù„Ø¯",
+    zoneName = "وسط البلد",
     addressStreet = ADDRESS.street,
     addressLandmark = ADDRESS.landmark,
-    requestText = "Ø¹ÙŠØ´ Ø¨Ù„Ø¯ÙŠ 10 Ø£Ø±ØºÙØ© ÙˆØ¬Ø¨Ù†Ø©",
+    requestText = "عيش بلدي 10 أرغفة وجبنة",
     purchasePlaceText = null,
     budgetPiastres = 15_000,
     deliveryFeePiastres = 2_000,
@@ -82,7 +116,7 @@ private fun sampleOrder(state: OrderState) = OrderSummary(
     answer = null,
     amountDuePiastres = if (state == OrderState.ON_THE_WAY) 14_500 else null,
     collectedPiastres = null,
-    courierName = if (state == OrderState.ON_THE_WAY) "Ø£Ø­Ù…Ø¯" else null,
+    courierName = if (state == OrderState.ON_THE_WAY) "أحمد" else null,
     courierPhone = null,
     allowedActions = if (state == OrderState.SUBMITTED) listOf(OrderAction.CANCEL) else emptyList(),
     createdAt = "2026-12-15T10:00:00Z",
@@ -90,7 +124,7 @@ private fun sampleOrder(state: OrderState) = OrderSummary(
 )
 
 private class LookHomeApi(private val running: OrderSummary?) : OrderApi {
-    override suspend fun getService() = Result.success(ServiceInfo("qamh", "Ø§Ù„Ù‚Ù…Ø­", listOf(PaymentMethod.CASH), 500_000, 18.0))
+    override suspend fun getService() = Result.success(ServiceInfo("qamh", "القمح", listOf(PaymentMethod.CASH), 500_000, 18.0))
     override suspend fun checkServiceArea(cityId: String, point: GeoPoint): Result<ServiceAreaCheck> = none()
     override suspend fun listAddresses() = Result.success(listOf(ADDRESS))
     override suspend fun createAddress(request: CreateAddressRequest): Result<CreatedAddress> = none()

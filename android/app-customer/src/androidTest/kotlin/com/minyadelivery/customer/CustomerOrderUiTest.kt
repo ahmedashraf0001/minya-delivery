@@ -467,6 +467,7 @@ class CustomerOrderUiTest {
 
         // Step 2: Where
         composeRule.onNodeWithTag("order_request_root_step_2").assertIsDisplayed()
+        composeRule.onNodeWithTag("request_specific_shop_option").performClick()
         typeInto("request_place_input", "محل قطع غيار الترعة")
         composeRule.onNodeWithTag("request_next_button").performClick()
 
@@ -510,7 +511,7 @@ class CustomerOrderUiTest {
 
         composeRule.onNodeWithText("هل تقصد فلتر الزيت العادي مقاس 150 سي سي؟").assertIsDisplayed()
         typeInto("clarification_answer_input", "أيوه مقاس 150 سي سي")
-        composeRule.onNodeWithTag("clarification_submit_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("clarification_submit_button").performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             api.recordedCommands.any { it.first == OrderAction.ANSWER_CLARIFICATION }
@@ -543,8 +544,8 @@ class CustomerOrderUiTest {
 
         composeRule.onAllNodesWithText("120 ج.م")[0].assertIsDisplayed()
         composeRule.onNodeWithText("165 ج.م").assertIsDisplayed()
-        composeRule.onNodeWithText("190 ج.م").assertIsDisplayed()
-        composeRule.onNodeWithTag("price_approve_button").performScrollTo().performClick()
+        composeRule.onNodeWithText("وافق على 165 ج.م").assertIsDisplayed()
+        composeRule.onNodeWithTag("price_approve_button").performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             apiApprove.recordedCommands.any { it.first == OrderAction.APPROVE_PRICE }
@@ -574,7 +575,7 @@ class CustomerOrderUiTest {
             }
         }
 
-        composeRule.onNodeWithTag("price_refuse_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("price_refuse_button").performClick()
         composeRule.onNodeWithTag("cancel_confirm_dialog").assertIsDisplayed()
         composeRule.onNodeWithText("لو لغيت الطلب دلوقتي، مفيش أي مبلغ اتخصم منك.").assertIsDisplayed()
         composeRule.onNodeWithTag("cancel_confirm_yes_button").performClick()

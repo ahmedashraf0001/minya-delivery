@@ -272,7 +272,8 @@ data class OrderDraft(
     val idempotencyKey: String,
     val step: Int = 1,
     val requestText: String = "",
-    val anyNearbyPlace: Boolean = false,
+    /** A new request starts on "any place nearby" (design/v6 req-2). */
+    val anyNearbyPlace: Boolean = true,
     val purchasePlaceText: String = "",
     val purchasePoint: GeoPoint? = null,
     /** Zero until the customer gives a budget. */
