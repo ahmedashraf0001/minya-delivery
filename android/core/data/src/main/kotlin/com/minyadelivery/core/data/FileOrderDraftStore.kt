@@ -4,7 +4,11 @@ import android.content.Context
 import com.minyadelivery.core.domain.CreateOrderRequest
 import com.minyadelivery.core.domain.DraftAttachment
 import com.minyadelivery.core.domain.DraftPhotoFolders
+import com.minyadelivery.core.domain.ErrandKind
 import com.minyadelivery.core.domain.GeoPoint
+import com.minyadelivery.core.domain.GroceryItem
+import com.minyadelivery.core.domain.OrderCategory
+import com.minyadelivery.core.domain.Substitution
 import com.minyadelivery.core.domain.OrderDraft
 import com.minyadelivery.core.domain.OrderDraftStore
 import com.minyadelivery.core.domain.PaymentMethod
@@ -44,8 +48,16 @@ private data class SentRequestRecord(
 )
 
 @Serializable
+private data class GroceryItemRecord(val name: String = "", val quantity: String = "")
+
+@Serializable
 private data class OrderDraftRecord(
     val idempotencyKey: String,
+    val category: String? = null,
+    val groceryItems: List<GroceryItemRecord> = emptyList(),
+    val substitution: String? = null,
+    val vehicle: String = "",
+    val errandKind: String? = null,
     val step: Int = 1,
     val requestText: String = "",
     val anyNearbyPlace: Boolean = false,
@@ -183,6 +195,11 @@ class FileOrderDraftStore(
         val rec = runCatching { json.decodeFromString<OrderDraftRecord>(text) }.getOrNull() ?: return null
         return OrderDraft(
             idempotencyKey = rec.idempotencyKey,
+            category = OrderCategory.fromWire(rec.category),
+            groceryItems = rec.groceryItems.map { GroceryItem(it.name, it.quantity) },
+            substitution = Substitution.fromWire(rec.substitution),
+            vehicle = rec.vehicle,
+            errandKind = ErrandKind.fromWire(rec.errandKind),
             step = rec.step.coerceIn(1, 3),
             requestText = rec.requestText,
             anyNearbyPlace = rec.anyNearbyPlace,
@@ -223,6 +240,11 @@ class FileOrderDraftStore(
     private fun toRecord(draft: OrderDraft): OrderDraftRecord =
         OrderDraftRecord(
             idempotencyKey = draft.idempotencyKey,
+            category = draft.category?.wireValue,
+            groceryItems = draft.groceryItems.map { GroceryItemRecord(it.name, it.quantity) },
+            substitution = draft.substitution.wireValue,
+            vehicle = draft.vehicle,
+            errandKind = draft.errandKind?.wireValue,
             step = draft.step.coerceIn(1, 3),
             requestText = draft.requestText,
             anyNearbyPlace = draft.anyNearbyPlace,

@@ -70,6 +70,22 @@ import com.minyadelivery.core.designsystem.components.SelectableOptionCard
 import com.minyadelivery.core.designsystem.components.StatusMessageBanner
 import com.minyadelivery.core.designsystem.components.TealSoftButton
 import com.minyadelivery.core.designsystem.components.GroceryIllustration
+import com.minyadelivery.core.designsystem.components.FoodIllustration
+import com.minyadelivery.core.designsystem.components.PartsIllustration
+import com.minyadelivery.core.designsystem.components.PapersIllustration
+import com.minyadelivery.core.designsystem.components.SceneFloatingItem
+import com.minyadelivery.core.domain.ErrandKind
+import com.minyadelivery.core.domain.GroceryItem
+import com.minyadelivery.core.domain.OrderCategory
+import com.minyadelivery.core.domain.Substitution
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import com.minyadelivery.core.designsystem.components.MinyaTopBar
 import com.minyadelivery.core.designsystem.components.SceneRider
 import com.minyadelivery.core.designsystem.components.SceneRoad
@@ -194,6 +210,15 @@ fun OrderRequestScreen(
         onNextStep = viewModel::onNextStep,
         onSubmitOrder = viewModel::onSubmitOrder,
         modifier = modifier,
+        categoryActions = CategoryActions(
+            onRestaurantChanged = viewModel::onRestaurantChanged,
+            onGroceryItemChanged = viewModel::onGroceryItemChanged,
+            onAddGroceryItem = viewModel::onAddGroceryItem,
+            onRemoveGroceryItem = viewModel::onRemoveGroceryItem,
+            onSubstitutionChanged = viewModel::onSubstitutionChanged,
+            onVehicleChanged = viewModel::onVehicleChanged,
+            onErrandKindChanged = viewModel::onErrandKindChanged,
+        ),
     )
 }
 
@@ -270,6 +295,7 @@ fun OrderRequestContent(
     onNextStep: () -> Unit,
     onSubmitOrder: () -> Unit,
     modifier: Modifier = Modifier,
+    categoryActions: CategoryActions = CategoryActions(),
 ) {
     val colors = MinyaTheme.colors
     val step = state.draft.step
@@ -323,9 +349,20 @@ fun OrderRequestContent(
             },
             sceneHeight = 150.dp,
         ) {
-            when (step) {
-                1 -> SceneWritingNote(Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 40.dp, bottom = 36.dp))
-                2 -> SceneShop(open = true, modifier = Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 44.dp, bottom = 26.dp))
+            val category = state.draft.category
+            when {
+                step == 1 && category != null -> SceneFloatingItem(
+                    Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 52.dp, bottom = 44.dp).scale(1.35f),
+                ) {
+                    when (category) {
+                        OrderCategory.FOOD -> FoodIllustration(it)
+                        OrderCategory.GROCERY -> GroceryIllustration(it)
+                        OrderCategory.PARTS -> PartsIllustration(it)
+                        OrderCategory.PAPERS -> PapersIllustration(it)
+                    }
+                }
+                step == 1 -> SceneWritingNote(Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 40.dp, bottom = 36.dp))
+                step == 2 -> SceneShop(open = true, modifier = Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 44.dp, bottom = 26.dp))
                 else -> SpotIllustration(Spot.RECEIPT, Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 44.dp, bottom = 26.dp), size = 104.dp)
             }
             SceneRoad()
@@ -350,6 +387,7 @@ fun OrderRequestContent(
                     onTakeCameraPhoto = onTakeCameraPhoto,
                     onRemoveAttachment = onRemoveAttachment,
                     onRetryAttachment = onRetryAttachment,
+                    actions = categoryActions,
                 )
 
                 2 -> Step2WhereSection(
@@ -416,6 +454,18 @@ fun OrderRequestContent(
     }
 }
 
+/** What a category's own step 1 can change (design/v7). The defaults do nothing, for previews and tests. */
+data class CategoryActions(
+    val onRestaurantChanged: (String) -> Unit = {},
+    val onGroceryItemChanged: (Int, GroceryItem) -> Unit = { _, _ -> },
+    val onAddGroceryItem: () -> Unit = {},
+    val onRemoveGroceryItem: (Int) -> Unit = {},
+    val onSubstitutionChanged: (Substitution) -> Unit = {},
+    val onVehicleChanged: (String) -> Unit = {},
+    val onErrandKindChanged: (ErrandKind) -> Unit = {},
+)
+
+/** Step 1 asks in the words of the category: food has its restaurant, grocery a list, parts a photo first, errands a place. */
 @Composable
 private fun Step1WhatSection(
     state: OrderRequestUiState,
@@ -424,38 +474,145 @@ private fun Step1WhatSection(
     onTakeCameraPhoto: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onRetryAttachment: (String) -> Unit,
+    actions: CategoryActions,
 ) {
     val colors = MinyaTheme.colors
-    val canAddMore = state.draft.attachments.size < MoneyFormatter.MAX_ATTACHMENTS && !state.isProcessingPhoto
+    val draft = state.draft
+    val canAddMore = draft.attachments.size < MoneyFormatter.MAX_ATTACHMENTS && !state.isProcessingPhoto
+    val count = draft.attachments.size
+    val photoEnd = if (count == 0) {
+        stringResource(R.string.order_request_photo_optional)
+    } else {
+        stringResource(R.string.order_request_photo_count, count, MoneyFormatter.MAX_ATTACHMENTS)
+    }
 
     Text(
-        text = stringResource(R.string.order_request_step1_question),
+        text = stringResource(
+            when (draft.category) {
+                OrderCategory.FOOD -> R.string.order_req_food_q
+                OrderCategory.GROCERY -> R.string.order_req_grocery_q
+                OrderCategory.PARTS -> R.string.order_req_parts_q
+                OrderCategory.PAPERS -> R.string.order_req_papers_q
+                null -> R.string.order_request_step1_question
+            },
+        ),
         style = MinyaTheme.typography.screenQuestion,
         color = colors.ink,
     )
 
-    MinyaMultilineTextField(
-        value = state.draft.requestText,
-        onValueChange = onRequestTextChanged,
-        placeholder = state.hintText ?: stringResource(R.string.order_home_cat_parts_hint),
-        maxChars = MoneyFormatter.MAX_REQUEST_TEXT_LENGTH,
-        inputModifier = Modifier.testTag("request_text_input"),
-    )
+    val words: @Composable (String, Dp) -> Unit = { hint, height ->
+        MinyaMultilineTextField(
+            value = draft.requestText,
+            onValueChange = onRequestTextChanged,
+            placeholder = hint,
+            maxChars = MoneyFormatter.MAX_REQUEST_TEXT_LENGTH,
+            minHeight = height,
+            inputModifier = Modifier.testTag("request_text_input"),
+        )
+    }
+    val photoRow: @Composable (Int) -> Unit = { textRes ->
+        RowLink(
+            text = stringResource(textRes),
+            end = photoEnd,
+            onClick = onTakeCameraPhoto,
+            enabled = canAddMore,
+            modifier = Modifier.testTag("request_camera_button"),
+        ) { CameraMark() }
+    }
 
-    // One photo tile with a camera picture (NO voice button!); the count shows only after the first photo.
-    val count = state.draft.attachments.size
-    RowLink(
-        text = stringResource(R.string.order_request_photo_tile),
-        end = if (count == 0) {
-            stringResource(R.string.order_request_photo_optional)
-        } else {
-            stringResource(R.string.order_request_photo_count, count, MoneyFormatter.MAX_ATTACHMENTS)
-        },
-        onClick = onTakeCameraPhoto,
-        enabled = canAddMore,
-        modifier = Modifier.testTag("request_camera_button"),
-    ) { CameraMark() }
-    if (canAddMore) {
+    when (draft.category) {
+        OrderCategory.FOOD -> {
+            MinyaTextField(
+                value = draft.purchasePlaceText,
+                onValueChange = actions.onRestaurantChanged,
+                label = stringResource(R.string.order_req_food_place),
+                placeholder = stringResource(R.string.order_req_food_place_hint),
+                inputModifier = Modifier.testTag("request_restaurant_input"),
+            )
+            words(stringResource(R.string.order_req_food_hint), 112.dp)
+            photoRow(R.string.order_request_photo_tile)
+        }
+
+        OrderCategory.GROCERY -> {
+            GroceryLines(draft.groceryItems, actions)
+            Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
+                Text(stringResource(R.string.order_req_sub_label), style = MinyaTheme.typography.secondary, color = colors.ink2)
+                Row(horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
+                    SegmentChoice(
+                        stringResource(R.string.order_req_sub_nearest_short),
+                        draft.substitution == Substitution.NEAREST,
+                        { actions.onSubstitutionChanged(Substitution.NEAREST) },
+                        Modifier.weight(1f).testTag("request_sub_nearest"),
+                    )
+                    SegmentChoice(
+                        stringResource(R.string.order_req_sub_call_short),
+                        draft.substitution == Substitution.CALL_FIRST,
+                        { actions.onSubstitutionChanged(Substitution.CALL_FIRST) },
+                        Modifier.weight(1f).testTag("request_sub_call"),
+                    )
+                }
+            }
+        }
+
+        OrderCategory.PARTS -> {
+            // The photo says more than words here, so it comes first and big.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(MinyaRadii.card))
+                    .background(colors.tealSoft)
+                    .clickable(enabled = canAddMore, role = Role.Button, onClick = onTakeCameraPhoto)
+                    .padding(MinyaSpacing.s16)
+                    .testTag("request_camera_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(colors.teal), contentAlignment = Alignment.Center) {
+                    CameraGlyph(Modifier.size(34.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.order_req_parts_photo), style = MinyaTheme.typography.titleButton, color = colors.ink)
+                    Text(
+                        if (count == 0) stringResource(R.string.order_req_parts_photo_sub) else photoEnd,
+                        style = MinyaTheme.typography.secondary,
+                        color = colors.ink2,
+                    )
+                }
+            }
+            MinyaTextField(
+                value = draft.vehicle,
+                onValueChange = actions.onVehicleChanged,
+                label = stringResource(R.string.order_req_vehicle_label),
+                placeholder = stringResource(R.string.order_req_vehicle_hint),
+                inputModifier = Modifier.testTag("request_vehicle_input"),
+            )
+            words(stringResource(R.string.order_req_part_name_hint), 96.dp)
+        }
+
+        OrderCategory.PAPERS -> {
+            ErrandKind.entries.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
+                    pair.forEach { kind ->
+                        SegmentChoice(
+                            stringResource(errandKindRes(kind)),
+                            draft.errandKind == kind,
+                            { actions.onErrandKindChanged(kind) },
+                            Modifier.weight(1f).heightIn(min = 56.dp).testTag("request_errand_${kind.wireValue}"),
+                        )
+                    }
+                }
+            }
+            words(stringResource(R.string.order_req_papers_hint), 112.dp)
+            photoRow(R.string.order_req_papers_photo)
+        }
+
+        null -> {
+            words(state.hintText ?: stringResource(R.string.order_home_cat_parts_hint), 168.dp)
+            photoRow(R.string.order_request_photo_tile)
+        }
+    }
+
+    if (canAddMore && draft.category != OrderCategory.GROCERY) {
         TextLinkButton(
             stringResource(R.string.order_request_photo_gallery),
             onPickGalleryPhoto,
@@ -479,15 +636,136 @@ private fun Step1WhatSection(
         )
     }
 
-    if (state.draft.attachments.isNotEmpty()) {
+    if (draft.attachments.isNotEmpty()) {
         AttachmentListSection(
-            attachments = state.draft.attachments,
+            attachments = draft.attachments,
             onRemove = onRemoveAttachment,
             onRetry = onRetryAttachment,
         )
     }
 }
 
+/** Grocery: one line per item with its quantity; there is always one empty line to write in, and a dashed "add". */
+@Composable
+private fun GroceryLines(items: List<GroceryItem>, actions: CategoryActions) {
+    val colors = MinyaTheme.colors
+    val shown = items.ifEmpty { listOf(GroceryItem()) }
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
+        shown.forEachIndexed { i, item ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
+                CompactField(
+                    value = item.name,
+                    onValueChange = { actions.onGroceryItemChanged(i, item.copy(name = it)) },
+                    placeholder = stringResource(R.string.order_req_item_name),
+                    modifier = Modifier.weight(1f).testTag("grocery_item_$i"),
+                )
+                CompactField(
+                    value = item.quantity,
+                    onValueChange = { actions.onGroceryItemChanged(i, item.copy(quantity = it)) },
+                    placeholder = stringResource(R.string.order_req_item_qty),
+                    modifier = Modifier.width(96.dp).testTag("grocery_qty_$i"),
+                )
+                if (i < items.size) {
+                    val label = stringResource(R.string.order_req_item_remove, item.name.ifBlank { stringResource(R.string.order_req_item_name) })
+                    Box(
+                        Modifier
+                            .size(MinyaSpacing.minTouchTarget)
+                            .clip(RoundedCornerShape(MinyaRadii.control))
+                            .clickable(role = Role.Button, onClickLabel = label) { actions.onRemoveGroceryItem(i) }
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("✕", style = MinyaTheme.typography.titleButton, color = colors.ink2) }
+                } else {
+                    Box(Modifier.size(MinyaSpacing.minTouchTarget))
+                }
+            }
+        }
+        val dash = colors.paperPress
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = MinyaSpacing.minTouchTarget)
+                .clip(RoundedCornerShape(MinyaRadii.control))
+                .drawBehind {
+                    val w = 2.dp.toPx()
+                    drawRoundRect(
+                        dash,
+                        topLeft = Offset(w / 2, w / 2),
+                        size = Size(size.width - w, size.height - w),
+                        cornerRadius = CornerRadius(MinyaRadii.control.toPx()),
+                        style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))),
+                    )
+                }
+                .clickable(enabled = items.isNotEmpty() && items.last().name.isNotBlank(), role = Role.Button, onClick = actions.onAddGroceryItem)
+                .testTag("grocery_add"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(stringResource(R.string.order_req_item_add), style = MinyaTheme.typography.bodyBold, color = colors.teal)
+        }
+    }
+}
+
+/** A short field on paper, 48 high, for list lines. */
+@Composable
+private fun CompactField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    val colors = MinyaTheme.colors
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = MinyaTheme.typography.body.copy(color = colors.ink),
+        cursorBrush = SolidColor(colors.teal),
+        modifier = modifier,
+        decorationBox = { field ->
+            Box(
+                Modifier
+                    .heightIn(min = MinyaSpacing.minTouchTarget)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.paper)
+                    .padding(horizontal = MinyaSpacing.s12),
+                contentAlignment = AbsoluteAlignment.CenterRight,
+            ) {
+                if (value.isEmpty()) Text(placeholder, style = MinyaTheme.typography.body, color = colors.ink2)
+                field()
+            }
+        },
+    )
+}
+
+/** One of two to four short choices side by side; chosen is teal with a tick. */
+@Composable
+private fun SegmentChoice(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MinyaTheme.colors
+    Box(
+        modifier
+            .heightIn(min = MinyaSpacing.minTouchTarget)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) colors.teal else colors.paper)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = MinyaSpacing.s8, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (selected) "✓ $text" else text,
+            style = if (selected) MinyaTheme.typography.secondary.copy(fontWeight = FontWeight.SemiBold) else MinyaTheme.typography.secondary,
+            color = if (selected) colors.onTeal else colors.ink,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** A camera in the on-teal colour with a teal lens, for the teal photo tile. */
+@Composable
+private fun CameraGlyph(modifier: Modifier = Modifier) {
+    val body = MinyaTheme.colors.onTeal
+    val lens = MinyaTheme.colors.teal
+    Canvas(modifier) {
+        val w = size.width
+        drawRoundRect(body, Offset(w * 0.32f, w * 0.14f), Size(w * 0.36f, w * 0.2f), CornerRadius(w * 0.06f))
+        drawRoundRect(body, Offset(0f, w * 0.26f), Size(w, w * 0.62f), CornerRadius(w * 0.14f))
+        drawCircle(lens, w * 0.17f, Offset(w / 2, w * 0.57f))
+    }
+}
 @Composable
 private fun Step2WhereSection(
     state: OrderRequestUiState,
@@ -768,7 +1046,7 @@ private fun Step3BudgetSection(
 
     // Address and payment: two short rows, each with a picture.
     RowLink(
-        text = addr?.let { "${it.street}${it.landmark?.let { l -> "، $l" }.orEmpty()}" }
+        text = addr?.let { "${it.street}${it.landmark?.let { l -> " · $l" }.orEmpty()}" }
             ?: stringResource(R.string.order_request_select_address_prompt),
         end = stringResource(if (addr == null) R.string.order_request_choose else R.string.order_request_change),
         onClick = onOpenAddressPicker,

@@ -55,7 +55,7 @@ object PhoneConfirmNotification {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(com.minyadelivery.core.designsystem.R.drawable.ic_minya_launcher)
+            .setSmallIcon(com.minyadelivery.core.designsystem.R.drawable.ic_minya_notify)
             .setContentTitle(context.getString(R.string.phone_confirmed_notif_title))
             .setContentText(context.getString(R.string.phone_confirmed_notif_body))
             .setCategory(NotificationCompat.CATEGORY_STATUS)

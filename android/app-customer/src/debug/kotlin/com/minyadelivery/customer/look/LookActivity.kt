@@ -109,7 +109,7 @@ class LookActivity : ComponentActivity() {
                         return@MinyaTheme
                     }
                     "home", "home_live", "home_review" -> { LookHome(scene); return@MinyaTheme }
-                    "req1", "req2", "req2_shop", "req3", "sent" -> { LookRequest(scene); return@MinyaTheme }
+                    "req1", "req2", "req2_shop", "req3", "sent", "cat_food", "cat_grocery", "cat_parts", "cat_papers" -> { LookRequest(scene); return@MinyaTheme }
                 }
                 val detail = remember { OrderDetailViewModel(ORDER_ID, ride.api) }
                 val tracking = remember {
@@ -145,6 +145,7 @@ private class FakeRide(private val scene: String, private val speed: Int, privat
         else -> OrderState.ACCEPTED
     }
     @Volatile private var version = 1
+    private val startedMs = System.currentTimeMillis()
 
     val live = OrderLive { _ -> flow { replay() } }
 
@@ -232,7 +233,7 @@ private class FakeRide(private val scene: String, private val speed: Int, privat
             else -> emptyList()
         },
         photos = emptyList(),
-        createdAt = "2026-12-11T10:00:00Z",
+        createdAt = java.time.Instant.ofEpochMilli(startedMs - 200_000L).toString(),
         updatedAt = "2026-12-11T10:00:00Z",
     )
 

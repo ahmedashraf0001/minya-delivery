@@ -19,7 +19,8 @@
 # purchased, to_customer, arrived; its made-up server moves on as buttons are pressed).
 #
 # Customer scenes: ride, to_shop, to_customer, lost, arrived, delivered; home, home_live, home_review (home and its
-# tabs on made-up data); req1, req2, req2_shop, req3, sent (request steps); review, clarify, finding, price (an order
+# tabs on made-up data); req1, req2, req2_shop, req3, sent (request steps); cat_food, cat_grocery, cat_parts,
+# cat_papers (step 1 per category); review, clarify, finding, price (an order
 # before a courier); splash (over home); intro, setup steps, closed, offline, update, account. SPEED=3 plays the ride 3x faster.
 # Output: .agents/runs/look/<scene>[_<size>].* (not committed). The demo phone on adb port 5038 is never touched.
 set -euo pipefail

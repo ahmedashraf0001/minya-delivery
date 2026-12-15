@@ -85,6 +85,8 @@ Version 2, 2026-12-11: `design/dashboard-v2/pick.png` (choosing a courier), `rev
 
 ## Illustration
 
+App icon (owner, 2026-12-15): the rider on his motorcycle, on yellow for the customer app and light teal for the courier app; notifications use the rider as a one-colour silhouette.
+
 Flat, solid shapes, light from the top left, two tones per material, no outlines. Sources: `design/explore/src/illustrations.js`. Objects stand on the lower edge of their card. The rider stands fully inside the yellow field: wheels are not cut. 3D renders appear only on the map, never in screens.
 
 ## Map

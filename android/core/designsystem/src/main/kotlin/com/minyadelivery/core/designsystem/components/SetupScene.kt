@@ -407,11 +407,15 @@ fun SceneShop(open: Boolean, modifier: Modifier = Modifier, shutting: Boolean = 
     }
 }
 
-/** A clipboard whose lines get ticked one after another: the office is reading the request. */
+/**
+ * A clipboard whose lines get ticked one after another: the office is reading the request. With [scanning] a
+ * magnifier glides over the lines as they are read.
+ */
 @Composable
-fun SceneClipboard(modifier: Modifier = Modifier) {
+fun SceneClipboard(modifier: Modifier = Modifier, scanning: Boolean = false) {
     val c = MinyaTheme.illustrationColors
     val p = loopPhase(CLIP_MS, 0.6f, "scene_clip")
+    val scan = loopPhase(SCAN_MS, 0.3f, "scene_scan")
     Canvas(modifier.size(104.dp, 136.dp)) {
         val k = size.width / 104f
         withTransform({ scale(k, k, pivot = Offset.Zero) }) {
@@ -436,6 +440,14 @@ fun SceneClipboard(modifier: Modifier = Modifier) {
                         drawRoundRect(c.body, center - Offset(8f, 8f), Size(16f, 16f), CornerRadius(5f))
                     }
                 }
+            }
+            if (scanning) {
+                // A slow figure of eight over the right half, where the words are.
+                val a = scan * 2f * PI.toFloat()
+                val lens = Offset(66f + 18f * sin(a), 62f + 22f * sin(2f * a) * 0.5f + 14f * cos(a))
+                drawLine(c.ink, lens + Offset(10f, 10f), lens + Offset(22f, 22f), strokeWidth = 6f, cap = StrokeCap.Round)
+                drawCircle(c.paper.copy(alpha = 0.35f), 14f, lens)
+                drawCircle(c.ink, 14f, lens, style = Stroke(5f))
             }
         }
     }
@@ -747,3 +759,4 @@ private const val DOTS_MS = 1_000
 private const val TICK_MS = 1_100
 private const val SHUTTER_MS = 3_000
 private const val CLIP_MS = 3_000
+private const val SCAN_MS = 4_200

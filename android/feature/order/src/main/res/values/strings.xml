@@ -44,6 +44,39 @@
     <string name="order_home_live_open">شوف طلبك</string>
     <string name="order_home_new_order">طلب جديد</string>
     <string name="order_tab_order">اطلب</string>
+
+    <!-- A step 1 per category (design/v7); the order text the office reads -->
+    <string name="order_req_item_line">%1$s — %2$s</string>
+    <string name="order_req_sub_nearest">لو حاجة مش موجودة: هات أقرب بديل</string>
+    <string name="order_req_sub_call">لو حاجة مش موجودة: كلّمني الأول</string>
+    <string name="order_req_vehicle_line">العربية: %1$s</string>
+    <string name="order_req_part_in_photo">القطعة اللي في الصورة</string>
+    <string name="order_req_errand_line">المشوار: %1$s</string>
+    <string name="order_errand_print">مكتبة وتصوير</string>
+    <string name="order_errand_post">بريد</string>
+    <string name="order_errand_shipping">مكتب شحن</string>
+    <string name="order_errand_other">مكان تاني</string>
+    <string name="order_req_food_q">عايز تاكل إيه؟</string>
+    <string name="order_req_food_place">من مطعم معيّن؟ (اختياري)</string>
+    <string name="order_req_food_place_hint">مثال: كشري التحرير</string>
+    <string name="order_req_food_hint">الأصناف والكميات، مثلًا: 2 كشري وسط</string>
+    <string name="order_req_grocery_q">محتاج إيه من البقالة؟</string>
+    <string name="order_req_item_name">الصنف</string>
+    <string name="order_req_item_qty">الكمية</string>
+    <string name="order_req_item_add">+ صنف كمان</string>
+    <string name="order_req_item_remove">شيل %1$s</string>
+    <string name="order_req_sub_label">لو حاجة مش موجودة</string>
+    <string name="order_req_sub_nearest_short">هات أقرب بديل</string>
+    <string name="order_req_sub_call_short">كلّمني الأول</string>
+    <string name="order_req_parts_q">محتاج قطعة إيه؟</string>
+    <string name="order_req_parts_photo">صوّر القطعة القديمة</string>
+    <string name="order_req_parts_photo_sub">المندوب يجيب نفسها بالظبط</string>
+    <string name="order_req_vehicle_label">العربية أو الموتوسيكل</string>
+    <string name="order_req_vehicle_hint">مثال: موتوسيكل حلاوة 150</string>
+    <string name="order_req_part_name_hint">اسم القطعة لو تعرفه</string>
+    <string name="order_req_papers_q">المشوار لفين؟</string>
+    <string name="order_req_papers_hint">اكتب المطلوب بالظبط</string>
+    <string name="order_req_papers_photo">صوّر الورق</string>
     <string name="order_home_signing_out">جاري الخروج…</string>
     <string name="order_home_sign_out">تسجيل الخروج</string>
 
@@ -117,6 +150,26 @@
     <string name="order_detail_shop_price">السعر في المحل</string>
     <string name="order_detail_price_wait">%1$s مستني ردك. لو رفضت، الطلب بيتلغي من غير ما تدفع حاجة.</string>
     <string name="order_detail_details">تفاصيل الطلب</string>
+    <string name="order_detail_since_now">اتبعت دلوقتي</string>
+    <plurals name="order_detail_since_minutes">
+        <item quantity="zero">اتبعت دلوقتي</item>
+        <item quantity="one">اتبعت من دقيقة</item>
+        <item quantity="two">اتبعت من دقيقتين</item>
+        <item quantity="few">اتبعت من %1$d دقايق</item>
+        <item quantity="many">اتبعت من %1$d دقيقة</item>
+        <item quantity="other">اتبعت من %1$d دقيقة</item>
+    </plurals>
+    <string name="order_detail_since_time">اتبعت الساعة %1$s</string>
+    <string name="order_step_received">طلبك وصلنا</string>
+    <string name="order_step_review">بنراجعه</string>
+    <string name="order_step_courier">مندوب ياخده ويشتري</string>
+    <string name="order_step_deliver">يوصل لحد عندك</string>
+    <string name="order_step_now">دلوقتي</string>
+    <string name="order_steps_cd">الخطوة %1$d من %2$d: %3$s</string>
+    <string name="order_detail_your_order">طلبك</string>
+    <string name="order_detail_to">لـ</string>
+    <string name="order_detail_budget_payment">%1$s · %2$s</string>
+    <string name="order_detail_cancel_free">الغي الطلب · من غير ما تدفع حاجة</string>
     <string name="order_detail_budget_line">ميزانيتك %1$s · %2$s</string>
     <string name="order_detail_requested_label">المطلوب</string>
     <string name="order_detail_purchase_place_label">مكان الشراء</string>
@@ -206,7 +259,7 @@
     <string name="order_cancel_notice_no_charge">لو لغيت الطلب دلوقتي، مفيش أي مبلغ اتخصم منك.</string>
     <string name="order_state_review_badge">قيد المراجعة</string>
     <string name="order_state_review_title">بنراجع طلبك</string>
-    <string name="order_state_review_subtitle">هنكلمك لو في حاجة مش واضحة</string>
+    <string name="order_state_review_subtitle">بنتأكد إن كل حاجة واضحة قبل ما نبعته لمندوب. لو عندنا سؤال هيوصلك إشعار.</string>
     <string name="order_state_clarification_badge">مطلوب توضيح</string>
     <string name="order_state_clarification_title">الإدارة محتاجة توضيح بسيط</string>
     <string name="order_state_clarification_subtitle">رد على السؤال عشان نعتمد طلبك ونكمله</string>

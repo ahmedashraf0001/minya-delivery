@@ -36,7 +36,7 @@ internal object OfferAlert {
         )
         val left = (offer.expiresAtMs - nowMs).coerceAtLeast(1_000L)
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(com.minyadelivery.core.designsystem.R.drawable.ic_minya_launcher)
+            .setSmallIcon(com.minyadelivery.core.designsystem.R.drawable.ic_minya_notify)
             .setContentTitle(context.getString(R.string.courier_offer_alert_title, offer.zoneName))
             .setContentText(offer.requestText)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

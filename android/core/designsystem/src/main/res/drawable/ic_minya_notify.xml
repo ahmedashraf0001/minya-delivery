@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification icon: the rider as a one-colour silhouette (the phone tints it; only the shape counts). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="240"
+    android:viewportHeight="240">
+    <group android:translateY="40">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M144,108a28,28 0 1,0 56,0a28,28 0 1,0 -56,0zM160,108a12,12 0 1,0 24,0a12,12 0 1,0 -24,0zM34,108a28,28 0 1,0 56,0a28,28 0 1,0 -56,0zM50,108a12,12 0 1,0 24,0a12,12 0 1,0 -24,0z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M157,38h38a9,9 0 0 1 9,9v34a9,9 0 0 1 -9,9h-38a9,9 0 0 1 -9,-9v-34a9,9 0 0 1 9,-9z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M74,82C88,68 112,68 134,78L158,80L152,98L106,100L84,106Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M104,86h34a8,8 0 0 1 8,8v12a8,8 0 0 1 -8,8h-34a8,8 0 0 1 -8,-8v-12a8,8 0 0 1 8,-8z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M110,44C118,40 134,43 142,58L146,82L118,84L104,60Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M102,34C102,18 116,10 128,12C141,14 146,26 143,39C141,47 130,50 118,49C107,48 102,43 102,34Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M126,74L104,94L112,116" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="12" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M116,54L94,64L76,58" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="9" android:strokeLineCap="round" android:pathData="M80,56L62,108" />
+    </group>
+</vector>

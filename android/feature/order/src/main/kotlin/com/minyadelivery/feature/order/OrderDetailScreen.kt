@@ -1,6 +1,20 @@
 package com.minyadelivery.feature.order
 
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.heightIn
@@ -250,6 +264,8 @@ fun OrderDetailContent(
     val quoted = order.quotedPricePiastres
     val isPriceDecision = order.state == OrderState.PRICE_PENDING && quoted != null && canApprovePrice
     val asking = order.needsClarification && !order.question.isNullOrBlank()
+    // Under review or waiting for a courier: the steps ahead and the whole order, open (design/v7 review7).
+    val beforeCourier = !asking && order.state in setOf(OrderState.SUBMITTED, OrderState.IN_REVIEW, OrderState.APPROVED, OrderState.OFFERED)
     var detailsOpen by rememberSaveable(order.id) { mutableStateOf(false) }
 
     // News about the order stands at the top, so go there when it changes.
@@ -275,12 +291,16 @@ fun OrderDetailContent(
                     )
                 },
                 trailing = {
-                    Text(
-                        presentation.badge,
-                        style = MinyaTheme.typography.secondary,
-                        color = MinyaTheme.colors.ink2,
-                        maxLines = 1,
-                    )
+                    if (beforeCourier) {
+                        SentSince(order.createdAt)
+                    } else {
+                        Text(
+                            presentation.badge,
+                            style = MinyaTheme.typography.secondary,
+                            color = MinyaTheme.colors.ink2,
+                            maxLines = 1,
+                        )
+                    }
                 },
                 sceneHeight = 170.dp,
             ) {
@@ -372,6 +392,14 @@ fun OrderDetailContent(
                         Text(stringResource(R.string.order_detail_price_wait, courier), style = MinyaTheme.typography.secondary, color = colors.ink2)
                     }
 
+                    beforeCourier -> Column(Modifier.riseIn(1), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16)) {
+                        OrderSteps(
+                            current = if (order.state == OrderState.APPROVED || order.state == OrderState.OFFERED) 2 else 1,
+                            receivedAt = OrderCopy.formatTime(order.createdAt),
+                        )
+                        ReviewOrderCard(order)
+                    }
+
                     order.state == OrderState.DELIVERED -> Text(
                         text = MoneyFormatter.formatEgp(order.displayTotalPiastres),
                         style = MinyaTheme.typography.largeNumber,
@@ -409,8 +437,8 @@ fun OrderDetailContent(
                     RatingCard(state, rating)
                 }
 
-                // The facts, folded.
-                Row(
+                // The facts, folded (open already while under review).
+                if (!beforeCourier) Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
@@ -424,7 +452,7 @@ fun OrderDetailContent(
                     Text(stringResource(R.string.order_detail_details), style = MinyaTheme.typography.bodyBold, color = colors.ink, modifier = Modifier.weight(1f))
                     Text(if (detailsOpen) "⌃" else "⌄", style = MinyaTheme.typography.titleButton, color = colors.ink2)
                 }
-                if (detailsOpen) {
+                if (detailsOpen && !beforeCourier) {
                     OrderFacts(order)
                 }
             }
@@ -477,7 +505,9 @@ fun OrderDetailContent(
             }
             if (canCancel && !isPriceDecision) {
                 TextLinkButton(
-                    stringResource(R.string.order_detail_cancel),
+                    stringResource(
+                        if (beforeCourier && !order.paymentState.hasMoneyMoved) R.string.order_detail_cancel_free else R.string.order_detail_cancel,
+                    ),
                     onRequestCancel,
                     Modifier.fillMaxWidth().testTag("order_cancel_button"),
                     destructive = true,
@@ -514,7 +544,7 @@ private fun BoxScope.StateScene(order: OrderDetail, isPriceDecision: Boolean) {
             SceneRoad(moving = false)
         }
         order.state == OrderState.SUBMITTED || order.state == OrderState.IN_REVIEW -> {
-            SceneClipboard(Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
+            SceneClipboard(Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp), scanning = true)
             SceneRoad(moving = false)
         }
         order.state == OrderState.APPROVED || order.state == OrderState.OFFERED -> {
@@ -770,6 +800,160 @@ private fun RemoteOrderPhotoThumbnail(url: String) {
                 style = MinyaTheme.typography.secondary,
                 color = colors.ink2,
             )
+        }
+    }
+}
+
+/** How long ago the order was sent, on the yellow, counted from the server's time and updated every half minute; a dot breathes beside it. */
+@Composable
+private fun SentSince(createdAt: String) {
+    val colors = MinyaTheme.colors
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(createdAt) {
+        while (true) {
+            delay(30_000L)
+            now = System.currentTimeMillis()
+        }
+    }
+    val minutes = OrderCopy.minutesSince(createdAt, now)
+    val text = when {
+        minutes == null || minutes < 1L -> stringResource(R.string.order_detail_since_now)
+        minutes < 60L -> pluralStringResource(R.plurals.order_detail_since_minutes, minutes.toInt(), minutes.toInt())
+        else -> stringResource(R.string.order_detail_since_time, OrderCopy.formatTime(createdAt))
+    }
+    val still = MinyaTheme.reducedMotion
+    val pulse = rememberInfiniteTransition(label = "since")
+    val dot by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = if (still) 1f else 0.25f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "since_dot",
+    )
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.yellowPress)
+            .padding(horizontal = MinyaSpacing.s12, vertical = 6.dp)
+            .testTag("order_sent_since"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s8),
+    ) {
+        Box(Modifier.size(8.dp).graphicsLayer { alpha = dot }.clip(CircleShape).background(colors.teal))
+        Text(text, style = MinyaTheme.typography.secondary.copy(fontWeight = FontWeight.SemiBold), color = colors.ink, maxLines = 1)
+    }
+}
+
+/**
+ * The four steps of an order with the one we are at: done ones teal with a tick, the current one yellow and marked
+ * as now, the rest grey. [current] is 0-based.
+ */
+@Composable
+private fun OrderSteps(current: Int, receivedAt: String) {
+    val colors = MinyaTheme.colors
+    val steps = listOf(
+        stringResource(R.string.order_step_received),
+        stringResource(R.string.order_step_review),
+        stringResource(R.string.order_step_courier),
+        stringResource(R.string.order_step_deliver),
+    )
+    val now = stringResource(R.string.order_step_now)
+    val cd = stringResource(R.string.order_steps_cd, current + 1, steps.size, steps[current])
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = cd }.testTag("order_steps")) {
+        steps.forEachIndexed { i, label ->
+            val done = i < current
+            val here = i == current
+            val line = if (i < current) colors.teal else colors.paperPress
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                when {
+                                    done -> colors.teal
+                                    here -> colors.yellow
+                                    else -> colors.paper
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (done) "✓" else "${i + 1}",
+                            style = MinyaTheme.typography.secondaryTabular.copy(fontWeight = FontWeight.Bold),
+                            color = when {
+                                done -> colors.onTeal
+                                here -> colors.onYellow
+                                else -> colors.ink2
+                            },
+                        )
+                    }
+                    if (i < steps.lastIndex) Box(Modifier.width(2.dp).weight(1f).background(line))
+                }
+                Column(Modifier.padding(bottom = if (i < steps.lastIndex) 14.dp else 0.dp)) {
+                    Text(
+                        label,
+                        style = if (done || here) MinyaTheme.typography.bodyBold else MinyaTheme.typography.body,
+                        color = if (done || here) colors.ink else colors.ink2,
+                    )
+                    val sub = when {
+                        i == 0 && receivedAt.isNotEmpty() -> receivedAt
+                        here -> now
+                        else -> null
+                    }
+                    if (sub != null) Text(sub, style = MinyaTheme.typography.secondaryTabular, color = colors.ink2)
+                }
+            }
+        }
+    }
+}
+
+/** The whole request on one card: what, the photos, from where, the money, to where, and the code to read on the phone. */
+@Composable
+private fun ReviewOrderCard(order: OrderDetail) {
+    val colors = MinyaTheme.colors
+    val resources = LocalResources.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MinyaRadii.card))
+            .background(colors.surface)
+            .padding(MinyaSpacing.s16)
+            .testTag("review_order_card"),
+        verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
+            SpotIllustration(Spot.BAG, size = 44.dp)
+            Column {
+                Text(stringResource(R.string.order_detail_your_order), style = MinyaTheme.typography.bodyBold, color = colors.ink)
+                Text(
+                    order.purchasePlaceText?.takeIf { it.isNotBlank() } ?: stringResource(R.string.order_any_nearby_place),
+                    style = MinyaTheme.typography.secondary,
+                    color = colors.ink2,
+                )
+            }
+        }
+        Text(order.requestText, style = MinyaTheme.typography.body, color = colors.ink)
+        if (order.photos.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
+                items(order.photos, key = { it.url }) { photo -> RemoteOrderPhotoThumbnail(url = photo.url) }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FactRow(
+                stringResource(R.string.order_detail_your_budget),
+                stringResource(
+                    R.string.order_detail_budget_payment,
+                    MoneyFormatter.formatEgp(order.budgetPiastres),
+                    OrderCopy.paymentMethodLabel(resources, order.paymentMethod),
+                ),
+            )
+            FactRow(stringResource(R.string.order_detail_delivery_fee), MoneyFormatter.formatEgp(order.deliveryFeePiastres))
+            FactRow(
+                stringResource(R.string.order_detail_to),
+                listOfNotNull(order.addressStreet.takeIf { it.isNotBlank() }, order.addressLandmark?.takeIf { it.isNotBlank() }).joinToString(" · "),
+            )
+            FactRow(stringResource(R.string.order_detail_title), OrderCopy.orderCode(resources, order.id))
         }
     }
 }

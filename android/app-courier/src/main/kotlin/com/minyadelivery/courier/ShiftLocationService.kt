@@ -109,7 +109,7 @@ class ShiftLocationService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(com.minyadelivery.core.designsystem.R.drawable.ic_minya_launcher)
+            .setSmallIcon(com.minyadelivery.core.designsystem.R.drawable.ic_minya_notify)
             .setContentTitle(getString(R.string.courier_service_title))
             .setContentText(getString(R.string.courier_service_body))
             .setOngoing(true)

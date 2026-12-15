@@ -3,4 +3,18 @@
     <color name="minya_bg">#FAF8F2</color>
     <color name="minya_yellow">#FFC629</color>
     <color name="minya_ink">#14171C</color>
+    <!-- The rider in the launcher icon (same palette as RiderIllustration on the yellow field). -->
+    <color name="minya_icon_courier_bg">#5CC2B8</color>
+    <color name="minya_rider_shadow">#2914171C</color>
+    <color name="minya_rider_metal">#9BA5AE</color>
+    <color name="minya_rider_metal_dark">#545F69</color>
+    <color name="minya_rider_body">#0F5C5C</color>
+    <color name="minya_rider_body_hi">#1A7A7A</color>
+    <color name="minya_rider_pants">#1F262E</color>
+    <color name="minya_rider_helmet">#FFFFFF</color>
+    <color name="minya_rider_helmet_hi">#FFF7DC</color>
+    <color name="minya_rider_lamp">#FFF6CC</color>
+    <color name="minya_rider_box">#FFFFFF</color>
+    <color name="minya_rider_box_shade">#DDD6C5</color>
+    <color name="minya_rider_tail">#C62828</color>
 </resources>

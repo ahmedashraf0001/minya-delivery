@@ -268,8 +268,54 @@ data class DraftAttachment(
     val progress: Float = 0f,
 )
 
+/** What kind of thing is ordered; it shapes step 1 (design/v7). Not sent to the server yet: its parts go into the request text. */
+enum class OrderCategory(val wireValue: String) {
+    FOOD("food"),
+    GROCERY("grocery"),
+    PARTS("parts"),
+    PAPERS("papers"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): OrderCategory? = entries.firstOrNull { it.wireValue == value }
+    }
+}
+
+/** Grocery: what the courier does when an item is not there. */
+enum class Substitution(val wireValue: String) {
+    NEAREST("nearest"),
+    CALL_FIRST("call_first"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): Substitution = entries.firstOrNull { it.wireValue == value } ?: NEAREST
+    }
+}
+
+/** Papers and errands: where the errand goes. */
+enum class ErrandKind(val wireValue: String) {
+    PRINT("print"),
+    POST("post"),
+    SHIPPING("shipping"),
+    OTHER("other"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): ErrandKind? = entries.firstOrNull { it.wireValue == value }
+    }
+}
+
+/** One grocery line: the item and how much. */
+data class GroceryItem(val name: String = "", val quantity: String = "")
+
 data class OrderDraft(
     val idempotencyKey: String,
+    val category: OrderCategory? = null,
+    val groceryItems: List<GroceryItem> = emptyList(),
+    val substitution: Substitution = Substitution.NEAREST,
+    /** Parts: the car or motorcycle. */
+    val vehicle: String = "",
+    val errandKind: ErrandKind? = null,
     val step: Int = 1,
     val requestText: String = "",
     /** A new request starts on "any place nearby" (design/v6 req-2). */
@@ -285,7 +331,16 @@ data class OrderDraft(
     val sentRequests: List<CreateOrderRequest> = emptyList(),
 ) {
     val hasContent: Boolean
-        get() = requestText.isNotBlank() || purchasePlaceText.isNotBlank() || attachments.isNotEmpty()
+        get() = requestText.isNotBlank() || purchasePlaceText.isNotBlank() || attachments.isNotEmpty() ||
+            groceryItems.any { it.name.isNotBlank() } || vehicle.isNotBlank()
+
+    /** Enough said in step 1 to go on: a grocery line, a part's photo, or words. */
+    val hasRequest: Boolean
+        get() = when (category) {
+            OrderCategory.GROCERY -> groceryItems.any { it.name.isNotBlank() }
+            OrderCategory.PARTS -> requestText.isNotBlank() || attachments.isNotEmpty()
+            else -> requestText.isNotBlank()
+        }
 }
 
 /** Folders that hold a customer's photos until the order is sent. */

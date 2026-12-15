@@ -62,6 +62,7 @@ import com.minyadelivery.core.designsystem.theme.MinyaSpacing
 import com.minyadelivery.core.designsystem.theme.MinyaTheme
 import com.minyadelivery.core.domain.MoneyFormatter
 import com.minyadelivery.core.domain.OrderAction
+import com.minyadelivery.core.domain.OrderCategory
 import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.OrderSummary
 
@@ -72,11 +73,13 @@ enum class HomeCategoryPrompt(
     @StringRes val titleRes: Int,
     @StringRes val hintRes: Int,
     val testTag: String,
+    /** Shapes step 1 of the request (design/v7). */
+    val category: OrderCategory,
 ) {
-    FOOD(R.string.order_home_cat_food_title, R.string.order_home_cat_food_hint, "category_food"),
-    GROCERY(R.string.order_home_cat_grocery_title, R.string.order_home_cat_grocery_hint, "category_grocery"),
-    PARTS(R.string.order_home_cat_parts_title, R.string.order_home_cat_parts_hint, "category_parts"),
-    PAPERS(R.string.order_home_cat_papers_title, R.string.order_home_cat_papers_hint, "category_papers"),
+    FOOD(R.string.order_home_cat_food_title, R.string.order_req_food_hint, "category_food", OrderCategory.FOOD),
+    GROCERY(R.string.order_home_cat_grocery_title, R.string.order_home_cat_grocery_hint, "category_grocery", OrderCategory.GROCERY),
+    PARTS(R.string.order_home_cat_parts_title, R.string.order_req_part_name_hint, "category_parts", OrderCategory.PARTS),
+    PAPERS(R.string.order_home_cat_papers_title, R.string.order_req_papers_hint, "category_papers", OrderCategory.PAPERS),
 }
 
 @Composable

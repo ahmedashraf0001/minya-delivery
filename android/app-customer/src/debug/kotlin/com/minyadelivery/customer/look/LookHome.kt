@@ -11,7 +11,10 @@ import com.minyadelivery.core.domain.CreateOrderRequest
 import com.minyadelivery.core.domain.CreatedAddress
 import com.minyadelivery.core.domain.CreatedOrder
 import com.minyadelivery.core.domain.CustomerAddress
+import com.minyadelivery.core.domain.ErrandKind
 import com.minyadelivery.core.domain.GeoPoint
+import com.minyadelivery.core.domain.GroceryItem
+import com.minyadelivery.core.domain.OrderCategory
 import com.minyadelivery.core.domain.NotificationsPage
 import com.minyadelivery.core.domain.OrderAction
 import com.minyadelivery.core.domain.OrderApi
@@ -61,31 +64,37 @@ fun LookHome(scene: String) {
     )
 }
 
-/** Debug only: the request steps on made-up data. Scenes: req1, req2, req2_shop, req3, sent. */
+/** Debug only: the request steps on made-up data. Scenes: req1, req2, req2_shop, req3, sent, cat_food, cat_grocery, cat_parts, cat_papers. */
 @Composable
 fun LookRequest(scene: String) {
     if (scene == "sent") {
         RequestSentMoment(onContinue = {})
         return
     }
+    val base = OrderDraft(
+        idempotencyKey = "look",
+        step = when (scene) {
+            "req2", "req2_shop" -> 2
+            "req3" -> 3
+            else -> 1
+        },
+        requestText = "عيش بلدي 10 أرغفة وربع جبنة رومي",
+        anyNearbyPlace = scene != "req2_shop",
+        purchasePlaceText = if (scene == "req2_shop") "محل الترعة" else "",
+        budgetPiastres = 15_000,
+        selectedAddressId = ADDRESS.id,
+    )
+    val draft = when (scene) {
+        "cat_food" -> base.copy(category = OrderCategory.FOOD, requestText = "2 كشري وسط، واحد من غير بصل", purchasePlaceText = "كشري التحرير", anyNearbyPlace = false)
+        "cat_grocery" -> base.copy(category = OrderCategory.GROCERY, requestText = "", groceryItems = listOf(GroceryItem("لبن", "2 كيلو"), GroceryItem("سكر", "1 كيلو")))
+        "cat_parts" -> base.copy(category = OrderCategory.PARTS, requestText = "", vehicle = "موتوسيكل حلاوة 150")
+        "cat_papers" -> base.copy(category = OrderCategory.PAPERS, requestText = "تصوير 20 ورقة وش وضهر، وتجليد سلك", errandKind = ErrandKind.PRINT)
+        else -> base
+    }
     val store = remember {
         LookDraftStore().apply {
             saveSelectedAddressId(ADDRESS.id)
-            save(
-                OrderDraft(
-                    idempotencyKey = "look",
-                    step = when (scene) {
-                        "req1" -> 1
-                        "req3" -> 3
-                        else -> 2
-                    },
-                    requestText = "عيش بلدي 10 أرغفة وربع جبنة رومي",
-                    anyNearbyPlace = scene != "req2_shop",
-                    purchasePlaceText = if (scene == "req2_shop") "محل الترعة" else "",
-                    budgetPiastres = 15_000,
-                    selectedAddressId = ADDRESS.id,
-                ),
-            )
+            save(draft)
         }
     }
     val vm = remember { OrderRequestViewModel(LookHomeApi(null), store, null) }

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The rider on his motorcycle (RiderIllustration, viewBox 240x150), centred in the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.40"
+        android:scaleY="0.40"
+        android:translateX="6.4"
+        android:translateY="25.2">
+        <path android:fillColor="@color/minya_rider_shadow" android:pathData="M36,134a86,8 0 1,0 172,0a86,8 0 1,0 -172,0z" />
+        <!-- Wheels -->
+        <path android:fillColor="@color/minya_ink" android:pathData="M148,108a24,24 0 1,0 48,0a24,24 0 1,0 -48,0zM38,108a24,24 0 1,0 48,0a24,24 0 1,0 -48,0z" />
+        <path android:fillColor="@color/minya_rider_metal" android:pathData="M158,108a14,14 0 1,0 28,0a14,14 0 1,0 -28,0zM48,108a14,14 0 1,0 28,0a14,14 0 1,0 -28,0z" />
+        <path android:fillColor="@color/minya_ink" android:pathData="M166,108a6,6 0 1,0 12,0a6,6 0 1,0 -12,0zM56,108a6,6 0 1,0 12,0a6,6 0 1,0 -12,0z" />
+        <!-- Exhaust and engine -->
+        <path android:fillColor="@color/minya_rider_metal_dark" android:pathData="M118,112L182,104L184,112L120,120Z" />
+        <path android:fillColor="@color/minya_ink" android:pathData="M104,88h30a8,8 0 0 1 8,8v8a8,8 0 0 1 -8,8h-30a8,8 0 0 1 -8,-8v-8a8,8 0 0 1 8,-8z" />
+        <path android:fillColor="@color/minya_rider_metal_dark" android:pathData="M108,94h18a4,4 0 0 1 4,4v4a4,4 0 0 1 -4,4h-18a4,4 0 0 1 -4,-4v-4a4,4 0 0 1 4,-4z" />
+        <!-- Delivery box -->
+        <path android:fillColor="@color/minya_rider_box" android:pathData="M157,42h34a9,9 0 0 1 9,9v26a9,9 0 0 1 -9,9h-34a9,9 0 0 1 -9,-9v-26a9,9 0 0 1 9,-9z" />
+        <path android:fillColor="@color/minya_rider_box_shade" android:pathData="M188,42H191C196,42 200,46 200,51V77C200,82 196,86 191,86H148V78H184C187,78 188,76 188,73V42Z" />
+        <path android:strokeColor="@color/minya_ink" android:strokeWidth="3" android:pathData="M148,56H200" />
+        <path android:fillColor="@color/minya_ink" android:pathData="M171,52h6a2,2 0 0 1 2,2v4a2,2 0 0 1 -2,2h-6a2,2 0 0 1 -2,-2v-4a2,2 0 0 1 2,-2z" />
+        <path android:fillColor="@color/minya_rider_tail" android:pathData="M199,64h1a2,2 0 0 1 2,2v7a2,2 0 0 1 -2,2h-1a2,2 0 0 1 -2,-2v-7a2,2 0 0 1 2,-2z" />
+        <!-- Chassis -->
+        <path android:fillColor="@color/minya_rider_body" android:pathData="M74,82C88,68 112,68 134,78L158,80L152,94L106,96L84,102Z" />
+        <path android:fillColor="@color/minya_rider_body_hi" android:pathData="M84,74C96,66 114,66 126,74L118,82L82,82Z" />
+        <path android:strokeColor="@color/minya_ink" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M142,86L194,86" />
+        <!-- Fork, fender, headlight -->
+        <path android:strokeColor="@color/minya_rider_metal" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M80,56L62,108" />
+        <path android:strokeColor="@color/minya_rider_body" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M40,94C44,82 58,78 72,84" />
+        <path android:fillColor="@color/minya_ink" android:pathData="M56,68H70C74,68 77,71 77,75C77,79 74,82 70,82H56Z" />
+        <path android:fillColor="@color/minya_rider_lamp" android:pathData="M50.5,75a4.5,7 0 1,0 9,0a4.5,7 0 1,0 -9,0z" />
+        <!-- Rider -->
+        <path android:strokeColor="@color/minya_rider_pants" android:strokeWidth="14" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M126,74L104,94L112,114" />
+        <path android:fillColor="@color/minya_ink" android:pathData="M104,114H122C125,114 127,116 127,119H102Z" />
+        <path android:fillColor="@color/minya_rider_body" android:pathData="M110,46C118,42 134,45 140,58L144,80L118,82L106,60Z" />
+        <path android:fillColor="@color/minya_rider_body_hi" android:pathData="M110,46C117,43 126,44 131,50L120,76L108,60Z" />
+        <path android:strokeColor="@color/minya_rider_body_hi" android:strokeWidth="11" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M116,54L94,64L78,58" />
+        <path android:fillColor="@color/minya_ink" android:pathData="M71.5,57a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0z" />
+        <path android:fillColor="@color/minya_rider_helmet" android:pathData="M104,34C104,20 116,12 128,14C139,16 144,26 141,38C139,45 130,48 118,47C109,46 104,42 104,34Z" />
+        <path android:fillColor="@color/minya_rider_helmet_hi" android:pathData="M108,24C114,16 124,14 132,16C125,18 116,24 113,33Z" />
+        <path android:fillColor="@color/minya_ink" android:pathData="M104,28L120,27C122,27 123,29 123,32C123,36 120,38 116,38L104,37Z" />
+        <path android:strokeColor="@color/minya_rider_lamp" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M108,31L115,31" />
+    </group>
+</vector>

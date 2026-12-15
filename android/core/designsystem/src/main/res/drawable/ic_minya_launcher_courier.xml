@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The courier app's icon: the same rider on light teal, so the two apps are told apart on the home screen. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/minya_icon_courier_bg" />
+    <foreground android:drawable="@drawable/ic_minya_launcher_foreground" />
+</adaptive-icon>

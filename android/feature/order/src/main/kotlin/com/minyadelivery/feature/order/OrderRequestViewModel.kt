@@ -7,6 +7,10 @@ import com.minyadelivery.core.domain.ApiError
 import com.minyadelivery.core.domain.CreateOrderRequest
 import com.minyadelivery.core.domain.CustomerAddress
 import com.minyadelivery.core.domain.DraftAttachment
+import com.minyadelivery.core.domain.ErrandKind
+import com.minyadelivery.core.domain.GroceryItem
+import com.minyadelivery.core.domain.OrderCategory
+import com.minyadelivery.core.domain.Substitution
 import com.minyadelivery.core.domain.GeoPoint
 import com.minyadelivery.core.domain.MoneyFormatter
 import com.minyadelivery.core.domain.OrderApi
@@ -63,14 +67,14 @@ data class OrderRequestUiState(
         }
 
     val canProceedStep1: Boolean
-        get() = draft.requestText.trim().isNotEmpty() && !isProcessingPhoto
+        get() = draft.hasRequest && !isProcessingPhoto
 
     val canSubmit: Boolean
         get() {
             val svc = serviceInfo ?: return false
             val addr = selectedAddress ?: return false
             return !isSubmitting &&
-                draft.requestText.trim().isNotEmpty() &&
+                draft.hasRequest &&
                 addr.isInsideServiceArea &&
                 isBudgetValid &&
                 !isBudgetAboveLimit &&
@@ -82,18 +86,28 @@ class OrderRequestViewModel(
     private val orderApi: OrderApi,
     private val draftStore: OrderDraftStore,
     initialHint: String? = null,
+    /** A card was tapped on home: a draft with nothing in it takes [initialCategory] (null: anything else). */
+    categoryChosen: Boolean = false,
+    initialCategory: OrderCategory? = null,
+    /** Frames a category's parts in the request text; null sends the words as typed (tests). */
+    private val labels: RequestLabels? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(buildInitialState(initialHint))
+    private val _uiState = MutableStateFlow(buildInitialState(initialHint, categoryChosen, initialCategory))
     val uiState: StateFlow<OrderRequestUiState> = _uiState.asStateFlow()
 
     init {
         loadConfig()
     }
 
-    private fun buildInitialState(initialHint: String?): OrderRequestUiState {
-        val draft = draftStore.load() ?: freshDraft().also(draftStore::save)
+    private fun buildInitialState(initialHint: String?, categoryChosen: Boolean, category: OrderCategory?): OrderRequestUiState {
+        val stored = draftStore.load()
+        val draft = when {
+            stored == null -> freshDraft().copy(category = category).also(draftStore::save)
+            categoryChosen && !stored.hasContent && stored.category != category -> stored.copy(category = category).also(draftStore::save)
+            else -> stored
+        }
         return OrderRequestUiState(
             draft = draft,
             hintText = initialHint?.takeIf { it.isNotBlank() },
@@ -181,6 +195,45 @@ class OrderRequestViewModel(
     fun onRequestTextChanged(text: String) {
         val clipped = text.take(MoneyFormatter.MAX_REQUEST_TEXT_LENGTH)
         updateDraft { it.copy(requestText = clipped) }
+    }
+
+    /** Food: the restaurant is the purchase place; empty again means any place nearby. */
+    fun onRestaurantChanged(text: String) {
+        val clipped = text.take(MoneyFormatter.MAX_PLACE_TEXT_LENGTH)
+        updateDraft { it.copy(purchasePlaceText = clipped, anyNearbyPlace = clipped.isBlank() && it.purchasePoint == null) }
+    }
+
+    /** Grocery: [index] equal to the list's size adds a line. */
+    fun onGroceryItemChanged(index: Int, item: GroceryItem) {
+        val clean = GroceryItem(item.name.take(ITEM_MAX_CHARS), item.quantity.take(QUANTITY_MAX_CHARS))
+        updateDraft { draft ->
+            val items = draft.groceryItems
+            when {
+                index < items.size -> draft.copy(groceryItems = items.toMutableList().also { it[index] = clean })
+                index == items.size -> draft.copy(groceryItems = items + clean)
+                else -> draft
+            }
+        }
+    }
+
+    fun onAddGroceryItem() {
+        updateDraft { it.copy(groceryItems = it.groceryItems + GroceryItem()) }
+    }
+
+    fun onRemoveGroceryItem(index: Int) {
+        updateDraft { draft -> draft.copy(groceryItems = draft.groceryItems.filterIndexed { i, _ -> i != index }) }
+    }
+
+    fun onSubstitutionChanged(value: Substitution) {
+        updateDraft { it.copy(substitution = value) }
+    }
+
+    fun onVehicleChanged(text: String) {
+        updateDraft { it.copy(vehicle = text.take(MoneyFormatter.MAX_PLACE_TEXT_LENGTH)) }
+    }
+
+    fun onErrandKindChanged(kind: ErrandKind) {
+        updateDraft { it.copy(errandKind = kind) }
     }
 
     fun onSelectAnyNearby(anyNearby: Boolean) {
@@ -375,7 +428,7 @@ class OrderRequestViewModel(
             val request = CreateOrderRequest(
                 cityId = svc.cityId,
                 addressId = addr.id,
-                requestText = draft.requestText.trim(),
+                requestText = composeRequestText(draft, labels),
                 budgetPiastres = draft.budgetPiastres,
                 paymentMethod = draft.paymentMethod,
                 purchasePlaceText = draft.purchasePlaceText.trim().takeIf { it.isNotEmpty() && !draft.anyNearbyPlace },
@@ -534,3 +587,6 @@ class OrderRequestViewModel(
         commit { it.copy(draft = transform(it.draft), submitError = null) }
     }
 }
+
+private const val ITEM_MAX_CHARS = 80
+private const val QUANTITY_MAX_CHARS = 30

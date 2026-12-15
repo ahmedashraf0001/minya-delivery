@@ -58,6 +58,7 @@ import com.minyadelivery.core.designsystem.theme.MinyaTheme
 import com.minyadelivery.core.domain.AuthRepository
 import com.minyadelivery.core.domain.CustomerAddress
 import com.minyadelivery.core.domain.OrderApi
+import com.minyadelivery.core.domain.OrderCategory
 import com.minyadelivery.core.domain.OrderDetail
 import com.minyadelivery.core.domain.OrderDraft
 import com.minyadelivery.core.domain.OrderDraftStore
@@ -106,6 +107,7 @@ fun CustomerOrderFlow(
     var activeOrderId by rememberSaveable { mutableStateOf<String?>(null) }
     var requestSessionKey by rememberSaveable { mutableIntStateOf(1) }
     var requestHint by rememberSaveable { mutableStateOf<String?>(null) }
+    var requestCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var detailNotice by rememberSaveable { mutableStateOf<OrderNotice?>(null) }
     var pickedAddress by remember { mutableStateOf<CustomerAddress?>(null) }
     var reorderWaiting by remember { mutableStateOf<OrderDraft?>(null) }
@@ -145,12 +147,14 @@ fun CustomerOrderFlow(
         onOpenOrderHandled()
     }
 
-    val openRequest: (String?) -> Unit = openRequest@{ hint ->
+    /** Opens the request; an empty draft takes [category] (null: anything else), a draft with content goes on as it was. */
+    val openRequest: (String?, OrderCategory?) -> Unit = openRequest@{ hint, category ->
         if (closed != null) {
             showClosed = true
             return@openRequest
         }
         requestHint = hint
+        requestCategory = category?.wireValue
         requestSessionKey += 1
         route = OrderRoute.REQUEST
     }
@@ -158,7 +162,7 @@ fun CustomerOrderFlow(
     val replaceDraft: (OrderDraft) -> Unit = { draft ->
         draftStore.load()?.attachments?.forEach { PhotoProcessor.cleanupFile(it.localFilePath) }
         draftStore.save(draft)
-        openRequest(null)
+        openRequest(null, null)
     }
 
     val startReorder: (OrderDraft) -> Unit = { draft ->
@@ -206,8 +210,8 @@ fun CustomerOrderFlow(
         OrderRoute.HOME -> {
             CustomerOrderHomeScreen(
                 viewModel = homeViewModel,
-                onWriteOrder = { openRequest(null) },
-                onSelectCategory = { openRequest(resources.getString(it.hintRes)) },
+                onWriteOrder = { openRequest(null, null) },
+                onSelectCategory = { openRequest(resources.getString(it.hintRes), it.category) },
                 onOpenAddressPicker = {
                     addressReturnRoute = OrderRoute.HOME
                     route = OrderRoute.ADDRESS
@@ -280,6 +284,9 @@ fun CustomerOrderFlow(
                             orderApi = orderApi,
                             draftStore = draftStore,
                             initialHint = requestHint,
+                            categoryChosen = true,
+                            initialCategory = OrderCategory.fromWire(requestCategory),
+                            labels = RequestLabels.from(resources),
                         ) as T
                 },
             )
@@ -357,7 +364,7 @@ fun CustomerOrderFlow(
                     detailReturnRoute = OrderRoute.MY_ORDERS
                     route = OrderRoute.ORDER_DETAIL
                 },
-                onStartNewOrder = { openRequest(null) },
+                onStartNewOrder = { openRequest(null, null) },
                 modifier = modifier,
             )
         }
@@ -442,7 +449,7 @@ fun CustomerOrderFlow(
         ReplaceDraftDialog(
             onKeep = {
                 reorderWaiting = null
-                openRequest(null)
+                openRequest(null, null)
             },
             onReplace = {
                 reorderWaiting = null

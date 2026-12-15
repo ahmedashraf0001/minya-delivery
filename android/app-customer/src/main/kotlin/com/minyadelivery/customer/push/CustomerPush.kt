@@ -87,7 +87,7 @@ class CustomerPushService : FirebaseMessagingService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(com.minyadelivery.core.designsystem.R.drawable.ic_minya_launcher)
+            .setSmallIcon(com.minyadelivery.core.designsystem.R.drawable.ic_minya_notify)
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
