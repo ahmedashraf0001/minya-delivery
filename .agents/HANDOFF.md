@@ -16,6 +16,14 @@
 - Firebase project `minya-delivery`: both Android apps registered; `google-services.json` files and `supabase/firebase-admin.json` are local only (ignored). The Worker has the FCM secrets; the key was checked against Google.
 - Not yet: SMS provider (sign-in codes do not go out), dashboard hosting, Play listing.
 
+## 2026-12-15
+- First-run setup redesigned (df85956): `design/setup`, `SetupScene.kt`; intro, sign-in, phone, WhatsApp code, "confirmed", permission screens.
+- Notifications (ae3263c): pushes carry Arabic title/body (server `notification-copy.ts`), inbox table `app.notifications` + `GET /v1/notifications`, `POST /v1/notifications/read`; bell on customer home, `NotificationsScreen`; permission asked in setup. Courier inbox screen not built yet (API works for couriers too).
+- WhatsApp reply links to `/app/open/<app>` (App Link; Worker secret `ANDROID_CERT_SHA256` holds the DEBUG keystore fingerprint only: add the release fingerprint before Play). Android cannot reopen an app by itself from the background; the link is one tap.
+- `app.profiles.tester` lets an account order outside hours; the owner's account is a tester in production. Debug builds also skip the closed screen.
+- Both apps installed on the owner's phone (Samsung A56, adb wireless `192.168.1.14:36095`, port changes on reconnect).
+- Running: UI review of all screens + splash (`.agents/runs/ui-review/REVIEW.md`), then a mockup for the owner.
+
 ## Next
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.
 2. Track (customer) is done. Open question to the owner: cap the rider at 88 dp instead of 124 dp when zoomed in (`LiveTripPainter.kt`).
