@@ -680,6 +680,12 @@ export default {
               ));
           }
         }
+      } else if (pathname === "/privacy" && method === "GET") {
+        routePattern = "/privacy";
+        response = new Response(
+          `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>سياسة الخصوصية - مشوار</title></head><body style="font-family:sans-serif;max-width:680px;margin:40px auto;padding:0 16px;line-height:1.7"><h1>سياسة الخصوصية وحذف البيانات — تطبيق مشوار (Minya Delivery)</h1><p>نستخدم حساب Google ورقم الموبايل فقط لتأكيد الهوية وتوصيل الطلبات والتواصل أثناء التوصيل.</p><p>لحذف حسابك وبياناتك نهائياً في أي وقت: افتح التطبيق ← حسابي ← حذف الحساب.</p></body></html>`,
+          { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } },
+        );
       } else {
         response = jsonError(404, "not_found");
       }

@@ -18,6 +18,8 @@ describe("WhatsApp phone check", () => {
     const ok = await SELF.fetch("https://example.com/v1/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=test-verify-token&hub.challenge=42");
     expect(ok.status).toBe(200);
     expect(await ok.text()).toBe("42");
+    const privacy = await SELF.fetch("https://example.com/privacy");
+    expect(privacy.status).toBe(200);
     const bad = await SELF.fetch("https://example.com/v1/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=nope&hub.challenge=42");
     expect(bad.status).toBe(403);
   });
