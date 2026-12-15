@@ -57,7 +57,6 @@ fun MyOrdersScreen(
 
     MyOrdersContent(
         state = state,
-        onBack = onBack,
         onRetry = viewModel::refresh,
         onOpenOrder = onOpenOrder,
         onStartNewOrder = onStartNewOrder,
@@ -68,7 +67,6 @@ fun MyOrdersScreen(
 @Composable
 fun MyOrdersContent(
     state: MyOrdersUiState,
-    onBack: () -> Unit,
     onRetry: () -> Unit,
     onOpenOrder: (String) -> Unit,
     onStartNewOrder: () -> Unit,
@@ -86,8 +84,7 @@ fun MyOrdersContent(
     ) {
         MinyaTopBar(
             title = stringResource(R.string.order_my_orders_title),
-            onBack = onBack,
-            backButtonModifier = Modifier.testTag("my_orders_back_button"),
+            onBack = null,
         )
 
         when {

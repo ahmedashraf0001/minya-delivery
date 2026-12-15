@@ -66,9 +66,7 @@ fun AccountScreen(
     supportPhone: String?,
     signingOut: Boolean,
     onAddresses: () -> Unit,
-    onOrders: () -> Unit,
     onSignOut: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     /** Deletes the account on the server; null hides the item. On success the app signs out. */
     onDeleteAccount: (suspend () -> Result<Unit>)? = null,
@@ -79,8 +77,7 @@ fun AccountScreen(
     Column(modifier.fillMaxSize().background(colors.bg).testTag("account_root")) {
         MinyaTopBar(
             title = stringResource(R.string.account_title),
-            onBack = onBack,
-            backButtonModifier = Modifier.testTag("account_back_button"),
+            onBack = null,
         )
         Column(
             Modifier
@@ -120,8 +117,6 @@ fun AccountScreen(
 
             Group(Modifier.riseIn(1)) {
                 Item(stringResource(R.string.account_addresses), onAddresses, "account_addresses")
-                Divider()
-                Item(stringResource(R.string.order_my_orders_title), onOrders, "account_orders")
                 if (!supportPhone.isNullOrBlank()) {
                     Divider()
                     Item(stringResource(R.string.account_help), {

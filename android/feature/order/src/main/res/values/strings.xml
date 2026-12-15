@@ -32,15 +32,20 @@
     <string name="order_home_cat_grocery_hint">مثال: لبن، جبنة قديمة، سكر، شاي، أو خضار وفاكهة</string>
     <string name="order_home_cat_parts_title">قطع غيار</string>
     <string name="order_home_cat_parts_hint">مثال: فلتر زيت موتور + بوجيهين، ولو النوع العادي خلصان هات نفس المقاس</string>
-    <string name="order_home_cat_papers_title">أوراق</string>
+    <string name="order_home_cat_papers_title">ورق ومصالح</string>
     <string name="order_home_cat_papers_hint">مثال: تصوير ورق، كشاكيل، أو مستلزمات مكتبية</string>
     <string name="order_home_cat_other_title">حاجة تانية</string>
     <string name="order_home_cat_other_hint">اكتب كل اللي محتاجه بالتفصيل من أي مكان في منيا القمح</string>
     <string name="order_home_select_address">حدد عنوان التوصيل</string>
-    <string name="order_home_question">عايز نجيبلك\nإيه؟</string>
+    <string name="order_home_question">عايز إيه النهارده؟</string>
     <string name="order_home_continue_draft">كمّل طلبك</string>
-    <string name="order_home_track_order">متابعة الطلب ←</string>
-    <string name="order_home_last_order">آخر طلب: %1$s</string>
+    <string name="order_home_write_other">حاجة تانية؟ اكتبها</string>
+    <string name="order_home_live_on_the_way">%1$s في الطريق ليك</string>
+    <string name="order_home_live_line">%1$s · %2$s %3$s</string>
+    <string name="order_home_live_track">تابع على الخريطة</string>
+    <string name="order_home_live_open">شوف طلبك</string>
+    <string name="order_home_new_order">طلب جديد</string>
+    <string name="order_tab_order">اطلب</string>
     <string name="order_home_signing_out">جاري الخروج…</string>
     <string name="order_home_sign_out">تسجيل الخروج</string>
 

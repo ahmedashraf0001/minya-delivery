@@ -453,10 +453,11 @@ class CustomerOrderUiTest {
             }
         }
 
-        // Home: 5 categories, main button "اكتب طلبك"
+        // Home: the categories and "anything else" are the only way in; the tabs sit below.
         composeRule.onNodeWithTag("customer_home_root").assertIsDisplayed()
-        composeRule.onNodeWithText("اكتب طلبك").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_write_order_button").performClick()
+        composeRule.onNodeWithTag("category_food").assertIsDisplayed()
+        composeRule.onNodeWithTag("tab_orders").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_write_order_button").performScrollTo().performClick()
 
         // Step 1: What (NO voice button!)
         composeRule.onNodeWithTag("order_request_root_step_1").assertIsDisplayed()
@@ -633,12 +634,12 @@ class CustomerOrderUiTest {
         composeRule.onNodeWithTag("address_back_button").performClick()
 
         // My orders offline
-        composeRule.onNodeWithTag("home_my_orders_button").performClick()
+        composeRule.onNodeWithTag("tab_orders").performClick()
         composeRule.onNodeWithTag("my_orders_error_banner").assertIsDisplayed()
-        composeRule.onNodeWithTag("my_orders_back_button").performClick()
+        composeRule.onNodeWithTag("tab_order").performClick()
 
         // Request steps -> offline on step 3
-        composeRule.onNodeWithTag("home_write_order_button").performClick()
+        composeRule.onNodeWithTag("home_write_order_button").performScrollTo().performClick()
         typeInto("request_text_input", "طلب في وضع الأوفلاين")
         composeRule.onNodeWithTag("request_next_button").performClick()
         composeRule.onNodeWithTag("request_next_button").performClick()
@@ -716,11 +717,8 @@ class CustomerOrderUiTest {
                     onWriteOrder = {},
                     onSelectCategory = {},
                     onOpenAddressPicker = {},
-                    onOpenMyOrders = {},
                     onOpenOrderDetail = {},
-                    onOrderAgain = {},
                     onRetry = {},
-                    onOpenAccount = {},
                 )
             },
             "order-home-running" to {
@@ -733,11 +731,8 @@ class CustomerOrderUiTest {
                     onWriteOrder = {},
                     onSelectCategory = {},
                     onOpenAddressPicker = {},
-                    onOpenMyOrders = {},
                     onOpenOrderDetail = {},
-                    onOrderAgain = {},
                     onRetry = {},
-                    onOpenAccount = {},
                 )
             },
             "order-req-step1" to {
@@ -1039,7 +1034,6 @@ class CustomerOrderUiTest {
             "order-my-orders" to {
                 MyOrdersContent(
                     state = MyOrdersUiState(orders = sampleOrders(), isLoading = false),
-                    onBack = {},
                     onRetry = {},
                     onOpenOrder = {},
                     onStartNewOrder = {},
@@ -1048,7 +1042,6 @@ class CustomerOrderUiTest {
             "order-my-orders-empty" to {
                 MyOrdersContent(
                     state = MyOrdersUiState(orders = emptyList(), isLoading = false),
-                    onBack = {},
                     onRetry = {},
                     onOpenOrder = {},
                     onStartNewOrder = {},

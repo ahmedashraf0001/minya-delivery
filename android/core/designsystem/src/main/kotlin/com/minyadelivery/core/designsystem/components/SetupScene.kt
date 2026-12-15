@@ -61,6 +61,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,6 +126,9 @@ fun SetupField(
     title: String? = null,
     subtitle: String? = null,
     sceneHeight: Dp = 196.dp,
+    /** Replaces [badge] at the start of the top row (home: the delivery address). */
+    leading: (@Composable () -> Unit)? = null,
+    titleStyle: TextStyle = MinyaTheme.typography.screenQuestion,
     scene: @Composable BoxScope.() -> Unit,
 ) {
     val large = LocalDensity.current.fontScale > 1.35f
@@ -146,7 +150,9 @@ fun SetupField(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (badge != null) {
+                    if (leading != null) {
+                        Box(Modifier.weight(1f, fill = false)) { leading() }
+                    } else if (badge != null) {
                         Row(
                             Modifier
                                 .weight(1f, fill = false)
@@ -167,13 +173,20 @@ fun SetupField(
                 if (title != null) {
                     Text(
                         title,
-                        style = MinyaTheme.typography.screenQuestion,
+                        style = titleStyle,
                         color = colors.ink,
                         modifier = Modifier.padding(top = MinyaSpacing.s4).riseIn(0).semantics { heading() },
                     )
                 }
                 if (subtitle != null) {
-                    Text(subtitle, style = MinyaTheme.typography.body, color = colors.ink2, modifier = Modifier.riseIn(1))
+                    Text(
+                        subtitle,
+                        style = MinyaTheme.typography.body,
+                        color = colors.ink2,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.riseIn(1),
+                    )
                 }
             }
             Box(

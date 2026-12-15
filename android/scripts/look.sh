@@ -18,7 +18,8 @@
 # APP=courier drives the courier app instead (scenes: waiting, offer, to_shop, at_shop, price_pending,
 # purchased, to_customer, arrived; its made-up server moves on as buttons are pressed).
 #
-# Customer scenes: ride, to_shop, to_customer, lost, arrived, delivered. SPEED=3 plays the ride 3x faster.
+# Customer scenes: ride, to_shop, to_customer, lost, arrived, delivered; home, home_live, home_review (home and its
+# tabs on made-up data); splash (over home); intro, setup steps, closed, offline, update, account. SPEED=3 plays the ride 3x faster.
 # Output: .agents/runs/look/<scene>[_<size>].* (not committed). The demo phone on adb port 5038 is never touched.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1  # Git Bash must not turn /sdcard paths into Windows paths

@@ -13,10 +13,23 @@ import com.minyadelivery.core.media.PhotoProcessor
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import com.minyadelivery.core.designsystem.components.minyaScreenTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import com.minyadelivery.core.designsystem.components.MinyaBottomTabs
+import com.minyadelivery.core.designsystem.components.MinyaTab
+import com.minyadelivery.core.designsystem.components.TabIcon
+import com.minyadelivery.core.designsystem.theme.MinyaMotion
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -48,21 +61,23 @@ import com.minyadelivery.core.domain.OrderApi
 import com.minyadelivery.core.domain.OrderDetail
 import com.minyadelivery.core.domain.OrderDraft
 import com.minyadelivery.core.domain.OrderDraftStore
-import com.minyadelivery.core.domain.OrderSummary
 import com.minyadelivery.core.domain.tracking.OrderLive
 import com.minyadelivery.core.map.BundledTown
 import java.util.UUID
 
-/** [depth] says which way a move goes: deeper slides forward, shallower slides back. */
+/** [depth] says which way a move goes: deeper slides forward, shallower slides back. Depth 0 are the three tabs. */
 private enum class OrderRoute(val depth: Int) {
     HOME(0),
     REQUEST(1),
     ADDRESS(2),
-    MY_ORDERS(1),
+    MY_ORDERS(0),
     ORDER_DETAIL(2),
-    ACCOUNT(1),
+    ACCOUNT(0),
     NOTIFICATIONS(1),
 }
+
+/** The bottom tabs (design/v6): اطلب, طلباتي, حسابي. They hide inside flows (request, address, an order, the inbox). */
+private val TAB_ROUTES = listOf(OrderRoute.HOME, OrderRoute.MY_ORDERS, OrderRoute.ACCOUNT)
 
 @Composable
 fun CustomerOrderFlow(
@@ -150,21 +165,6 @@ fun CustomerOrderFlow(
         if (draftStore.load()?.hasContent == true) reorderWaiting = draft else replaceDraft(draft)
     }
 
-    val startReorderFromSummary: (OrderSummary) -> Unit = { summary ->
-        startReorder(
-            OrderDraft(
-                idempotencyKey = UUID.randomUUID().toString(),
-                step = 1,
-                requestText = summary.requestText,
-                anyNearbyPlace = summary.purchasePlaceText.isNullOrBlank(),
-                purchasePlaceText = summary.purchasePlaceText.orEmpty(),
-                budgetPiastres = summary.budgetPiastres,
-                paymentMethod = summary.paymentMethod,
-                selectedAddressId = summary.addressId.takeIf { it.isNotBlank() },
-            ),
-        )
-    }
-
     val startReorderFromDetail: (OrderDetail) -> Unit = { detail ->
         startReorder(
             OrderDraft(
@@ -182,10 +182,23 @@ fun CustomerOrderFlow(
     }
 
     val reducedMotion = MinyaTheme.reducedMotion
+    val tabIndex = TAB_ROUTES.indexOf(route)
+    Column(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .weight(1f)
+            // Above the tabs the screens must not leave room for the navigation bar: the tabs take it.
+            .then(if (tabIndex >= 0) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+    ) {
     AnimatedContent(
         targetState = route,
         transitionSpec = {
-            minyaScreenTransition(forward = targetState.depth >= initialState.depth, reducedMotion = reducedMotion)
+            if (initialState in TAB_ROUTES && targetState in TAB_ROUTES) {
+                fadeIn(tween(if (reducedMotion) 0 else MinyaMotion.durationSmallMs)) togetherWith
+                    fadeOut(tween(if (reducedMotion) 0 else MinyaMotion.durationSmallMs))
+            } else {
+                minyaScreenTransition(forward = targetState.depth >= initialState.depth, reducedMotion = reducedMotion)
+            }
         },
         label = "order_route",
     ) { shown ->
@@ -199,17 +212,12 @@ fun CustomerOrderFlow(
                     addressReturnRoute = OrderRoute.HOME
                     route = OrderRoute.ADDRESS
                 },
-                onOpenMyOrders = {
-                    route = OrderRoute.MY_ORDERS
-                },
                 onOpenOrderDetail = { id ->
                     activeOrderId = id
                     detailNotice = null
                     detailReturnRoute = OrderRoute.HOME
                     route = OrderRoute.ORDER_DETAIL
                 },
-                onOrderAgain = startReorderFromSummary,
-                onOpenAccount = { route = OrderRoute.ACCOUNT },
                 unreadNotifications = unreadNotifications,
                 onOpenNotifications = { route = OrderRoute.NOTIFICATIONS },
                 closedNotice = closed?.let { c -> spokenOpening(resources, c)?.let { resources.getString(R.string.closed_card, it) } ?: resources.getString(R.string.closed_title) },
@@ -256,10 +264,8 @@ fun CustomerOrderFlow(
                     addressReturnRoute = OrderRoute.ACCOUNT
                     route = OrderRoute.ADDRESS
                 },
-                onOrders = { route = OrderRoute.MY_ORDERS },
                 onSignOut = homeViewModel::onSignOut,
                 onDeleteAccount = { orderApi.deleteAccount() },
-                onBack = { route = OrderRoute.HOME },
                 modifier = modifier,
             )
         }
@@ -402,6 +408,22 @@ fun CustomerOrderFlow(
         }
     }
 
+    }
+    }
+    if (tabIndex >= 0) {
+        MinyaBottomTabs(
+            tabs = listOf(
+                MinyaTab(stringResource(R.string.order_tab_order), TabIcon.ORDER, "tab_order"),
+                MinyaTab(stringResource(R.string.order_my_orders_title), TabIcon.ORDERS, "tab_orders"),
+                MinyaTab(stringResource(R.string.account_title), TabIcon.ACCOUNT, "tab_account"),
+            ),
+            selected = tabIndex,
+            onSelect = { i ->
+                if (TAB_ROUTES[i] == OrderRoute.HOME) homeViewModel.refresh()
+                route = TAB_ROUTES[i]
+            },
+        )
+    }
     }
 
     if (showClosed && closed != null) {

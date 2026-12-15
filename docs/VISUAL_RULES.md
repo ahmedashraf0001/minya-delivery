@@ -50,7 +50,7 @@ Approved 2026-12-12: the apps should feel fluid. Tokens in `MinyaMotion`, pieces
 - Screens slide in from the end side (left) going deeper and from the start side going back, 360 ms, with a slight scale and fade (`minyaScreenTransition`).
 - First appearance: items rise 16 dp and fade in, one after another, 60 ms apart (`riseIn`).
 - Loading is the rider riding on a moving road (`RiderLoader`), never a spinner.
-- The splash: the rider rides in, the name rises, he rides off and the yellow lifts away (about 1.6 s).
+- The splash (v6): the road is there from the first frame, the rider rides in and brakes, the name rises just above him, his box hops, then the yellow shrinks into the next screen's field and the rider rides up onto its road (about 1.8 s).
 - The courier's offer rises from the bottom with a soft spring and drops away when answered.
 - Spot pictures breathe (float, swing, blink) slowly.
 - Small changes 200 ms, larger ones 280 ms, curve `(0.2, 0, 0, 1)`. Sheets use a spring with a small overshoot.

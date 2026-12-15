@@ -141,12 +141,13 @@ fun YellowStepHeader(
 }
 
 /**
- * Simple top bar for secondary screens (My Orders, Delivery Address list, Order Tracking).
+ * Simple top bar for secondary screens (Delivery Address list, Order Tracking). A tab's own screen (طلباتي, حسابي)
+ * passes no [onBack]: it is a place, not a step, so it has no back arrow.
  */
 @Composable
 fun MinyaTopBar(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     trailingText: String? = null,
     backButtonModifier: Modifier = Modifier,
@@ -162,19 +163,21 @@ fun MinyaTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
     ) {
-        Box(
-            modifier = backButtonModifier
-                .size(MinyaSpacing.minTouchTarget)
-                .clip(RoundedCornerShape(MinyaRadii.control))
-                .background(colors.paper)
-                .clickable(role = Role.Button, onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "→",
-                style = MinyaTheme.typography.titleButton,
-                color = colors.ink,
-            )
+        if (onBack != null) {
+            Box(
+                modifier = backButtonModifier
+                    .size(MinyaSpacing.minTouchTarget)
+                    .clip(RoundedCornerShape(MinyaRadii.control))
+                    .background(colors.paper)
+                    .clickable(role = Role.Button, onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "→",
+                    style = MinyaTheme.typography.titleButton,
+                    color = colors.ink,
+                )
+            }
         }
 
         if (isLargeFont) {

@@ -134,7 +134,7 @@ class CustomerSignInUiTest {
     }
 
     private fun signOutFromHome() {
-        composeRule.onNodeWithTag("home_account_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tab_account").performClick()
         waitForTag("sign_out_button")
         composeRule.onNodeWithTag("sign_out_button").performScrollTo().performClick()
         waitForTag("auth_google_button")

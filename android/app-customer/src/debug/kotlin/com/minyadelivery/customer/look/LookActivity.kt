@@ -77,6 +77,8 @@ class LookActivity : ComponentActivity() {
                     "splash" -> {
                         var key by remember { mutableIntStateOf(0) }
                         Box(Modifier.fillMaxSize().background(MinyaTheme.colors.bg)) {
+                            // Over home, as on a returning user's phone: the yellow shrinks into home's field.
+                            LookHome("home")
                             androidx.compose.runtime.key(key) {
                                 SplashIntro("مشوار", "منيا القمح", onFinished = { key++ })
                             }
@@ -103,9 +105,10 @@ class LookActivity : ComponentActivity() {
                     }
                     "account" -> {
                         var choice by remember { mutableStateOf(theme) }
-                        AccountScreen("010 0000 0011", choice, { choice = it }, "+201000000000", false, {}, {}, {}, ::finish, onDeleteAccount = { Result.success(Unit) })
+                        AccountScreen("010 0000 0011", choice, { choice = it }, "+201000000000", false, {}, {}, onDeleteAccount = { Result.success(Unit) })
                         return@MinyaTheme
                     }
+                    "home", "home_live", "home_review" -> { LookHome(scene); return@MinyaTheme }
                 }
                 val detail = remember { OrderDetailViewModel(ORDER_ID, ride.api) }
                 val tracking = remember {
