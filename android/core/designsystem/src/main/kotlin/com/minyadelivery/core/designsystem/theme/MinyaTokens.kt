@@ -126,6 +126,15 @@ data class MinyaMapColors(
     }
 }
 
+/** Google's own colours for its "G" on the sign-in button; Google asks that they stay as they are. */
+object GoogleBrandColors {
+    val red = Color(0xFFEA4335)
+    val blue = Color(0xFF4285F4)
+    val yellow = Color(0xFFFBBC05)
+    val green = Color(0xFF34A853)
+    val tile = Color(0xFFFFFFFF)
+}
+
 object MinyaSpacing {
     val s4 = 4.dp
     val s8 = 8.dp

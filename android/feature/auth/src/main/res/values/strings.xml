@@ -70,4 +70,13 @@
     <string name="phone_change">تغيير الرقم</string>
     <string name="phone_open_whatsapp">افتح واتساب</string>
     <string name="phone_err_invalid_body">اكتب رقم مصري يبدأ بـ 010 أو 011 أو 012 أو 015.</string>
+    <string name="phone_confirmed_channel">تأكيد الرقم</string>
+    <string name="phone_confirmed_notif_title">تم تأكيد رقمك</string>
+    <string name="phone_confirmed_notif_body">اضغط هنا للرجوع للتطبيق والمتابعة.</string>
+    <string name="auth_google_busy">بندخّلك…</string>
+    <string name="auth_privacy">الخصوصية</string>
+    <string name="phone_badge">خطوة أخيرة</string>
+    <string name="phone_code_label">الكود</string>
+    <string name="phone_send_from">افتح واتساب من &#x2066;%1$s&#x2069; وابعت الرسالة زي ما هي. هنأكد رقمك أول ما توصل.</string>
+    <string name="phone_done_title">رقمك اتأكد</string>
 </resources>

@@ -19,5 +19,16 @@
     <string name="notify_why_body">هنبعتلك إشعار لما المندوب يقبل طلبك، ولما يوصل، ولو محتاجين منك رد.</string>
     <string name="notify_why_ok">تمام</string>
     <string name="notify_why_later">مش دلوقتي</string>
-    <string name="customer_auth_google_subtitle">ادخل بحساب جوجل اللي على موبايلك، من غير باسورد ولا رسايل.</string>
+    <string name="customer_auth_google_subtitle">مندوب يشتريها ويجيبهالك لحد الباب.</string>
+    <string name="customer_auth_google_title">أي حاجة من أي محل في البلد</string>
+    <string name="customer_auth_step_1_title">اكتب اللي عايزه</string>
+    <string name="customer_auth_step_1_body">عيش، دوا، قطعة غيار، ورق من مصلحة.</string>
+    <string name="customer_auth_step_2_title">المندوب يشتريه ويبعتلك السعر</string>
+    <string name="customer_auth_step_2_body">لو أعلى من ميزانيتك، مش هيشتري غير لما توافق.</string>
+    <string name="customer_auth_step_3_title">تدفع كاش لما يوصلك</string>
+    <string name="customer_auth_step_3_body">وتتابعه على الخريطة لحد الباب.</string>
+    <string name="customer_auth_fine_print">من غير باسورد. بناخد اسمك وإيميلك بس.</string>
+    <string name="intro_sample_price">190 ج.م</string>
+    <string name="phone_done_body">المندوب هيكلمك على &#x2066;%1$s&#x2069; لما يكون في الطريق.</string>
+    <string name="phone_done_action">يلا نطلب</string>
 </resources>

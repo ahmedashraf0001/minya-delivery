@@ -30,6 +30,7 @@ class PhoneConfirmViewModelTest {
 
     private class Repo : AuthRepository {
         var refreshCalls = 0
+        var confirmedPhone: String? = null
         override val sessionState: StateFlow<SessionState> = MutableStateFlow(SessionState.SignedOut)
         override val sessionNotice: StateFlow<AuthError?> = MutableStateFlow(null)
         override fun consumeSessionNotice() = Unit
@@ -40,7 +41,7 @@ class PhoneConfirmViewModelTest {
         override suspend fun signOut() = Unit
         override suspend fun refreshConfirmedPhone(): Result<String?> {
             refreshCalls += 1
-            return Result.success(null)
+            return Result.success(confirmedPhone)
         }
     }
 
@@ -105,5 +106,61 @@ class PhoneConfirmViewModelTest {
         vm.onSubmit()
         runCurrent()
         assertEquals(PhoneCheckError.TOO_MANY, vm.uiState.value.error)
+    }
+
+    @Test
+    fun pollsBrieflyAfterOpeningWhatsAppAndNotifiesWhenConfirmedAway() = runTest(dispatcher) {
+        val repo = Repo()
+        var notified = 0
+        val vm = PhoneConfirmViewModel(
+            phoneCheckApi = Api(Result.success(PhoneCheck("+201012345678", "482915", "https://wa.me/1"))),
+            authRepository = repo,
+            pollMs = 1_000,
+            awayPollWindowMs = 5_000,
+            onConfirmedAway = { notified += 1 },
+        )
+        vm.onPhoneChanged("010 1234 5678")
+        vm.onSubmit()
+        runCurrent()
+
+        vm.setVisible(true)
+        runCurrent()
+        vm.onOpenedWhatsApp()
+        vm.setVisible(false)
+        advanceTimeBy(1_500)
+        assertTrue(repo.refreshCalls >= 2)
+        assertEquals(0, notified)
+
+        repo.confirmedPhone = "+201012345678"
+        advanceTimeBy(1_100)
+        assertEquals(1, notified)
+        val afterConfirm = repo.refreshCalls
+        advanceTimeBy(5_000)
+        assertEquals(afterConfirm, repo.refreshCalls)
+    }
+
+    @Test
+    fun stopsAwayPollingAfterBudgetExpires() = runTest(dispatcher) {
+        val repo = Repo()
+        var notified = 0
+        val vm = PhoneConfirmViewModel(
+            phoneCheckApi = Api(Result.success(PhoneCheck("+201012345678", "482915", "https://wa.me/1"))),
+            authRepository = repo,
+            pollMs = 1_000,
+            awayPollWindowMs = 3_000,
+            onConfirmedAway = { notified += 1 },
+        )
+        vm.onPhoneChanged("010 1234 5678")
+        vm.onSubmit()
+        runCurrent()
+
+        vm.onOpenedWhatsApp()
+        vm.setVisible(false)
+        advanceTimeBy(4_500)
+        val callsAtExpiry = repo.refreshCalls
+        assertEquals(3, callsAtExpiry)
+        advanceTimeBy(5_000)
+        assertEquals(callsAtExpiry, repo.refreshCalls)
+        assertEquals(0, notified)
     }
 }

@@ -2,7 +2,17 @@
 <resources>
     <string name="app_name">مشوار المندوب</string>
     <string name="town_name">منيا القمح</string>
-    <string name="courier_auth_google_subtitle">ادخل بحساب جوجل اللي الإدارة فعّلته كمندوب.</string>
+    <string name="courier_auth_google_subtitle">ادخل بالحساب اللي الإدارة فعّلته.</string>
+    <string name="courier_auth_google_title">ابدأ ورديتك</string>
+    <string name="courier_auth_step_1_title">افتح الوردية</string>
+    <string name="courier_auth_step_1_body">الطلبات القريبة منك هتوصلك لوحدها.</string>
+    <string name="courier_auth_step_2_title">اشتري وصوّر الفاتورة</string>
+    <string name="courier_auth_step_2_body">الزبون بيوافق على السعر قبل ما تدفع.</string>
+    <string name="courier_auth_step_3_title">سلّم وخد التوصيل</string>
+    <string name="courier_auth_step_3_body">كل مشوار متسجل في حسابك.</string>
+    <string name="courier_auth_fine_print">لو الحساب مش متفعّل، كلّم الإدارة.</string>
+    <string name="phone_done_body">الزباين هيكلموك على &#x2066;%1$s&#x2069; وأنت في الطريق.</string>
+    <string name="phone_done_action">كمّل</string>
     <string name="courier_off_shift_badge">خارج الوردية</string>
     <string name="courier_off_shift_title">لسه مابدأتش الوردية</string>
     <string name="courier_off_shift_card_title">مفيش وردية شغالة دلوقتي</string>

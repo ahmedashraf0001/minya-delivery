@@ -2,7 +2,9 @@ package com.minyadelivery.customer
 
 import androidx.compose.foundation.layout.fillMaxSize
 import com.minyadelivery.core.designsystem.components.Spot
-import com.minyadelivery.core.designsystem.components.MessageScreen
+import com.minyadelivery.core.designsystem.components.SceneRoad
+import com.minyadelivery.core.designsystem.components.SceneSpot
+import com.minyadelivery.core.designsystem.components.SetupMessageScreen
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
@@ -54,6 +56,7 @@ fun CustomerHomeScreen(
         onThemeChange = onThemeChange,
         supportPhone = BuildConfig.SUPPORT_PHONE.ifBlank { null },
         appConfigApi = appConfigApi,
+        allowDebugBypass = BuildConfig.DEBUG,
         modifier = Modifier.fillMaxSize(),
         authRepository = authRepository,
         orderApi = orderApi,
@@ -66,8 +69,11 @@ fun CustomerHomeScreen(
     )
     // After the first order: why we ask, then the phone's own question. Asked once.
     if (askNotifications) {
-        MessageScreen(
-            spot = Spot.BELL,
+        SetupMessageScreen(
+            scene = {
+                SceneSpot(Spot.BELL)
+                SceneRoad(moving = false)
+            },
             title = stringResource(R.string.notify_why_title),
             body = stringResource(R.string.notify_why_body),
             action = stringResource(R.string.notify_why_ok),

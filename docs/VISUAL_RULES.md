@@ -21,7 +21,8 @@ No colour literals outside the token files. The phones have a night theme (below
 | `teal` / `teal-dark` | `#0F5C5C` / `#0A4040` | chosen option, progress, courier |
 | `red` | `#B91C1C` | errors, decline, price above budget |
 
-- At most one yellow field per screen: the header of Home, the request steps, the courier's offer and arrival.
+- At most one yellow field per screen: the header of Home, the request steps, the courier's offer and arrival, and the first-run setup.
+- First-run setup (approved 2026-12-15, `design/setup`): introduction, Google sign-in, phone number, WhatsApp code, "confirmed", and the permission explanations share one look: a yellow field with a living scene standing on a road, the rider riding further along it as setup goes on; then the question and the button. Pieces in `core/designsystem/components/SetupScene.kt`.
 - Primary button: ink with white text. Chosen option: teal with white text and a tick. Decline: paper with red text.
 - Text on yellow is ink. Yellow is never text on a light ground.
 - State is never shown by colour alone: add a word or a shape.

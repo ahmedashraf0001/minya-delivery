@@ -85,13 +85,16 @@ class LookActivity : ComponentActivity() {
                     }
                     "intro" -> { CustomerOnboarding(onDone = {}); return@MinyaTheme }
                     "loader" -> { FullScreenLoader("بنجيب طلباتك…", Modifier.fillMaxSize().background(MinyaTheme.colors.bg)); return@MinyaTheme }
-                    "location_why", "closed", "offline" -> {
+                    "signin", "signin_error", "phone", "whatsapp", "confirmed", "notify", "location_why" -> {
+                        LookSetup(scene)
+                        return@MinyaTheme
+                    }
+                    "closed", "offline" -> {
                         val (spot, title, body) = when (scene) {
-                            "location_why" -> Triple(Spot.PIN, "نوصلك فين؟", "بنستخدم مكانك عشان نحدد عنوان التوصيل بس. مش بنتابعك وأنت مش طالب.")
                             "closed" -> Triple(Spot.MOON, "مقفولين دلوقتي", "بنشتغل من 9 الصبح لـ 12 بالليل. نرجع بكرة الساعة 9.")
                             else -> Triple(Spot.WIFI, "مفيش إنترنت", "طلبك متسجل على الموبايل، وهيتبعت لوحده أول ما النت يرجع.")
                         }
-                        MessageScreen(spot, title, body, "جرّب تاني", {}, secondary = "مش دلوقتي", centered = scene != "location_why")
+                        MessageScreen(spot, title, body, "جرّب تاني", {}, secondary = "مش دلوقتي")
                         return@MinyaTheme
                     }
                     "update" -> {

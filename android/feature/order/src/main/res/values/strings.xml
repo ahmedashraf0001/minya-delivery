@@ -55,6 +55,9 @@
     <string name="order_address_confirm_save">تأكيد العنوان والمتابعة</string>
     <string name="order_address_location_denied">مفيش مشكلة، حرّك الخريطة بإيدك عشان تحط الدبوس على مكانك.</string>
     <string name="order_address_location_failed">مقدرناش نحدد موقعك دلوقتي. حرّك الخريطة لتحديد مكانك.</string>
+    <string name="order_address_debug_use_minya">استخدم موقع تجريبي داخل منيا القمح (Debug)</string>
+    <string name="order_address_debug_street">شارع سعد زغلول</string>
+    <string name="order_address_debug_landmark">وسط منيا القمح</string>
 
     <!-- MyOrdersScreen -->
     <string name="order_my_orders_loading">بنجيب سجل طلباتك…</string>

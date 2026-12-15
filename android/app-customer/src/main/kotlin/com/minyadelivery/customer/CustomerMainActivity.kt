@@ -2,8 +2,13 @@ package com.minyadelivery.customer
 
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import com.minyadelivery.feature.auth.PhoneConfirmNotification
 import com.minyadelivery.feature.auth.PhoneConfirmViewModel
 import com.minyadelivery.feature.auth.PhoneConfirmScreen
+import com.minyadelivery.feature.auth.PhoneConfirmedScreen
+import com.minyadelivery.feature.auth.privacyUrl
+import com.minyadelivery.core.domain.PhoneRules
+import androidx.compose.runtime.SideEffect
 import com.minyadelivery.feature.auth.GoogleSignInViewModel
 import com.minyadelivery.feature.auth.GoogleSignInScreen
 import com.minyadelivery.feature.auth.GoogleIdSource
@@ -83,6 +88,7 @@ class CustomerMainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppVisibility.foreground = true
+        PhoneConfirmNotification.cancel(this)
     }
 
     override fun onStop() {
@@ -153,8 +159,15 @@ fun CustomerAppRoot(
             !introSeen -> 0
             else -> 1
         }
+        // The number was asked for in this session: once it is confirmed, a short "confirmed" moment comes first.
+        var phoneAsked by rememberSaveable { mutableStateOf(false) }
         // Signing out (or never signed in) drops the last user's view models once.
-        LaunchedEffect(stage) { if (stage != 2) sessionScope.close() }
+        LaunchedEffect(stage) {
+            if (stage != 2) {
+                sessionScope.close()
+                phoneAsked = false
+            }
+        }
         // Pushes follow the signed-in person: register on sign-in, drop the token on sign-out.
         val pushContext = LocalContext.current.applicationContext
         var wasSignedIn by remember { mutableStateOf(false) }
@@ -198,27 +211,47 @@ fun CustomerAppRoot(
                     viewModel = signInViewModel,
                     expectedRole = UserRole.CUSTOMER,
                     badgeText = badgeText,
+                    title = stringResource(R.string.customer_auth_google_title),
                     subtitle = stringResource(R.string.customer_auth_google_subtitle),
+                    steps = listOf(
+                        stringResource(R.string.customer_auth_step_1_title) to stringResource(R.string.customer_auth_step_1_body),
+                        stringResource(R.string.customer_auth_step_2_title) to stringResource(R.string.customer_auth_step_2_body),
+                        stringResource(R.string.customer_auth_step_3_title) to stringResource(R.string.customer_auth_step_3_body),
+                    ),
+                    finePrint = stringResource(R.string.customer_auth_fine_print),
                     idSource = googleIdSource,
+                    privacyUrl = privacyUrl(BuildConfig.API_BASE_URL),
                 )
             }
 
             is SessionState.SignedIn -> {
                 if (state.session.role == UserRole.CUSTOMER && state.session.phone.isBlank() && phoneCheckApi != null) {
                     // Signed in with Google, number not confirmed yet: nothing else until it is.
+                    val appContext = LocalContext.current.applicationContext
                     val phoneViewModel: PhoneConfirmViewModel = viewModel(
                         key = "phone_${state.session.userId}",
                         factory = object : ViewModelProvider.Factory {
                             @Suppress("UNCHECKED_CAST")
                             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
-                                PhoneConfirmViewModel(phoneCheckApi, authRepository) as T
+                                PhoneConfirmViewModel(
+                                    phoneCheckApi = phoneCheckApi,
+                                    authRepository = authRepository,
+                                    onConfirmedAway = { PhoneConfirmNotification.showConfirmed(appContext) },
+                                ) as T
                         },
                     )
                     val signOutScope = rememberCoroutineScope()
+                    SideEffect { phoneAsked = true }
                     PhoneConfirmScreen(
                         viewModel = phoneViewModel,
                         badgeText = badgeText,
                         onSignOut = { signOutScope.launch { authRepository.signOut() } },
+                    )
+                } else if (state.session.role == UserRole.CUSTOMER && phoneAsked) {
+                    PhoneConfirmedScreen(
+                        body = stringResource(R.string.phone_done_body, PhoneRules.formatForDisplay(state.session.phone)),
+                        action = stringResource(R.string.phone_done_action),
+                        onContinue = { phoneAsked = false },
                     )
                 } else if (state.session.role == UserRole.CUSTOMER) {
                     key(state.session.userId) {

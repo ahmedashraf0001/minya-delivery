@@ -2,8 +2,13 @@ package com.minyadelivery.courier
 
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import com.minyadelivery.feature.auth.PhoneConfirmNotification
 import com.minyadelivery.feature.auth.PhoneConfirmViewModel
 import com.minyadelivery.feature.auth.PhoneConfirmScreen
+import com.minyadelivery.feature.auth.PhoneConfirmedScreen
+import com.minyadelivery.feature.auth.privacyUrl
+import com.minyadelivery.core.domain.PhoneRules
+import androidx.compose.runtime.SideEffect
 import com.minyadelivery.feature.auth.GoogleSignInViewModel
 import com.minyadelivery.feature.auth.GoogleSignInScreen
 import com.minyadelivery.feature.auth.GoogleIdSource
@@ -63,6 +68,7 @@ class CourierMainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         CourierVisibility.foreground = true
+        PhoneConfirmNotification.cancel(this)
     }
 
     override fun onStop() {
@@ -106,6 +112,11 @@ fun CourierAppRoot(
             }
         }
         val badgeText = "${stringResource(R.string.app_name)} · ${stringResource(R.string.town_name)}"
+        // The number was asked for in this session: once it is confirmed, a short "confirmed" moment comes first.
+        var phoneAsked by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(sessionState is SessionState.SignedIn) {
+            if (sessionState !is SessionState.SignedIn) phoneAsked = false
+        }
 
         when (val state = sessionState) {
             SessionState.SignedOut -> {
@@ -120,27 +131,47 @@ fun CourierAppRoot(
                     viewModel = signInViewModel,
                     expectedRole = UserRole.COURIER,
                     badgeText = badgeText,
+                    title = stringResource(R.string.courier_auth_google_title),
                     subtitle = stringResource(R.string.courier_auth_google_subtitle),
+                    steps = listOf(
+                        stringResource(R.string.courier_auth_step_1_title) to stringResource(R.string.courier_auth_step_1_body),
+                        stringResource(R.string.courier_auth_step_2_title) to stringResource(R.string.courier_auth_step_2_body),
+                        stringResource(R.string.courier_auth_step_3_title) to stringResource(R.string.courier_auth_step_3_body),
+                    ),
+                    finePrint = stringResource(R.string.courier_auth_fine_print),
                     idSource = googleIdSource,
+                    privacyUrl = privacyUrl(BuildConfig.API_BASE_URL),
                 )
             }
 
             is SessionState.SignedIn -> {
                 if (state.session.role == UserRole.COURIER && state.session.phone.isBlank() && container != null) {
                     // Customers call the courier on this number, so it is confirmed first.
+                    val appContext = LocalContext.current.applicationContext
                     val phoneViewModel: PhoneConfirmViewModel = viewModel(
                         key = "phone_${state.session.userId}",
                         factory = object : ViewModelProvider.Factory {
                             @Suppress("UNCHECKED_CAST")
                             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
-                                PhoneConfirmViewModel(container.phoneCheckApi, authRepository) as T
+                                PhoneConfirmViewModel(
+                                    phoneCheckApi = container.phoneCheckApi,
+                                    authRepository = authRepository,
+                                    onConfirmedAway = { PhoneConfirmNotification.showConfirmed(appContext) },
+                                ) as T
                         },
                     )
                     val signOutScope = rememberCoroutineScope()
+                    SideEffect { phoneAsked = true }
                     PhoneConfirmScreen(
                         viewModel = phoneViewModel,
                         badgeText = badgeText,
                         onSignOut = { signOutScope.launch { authRepository.signOut() } },
+                    )
+                } else if (state.session.role == UserRole.COURIER && phoneAsked) {
+                    PhoneConfirmedScreen(
+                        body = stringResource(R.string.phone_done_body, PhoneRules.formatForDisplay(state.session.phone)),
+                        action = stringResource(R.string.phone_done_action),
+                        onContinue = { phoneAsked = false },
                     )
                 } else if (state.session.role == UserRole.COURIER) {
                     val homeViewModel: CourierHomeViewModel = viewModel(

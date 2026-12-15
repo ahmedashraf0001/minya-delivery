@@ -7,8 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.minyadelivery.core.designsystem.components.MessageScreen
-import com.minyadelivery.core.designsystem.components.Spot
+import com.minyadelivery.core.designsystem.components.ScenePinOnStreets
+import com.minyadelivery.core.designsystem.components.SetupMessageScreen
 import com.minyadelivery.core.designsystem.theme.MinyaMotion
 import android.Manifest
 import android.content.pm.PackageManager
@@ -62,6 +62,7 @@ import com.minyadelivery.core.designsystem.theme.MinyaTheme
 import com.minyadelivery.core.domain.CustomerAddress
 import com.minyadelivery.core.domain.GeoPoint
 import com.minyadelivery.core.domain.MoneyFormatter
+import com.minyadelivery.core.map.BundledMapStyle
 import com.minyadelivery.core.map.MapPinKind
 import com.minyadelivery.core.map.MinyaPointPickerMap
 import kotlinx.coroutines.launch
@@ -72,6 +73,7 @@ fun DeliveryAddressScreen(
     onAddressSelected: (CustomerAddress) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    allowDebugBypass: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -87,8 +89,8 @@ fun DeliveryAddressScreen(
     val fetchLocation = {
         scope.launch {
             viewModel.onLocationFetchStarted()
-            val pt = DeviceLocationHelper.fetchCurrentLocation(context)
-            viewModel.onLocationResolved(pt)
+            val resolved = DeviceLocationHelper.fetchAndDescribeLocation(context)
+            viewModel.onLocationResolved(resolved?.point, resolved?.street, resolved?.landmark)
         }
     }
 
@@ -122,6 +124,19 @@ fun DeliveryAddressScreen(
         }
     }
 
+    val resources = context.resources
+    val onDebugSnapToServiceArea: (() -> Unit)? = if (allowDebugBypass) {
+        {
+            viewModel.onLocationResolved(
+                point = BundledMapStyle.MINYA_CENTER,
+                street = resources.getString(R.string.order_address_debug_street),
+                landmark = resources.getString(R.string.order_address_debug_landmark),
+            )
+        }
+    } else {
+        null
+    }
+
     Box(modifier.fillMaxSize()) {
     DeliveryAddressContent(
             state = state,
@@ -134,6 +149,7 @@ fun DeliveryAddressScreen(
             onStreetChanged = viewModel::onStreetChanged,
             onLandmarkChanged = viewModel::onLandmarkChanged,
             onSaveNewAddress = { viewModel.onSaveNewAddress(onAddressSelected) },
+            onDebugSnapToServiceArea = onDebugSnapToServiceArea,
             modifier = Modifier,
         )
         AnimatedVisibility(
@@ -142,8 +158,8 @@ fun DeliveryAddressScreen(
             exit = fadeOut(tween(MinyaMotion.durationSmallMs)),
         ) {
             BackHandler { explainLocation = false }
-            MessageScreen(
-                spot = Spot.PIN,
+            SetupMessageScreen(
+                scene = { ScenePinOnStreets() },
                 title = stringResource(R.string.order_location_why_title),
                 body = stringResource(R.string.order_location_why_body),
                 action = stringResource(R.string.order_location_why_allow),
@@ -153,7 +169,6 @@ fun DeliveryAddressScreen(
                 },
                 secondary = stringResource(R.string.order_location_why_type),
                 onSecondary = { explainLocation = false },
-                centered = false,
                 modifier = Modifier.testTag("location_why"),
             )
         }
@@ -173,6 +188,7 @@ fun DeliveryAddressContent(
     onLandmarkChanged: (String) -> Unit,
     onSaveNewAddress: () -> Unit,
     modifier: Modifier = Modifier,
+    onDebugSnapToServiceArea: (() -> Unit)? = null,
 ) {
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
@@ -414,6 +430,13 @@ fun DeliveryAddressContent(
                             body = stringResource(R.string.order_address_outside_body),
                             modifier = Modifier.testTag("address_outside_banner"),
                         )
+                        if (onDebugSnapToServiceArea != null) {
+                            SecondaryButton(
+                                text = stringResource(R.string.order_address_debug_use_minya),
+                                onClick = onDebugSnapToServiceArea,
+                                modifier = Modifier.fillMaxWidth().testTag("address_debug_minya_button"),
+                            )
+                        }
                     }
 
                     is AreaCheckUiState.Error -> {

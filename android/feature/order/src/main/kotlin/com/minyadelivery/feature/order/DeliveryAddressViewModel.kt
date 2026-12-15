@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 enum class AddressScreenMode {
     LIST,
@@ -74,6 +75,9 @@ class DeliveryAddressViewModel(
     val uiState: StateFlow<DeliveryAddressUiState> = _uiState.asStateFlow()
 
     private var areaCheckJob: Job? = null
+    private var streetAutoFilled = false
+    private var landmarkAutoFilled = false
+    private var pendingAutoFillFallback = false
 
     init {
         loadAddressesAndService()
@@ -112,6 +116,9 @@ class DeliveryAddressViewModel(
     }
 
     fun onOpenAddNew() {
+        streetAutoFilled = false
+        landmarkAutoFilled = false
+        pendingAutoFillFallback = false
         _uiState.update {
             it.copy(
                 mode = AddressScreenMode.ADD_NEW,
@@ -134,6 +141,13 @@ class DeliveryAddressViewModel(
     }
 
     fun onMapCenterChanged(point: GeoPoint) {
+        val current = _uiState.value
+        val samePoint = abs(point.lat - current.pickedPoint.lat) < 1e-5 &&
+            abs(point.lng - current.pickedPoint.lng) < 1e-5
+        if (samePoint && current.areaCheck !is AreaCheckUiState.Idle && current.areaCheck !is AreaCheckUiState.Error) {
+            return
+        }
+        pendingAutoFillFallback = false
         _uiState.update { it.copy(pickedPoint = point, saveError = null) }
         checkArea(point)
     }
@@ -151,7 +165,7 @@ class DeliveryAddressViewModel(
         _uiState.update { it.copy(isLocating = true, locationNotice = null) }
     }
 
-    fun onLocationResolved(point: GeoPoint?) {
+    fun onLocationResolved(point: GeoPoint?, street: String? = null, landmark: String? = null) {
         if (point == null) {
             _uiState.update {
                 it.copy(
@@ -161,23 +175,44 @@ class DeliveryAddressViewModel(
             }
             return
         }
+        val cleanStreet = street?.trim()?.take(MoneyFormatter.MAX_ADDRESS_FIELD_LENGTH)?.takeIf { it.isNotEmpty() }
+        val cleanLandmark = landmark?.trim()?.take(MoneyFormatter.MAX_ADDRESS_FIELD_LENGTH)?.takeIf { it.isNotEmpty() }
+        pendingAutoFillFallback = cleanStreet == null
+
         _uiState.update { state ->
+            val nextStreet = if (cleanStreet != null && (state.streetInput.isBlank() || streetAutoFilled)) {
+                streetAutoFilled = true
+                cleanStreet
+            } else {
+                state.streetInput
+            }
+            val nextLandmark = if (cleanLandmark != null && (state.landmarkInput.isBlank() || landmarkAutoFilled)) {
+                landmarkAutoFilled = true
+                cleanLandmark
+            } else {
+                state.landmarkInput
+            }
             state.copy(
                 isLocating = false,
                 locationNotice = null,
                 pickedPoint = point,
                 moveToPoint = point,
                 moveRequestKey = state.moveRequestKey + 1,
+                streetInput = nextStreet,
+                landmarkInput = nextLandmark,
             )
         }
         checkArea(point)
     }
 
     fun onStreetChanged(text: String) {
+        streetAutoFilled = false
+        pendingAutoFillFallback = false
         _uiState.update { it.copy(streetInput = text.take(MoneyFormatter.MAX_ADDRESS_FIELD_LENGTH), saveError = null) }
     }
 
     fun onLandmarkChanged(text: String) {
+        landmarkAutoFilled = false
         _uiState.update { it.copy(landmarkInput = text.take(MoneyFormatter.MAX_ADDRESS_FIELD_LENGTH), saveError = null) }
     }
 
@@ -246,7 +281,20 @@ class DeliveryAddressViewModel(
 
                         ServiceAreaCheck.Outside -> AreaCheckUiState.Outside
                     }
-                    _uiState.update { it.copy(areaCheck = mapped) }
+                    _uiState.update { state ->
+                        val fallbackStreet = if (
+                            mapped is AreaCheckUiState.Inside &&
+                            pendingAutoFillFallback &&
+                            (state.streetInput.isBlank() || streetAutoFilled)
+                        ) {
+                            streetAutoFilled = true
+                            pendingAutoFillFallback = false
+                            mapped.zoneName.trim().take(MoneyFormatter.MAX_ADDRESS_FIELD_LENGTH)
+                        } else {
+                            state.streetInput
+                        }
+                        state.copy(areaCheck = mapped, streetInput = fallbackStreet)
+                    }
                 },
                 onFailure = { err ->
                     _uiState.update { it.copy(areaCheck = AreaCheckUiState.Error(err)) }

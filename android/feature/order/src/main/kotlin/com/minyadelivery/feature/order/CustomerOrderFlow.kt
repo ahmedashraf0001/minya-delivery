@@ -76,6 +76,7 @@ fun CustomerOrderFlow(
     supportPhone: String? = null,
     /** Opening hours; null (tests) means always open. */
     appConfigApi: AppConfigApi? = null,
+    allowDebugBypass: Boolean = false,
     /** An order was just sent (the app may ask for notifications then). */
     onOrderSent: () -> Unit = {},
 ) {
@@ -109,7 +110,7 @@ fun CustomerOrderFlow(
     LaunchedEffect(route == OrderRoute.HOME, appConfigApi) {
         if (route == OrderRoute.HOME && appConfigApi != null) appConfigApi.getAppConfig().onSuccess { appConfig = it }
     }
-    val closed = appConfig?.takeIf { !it.openNow }
+    val closed = if (allowDebugBypass) null else appConfig?.takeIf { !it.openNow }
 
     val openRequest: (String?) -> Unit = openRequest@{ hint ->
         if (closed != null) {
@@ -280,6 +281,7 @@ fun CustomerOrderFlow(
                 onBack = {
                     route = addressReturnRoute
                 },
+                allowDebugBypass = allowDebugBypass,
                 modifier = modifier,
             )
         }

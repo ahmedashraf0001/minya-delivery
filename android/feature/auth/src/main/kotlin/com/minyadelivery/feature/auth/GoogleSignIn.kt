@@ -3,21 +3,14 @@ package com.minyadelivery.feature.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import android.util.Log
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -34,13 +27,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.minyadelivery.core.designsystem.components.GoogleMark
 import com.minyadelivery.core.designsystem.components.MessageTone
+import com.minyadelivery.core.designsystem.components.NumberedSteps
 import com.minyadelivery.core.designsystem.components.PrimaryButton
+import com.minyadelivery.core.designsystem.components.SceneOrderTiles
+import com.minyadelivery.core.designsystem.components.SceneRider
+import com.minyadelivery.core.designsystem.components.SceneRoad
+import com.minyadelivery.core.designsystem.components.SetupField
+import com.minyadelivery.core.designsystem.components.SetupFinePrint
+import com.minyadelivery.core.designsystem.components.SetupScreen
 import com.minyadelivery.core.designsystem.components.StatusMessageBanner
-import com.minyadelivery.core.designsystem.components.YellowHeaderField
-import com.minyadelivery.core.designsystem.components.riseIn
-import com.minyadelivery.core.designsystem.theme.MinyaSpacing
-import com.minyadelivery.core.designsystem.theme.MinyaTheme
 import com.minyadelivery.core.domain.AuthError
 import com.minyadelivery.core.domain.AuthRepository
 import com.minyadelivery.core.domain.UserRole
@@ -100,6 +97,10 @@ class CredentialManagerGoogleIdSource(private val serverClientId: String) : Goog
     }
 }
 
+/** The privacy page served by the API's own host, or null when no API address is set. */
+fun privacyUrl(apiBaseUrl: String): String? =
+    apiBaseUrl.trim().trimEnd('/').takeIf { it.startsWith("http") }?.let { "$it/privacy" }
+
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -128,48 +129,61 @@ class GoogleSignInViewModel(private val authRepository: AuthRepository) : ViewMo
     }
 }
 
-/** The first screen: one button, "continue with Google". */
+/**
+ * The first screen (design/setup): what the app does on the yellow field over the riding scene, how it works in three
+ * steps, and one button, "continue with Google". An error takes the place of the steps.
+ */
 @Composable
 fun GoogleSignInScreen(
     viewModel: GoogleSignInViewModel,
     expectedRole: UserRole,
     badgeText: String,
+    title: String,
     subtitle: String,
+    steps: List<Pair<String, String>>,
+    finePrint: String,
     idSource: GoogleIdSource,
     modifier: Modifier = Modifier,
+    privacyUrl: String? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val colors = MinyaTheme.colors
-    Column(
-        modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .navigationBarsPadding(),
-    ) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            YellowHeaderField(
-                badgeText = badgeText,
-                title = stringResource(R.string.auth_google_title),
-                titleStyle = MinyaTheme.typography.screenQuestion,
-                showRider = true,
-            )
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s16),
-                verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
-            ) {
-                Text(subtitle, style = MinyaTheme.typography.body, color = colors.ink2, modifier = Modifier.riseIn(0))
-                state.error?.let { AuthErrorMessage(it, expectedRole, Modifier.testTag("auth_status_banner")) }
+    SetupScreen(
+        field = {
+            SetupField(badge = badgeText, title = title, subtitle = subtitle, sceneHeight = 180.dp) {
+                SceneOrderTiles(courier = expectedRole == UserRole.COURIER)
+                SceneRoad()
+                SceneRider(position = 0.5f, width = 196.dp)
             }
-        }
+        },
+        title = null,
+        body = null,
+        modifier = modifier,
+        content = {
+            val error = state.error
+            if (error != null) {
+                AuthErrorMessage(error, expectedRole, Modifier.testTag("auth_status_banner"))
+            } else {
+                NumberedSteps(steps)
+            }
+        },
+    ) {
         PrimaryButton(
-            text = stringResource(R.string.auth_google_button),
+            text = stringResource(if (state.busy) R.string.auth_google_busy else R.string.auth_google_button),
             onClick = { viewModel.signIn { idSource.request(context) } },
             loading = state.busy,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(MinyaSpacing.screenMargin)
-                .testTag("auth_google_button"),
+            leading = { GoogleMark() },
+            modifier = Modifier.fillMaxWidth().testTag("auth_google_button"),
+        )
+        SetupFinePrint(
+            text = finePrint,
+            link = privacyUrl?.let { stringResource(R.string.auth_privacy) },
+            onLink = privacyUrl?.let { url ->
+                {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    Unit
+                }
+            },
         )
     }
 }

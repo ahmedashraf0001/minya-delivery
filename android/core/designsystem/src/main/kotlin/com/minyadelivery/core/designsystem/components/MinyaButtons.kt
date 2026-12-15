@@ -43,6 +43,8 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
+    /** Drawn before the text when not loading, e.g. Google's mark. */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val colors = MinyaTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -99,6 +101,8 @@ fun PrimaryButton(
                         color = colors.onPrimary,
                         strokeWidth = 2.5.dp,
                     )
+                } else {
+                    leading?.invoke()
                 }
                 Text(
                     text = text,

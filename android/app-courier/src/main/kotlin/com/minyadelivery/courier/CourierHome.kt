@@ -12,7 +12,11 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import com.minyadelivery.core.designsystem.components.MessageScreen
+import com.minyadelivery.core.designsystem.components.SceneRider
+import com.minyadelivery.core.designsystem.components.SceneRoad
+import com.minyadelivery.core.designsystem.components.SceneSpot
+import com.minyadelivery.core.designsystem.components.SetupMessageScreen
+import androidx.compose.ui.unit.dp
 import com.minyadelivery.core.designsystem.components.Spot
 import android.Manifest
 import android.os.Build
@@ -110,8 +114,12 @@ fun CourierHome(container: CourierAppDependencies, homeViewModel: CourierHomeVie
 
     if (explainBattery) {
         BackHandler { explainBattery = false }
-        MessageScreen(
-            spot = Spot.BATTERY,
+        SetupMessageScreen(
+            scene = {
+                SceneSpot(Spot.BATTERY)
+                SceneRoad()
+                SceneRider(position = 1f, width = 120.dp)
+            },
             title = stringResource(R.string.courier_battery_title),
             body = stringResource(R.string.courier_battery_body),
             action = stringResource(R.string.courier_battery_allow),
@@ -126,7 +134,6 @@ fun CourierHome(container: CourierAppDependencies, homeViewModel: CourierHomeVie
                 explainBattery = false
                 proceed()
             },
-            centered = false,
             modifier = Modifier.testTag("battery_why"),
         )
         return
