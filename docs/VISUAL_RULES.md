@@ -22,6 +22,7 @@ No colour literals outside the token files. The phones have a night theme (below
 | `red` | `#B91C1C` | errors, decline, price above budget |
 
 - At most one yellow field per screen: the header of Home, the request steps, the courier's offer and arrival, and the first-run setup.
+- The rest of the app follows the same look (approved 2026-12-15, `design/v6`; findings in `.agents/runs/ui-review/REVIEW.md`): three bottom tabs اطلب / طلباتي / حسابي (hidden inside the request, address and full-screen tracking), the bell alone on the yellow field, a running order first on home, a scene per order state and per request step, one question and one main action per screen, details folded. The mockup's small visual bugs are not part of the design.
 - First-run setup (approved 2026-12-15, `design/setup`): introduction, Google sign-in, phone number, WhatsApp code, "confirmed", and the permission explanations share one look: a yellow field with a living scene standing on a road, the rider riding further along it as setup goes on; then the question and the button. Pieces in `core/designsystem/components/SetupScene.kt`.
 - Primary button: ink with white text. Chosen option: teal with white text and a tick. Decline: paper with red text.
 - Text on yellow is ink. Yellow is never text on a light ground.
@@ -61,7 +62,7 @@ Approved 2026-12-12: the apps should feel fluid. Tokens in `MinyaMotion`, pieces
 
 Alexandria, 400 to 700. Western digits, tabular for prices, times and distances. Prices read `145 ج.م`.
 
-Phone sizes: 36 home question, 28 screen question, 40 to 52 the one large number, 20 titles and buttons, 16 body, 14 secondary, 11 only for map attribution. Line height at least 1.5 for body text; descenders are never clipped.
+Phone sizes (smaller since 2026-12-15, owner: "not so big"): 28 home question, 24 screen question, 36 the one large number (44 only for the splash name), 18 titles and buttons, 16 body, 14 secondary, 11 only for map attribution. No literal sizes in screens: use the typography tokens. Line height at least 1.5 for body text; descenders are never clipped.
 
 ## Shape and space
 

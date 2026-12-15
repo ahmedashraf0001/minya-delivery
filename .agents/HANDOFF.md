@@ -22,7 +22,7 @@
 - WhatsApp reply links to `/app/open/<app>` (App Link; Worker secret `ANDROID_CERT_SHA256` holds the DEBUG keystore fingerprint only: add the release fingerprint before Play). Android cannot reopen an app by itself from the background; the link is one tap.
 - `app.profiles.tester` lets an account order outside hours; the owner's account is a tester in production. Debug builds also skip the closed screen.
 - Both apps installed on the owner's phone (Samsung A56, adb wireless `192.168.1.14:36095`, port changes on reconnect).
-- Running: UI review of all screens + splash (`.agents/runs/ui-review/REVIEW.md`), then a mockup for the owner.
+- UI review done (`.agents/runs/ui-review/REVIEW.md`); mockup `design/v6` APPROVED by the owner (its small visual bugs are not the design). Type scale made smaller (28/24/36/18/16/14) in `MinyaTypography`. Implementation queued as UI-v6-1..4 in `.agents/queue.txt`; each phase: build, look.sh shots day/night/largest font, install on the owner's phone, commit.
 
 ## Next
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.
