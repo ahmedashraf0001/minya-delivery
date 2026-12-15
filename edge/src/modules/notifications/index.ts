@@ -19,6 +19,8 @@ export { PostgrestOutboxStore } from "./adapters/postgrest-outbox-store.js";
 export type {
   DeviceTokenRecord,
   DeviceTokenStore,
+  NotificationRow,
+  NotificationStore,
   OrphanPhotoCleaner,
   OutboxDispatch,
   OutboxRow,
@@ -77,6 +79,7 @@ function buildRelayDeps(env: Env) {
     publisher,
     pushSender,
     deviceTokenStore: store,
+    notificationStore: store,
     orphanPhotoCleaner,
   };
 }

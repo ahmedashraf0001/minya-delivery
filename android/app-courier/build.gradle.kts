@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
@@ -43,6 +44,8 @@ android {
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${configProp("MINYA_SUPABASE_PUBLISHABLE_KEY")}\"")
         buildConfigField("String", "ADMIN_PHONE", "\"${configProp("MINYA_ADMIN_PHONE")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${configProp("MINYA_GOOGLE_WEB_CLIENT_ID")}\"")
+        // App Links: the host of the API (the WhatsApp reply links there).
+        manifestPlaceholders["appLinkHost"] = runCatching { URI(configProp("MINYA_API_BASE_URL")).host }.getOrNull() ?: "localhost"
     }
 
     buildTypes {

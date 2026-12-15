@@ -130,6 +130,8 @@ describe("W5 Notifications: outbox parsing, relay isolation, push adapters", () 
       frame: { t: "evt", id: "evt-1", o: "ord-1", v: 4, k: "accept_offer" },
       customerId: "cust-1",
       courierIds: ["cour-1"],
+      actorRole: "courier",
+      courierId: "cour-1",
     });
     expect(Object.keys(accepted!.frame).sort()).toEqual(["id", "k", "o", "t", "v"]);
 
@@ -341,8 +343,63 @@ describe("W5 Notifications: outbox parsing, relay isolation, push adapters", () 
       deviceTokenStore,
     });
     expect(res).toEqual({ claimed: 1, delivered: 1, failed: 0 });
-    expect(deviceTokenStore.getActiveTokensForUsers).toHaveBeenCalledWith(["cust-1", "cour-1"]);
+    // accept_offer is the courier's own doing: only the customer is told, with words the phone shows.
+    expect(deviceTokenStore.getActiveTokensForUsers).toHaveBeenCalledWith(["cust-1"]);
     expect(disabled).toEqual([["tok-dead"]]);
+    const sent = fetchMock.mock.calls
+      .filter(([input]) => String(input).includes("messages:send"))
+      .map(([, init]) => JSON.parse(String(init?.body)) as { message?: { notification?: { title: string } } });
+    expect(sent[0]?.message?.notification?.title).toBe("مندوب قبل طلبك");
+  });
+
+  it("records the inbox and sends couriers the raw offer only", async () => {
+    const recorded: unknown[] = [];
+    const sends: { deviceTokens: string[]; notices?: { token: string; title: string }[] }[] = [];
+    const store: OutboxStore = {
+      claimOutbox: vi.fn(async () => [
+        makeOutboxRow({
+          id: "ob-o",
+          event_id: "e-o",
+          payload: {
+            event_id: "e-o", order_id: "ord-1", city_id: "city-1", action: "offer", version: 3,
+            actor_id: "adm-1", actor_role: "admin", customer_id: "cust-1", courier_id: "cour-1",
+          },
+        }),
+        makeOutboxRow({
+          id: "ob-c",
+          event_id: "e-c",
+          payload: {
+            event_id: "e-c", order_id: "ord-1", city_id: "city-1", action: "cancel", version: 4,
+            actor_id: "adm-1", actor_role: "admin", customer_id: "cust-1", courier_id: "cour-1",
+          },
+        }),
+      ]),
+      markDelivered: vi.fn(async () => 1),
+      failOutbox: vi.fn(async () => 1),
+      expireOffers: vi.fn(async () => 0),
+    };
+    await relayOutboxUseCase(
+      {
+        store,
+        publisher: { publishEvent: vi.fn(async () => {}) },
+        pushSender: { send: vi.fn(async (m) => void sends.push(m)) },
+        deviceTokenStore: {
+          getActiveTokensForUsers: vi.fn(async (ids: string[]) =>
+            ids.map((id) => ({ user_id: id, platform: "android" as const, token: `tok-${id}` }))),
+          disableTokens: vi.fn(async () => 0),
+        },
+        notificationStore: { recordNotifications: vi.fn(async (rows) => (recorded.push(...rows), rows.length)) },
+      },
+      50,
+      { concurrency: 1 },
+    );
+    const offer = sends.find((s) => s.deviceTokens.length > 0)!;
+    expect(offer.deviceTokens).toEqual(["tok-cour-1"]);
+    expect(offer.notices).toEqual([]);
+    const cancel = sends.find((s) => (s.notices?.length ?? 0) > 0)!;
+    expect(cancel.notices!.map((n) => n.token).sort()).toEqual(["tok-cour-1", "tok-cust-1"]);
+    expect(recorded).toHaveLength(2);
+    expect(recorded).toContainEqual(expect.objectContaining({ user_id: "cust-1", action: "cancel", title: "الإدارة لغت طلبك" }));
   });
 
   it("G8: several commands at once coalesce into one relay run, not one each", async () => {

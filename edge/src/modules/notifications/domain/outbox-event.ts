@@ -23,6 +23,9 @@ export interface OutboxDispatch {
   frame: OutboxEvtFrame;
   customerId?: string;
   courierIds: string[];
+  actorRole?: string;
+  /** The courier on the order after the change, if any. */
+  courierId?: string;
 }
 
 const CUSTOMER_HIDDEN_ACTIONS = new Set([
@@ -78,5 +81,7 @@ export function parseOutboxDispatch(row: OutboxRow): OutboxDispatch | null {
     },
     ...(customerId ? { customerId } : {}),
     courierIds: Array.from(courierSet),
+    ...(p.actor_role ? { actorRole: p.actor_role } : {}),
+    ...(p.courier_id ? { courierId: p.courier_id } : {}),
   };
 }

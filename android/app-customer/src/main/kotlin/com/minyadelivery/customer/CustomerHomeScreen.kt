@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Box
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -42,6 +43,8 @@ fun CustomerHomeScreen(
     onThemeChange: (ThemeChoice) -> Unit = {},
     appConfigApi: AppConfigApi? = null,
     prefs: AppPrefs? = null,
+    openOrderId: String? = null,
+    onOpenOrderHandled: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var askNotifications by remember { mutableStateOf(false) }
@@ -49,6 +52,10 @@ fun CustomerHomeScreen(
     val needsPermission = {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    }
+    // Part of setup: right after signing in, why we would like to notify, then the phone's own question.
+    LaunchedEffect(Unit) {
+        if (prefs != null && !prefs.notificationsAsked && needsPermission()) askNotifications = true
     }
     Box(modifier) {
     CustomerOrderFlow(
@@ -63,11 +70,16 @@ fun CustomerHomeScreen(
         orderLive = orderLive,
         town = town,
         draftStore = draftStore,
+        openOrderId = openOrderId,
+        onOpenOrderHandled = onOpenOrderHandled,
+        // Said "later" during setup: one more time after the first order.
         onOrderSent = {
-            if (prefs != null && !prefs.notificationsAsked && needsPermission()) askNotifications = true
+            if (prefs != null && !prefs.notificationsAskedAfterOrder && needsPermission()) {
+                prefs.notificationsAskedAfterOrder = true
+                askNotifications = true
+            }
         },
     )
-    // After the first order: why we ask, then the phone's own question. Asked once.
     if (askNotifications) {
         SetupMessageScreen(
             scene = {

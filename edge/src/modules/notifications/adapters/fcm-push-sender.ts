@@ -8,6 +8,8 @@ const encoder = new TextEncoder();
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const FCM_TIMEOUT_MS = 5_000;
+/** The Android channel both apps create for order updates. */
+const ORDERS_CHANNEL = "orders";
 
 export interface FcmConfig {
   projectId: string;
@@ -72,7 +74,8 @@ export class FcmPushSender implements PushSender {
   ) {}
 
   async send(message: PushMessage): Promise<PushSendResult> {
-    if (message.deviceTokens.length === 0) {
+    const notices = message.notices ?? [];
+    if (message.deviceTokens.length === 0 && notices.length === 0) {
       return { unregisteredTokens: [] };
     }
 
@@ -90,29 +93,43 @@ export class FcmPushSender implements PushSender {
     };
 
     const unregisteredTokens: string[] = [];
-
-    for (const token of message.deviceTokens) {
+    const post = async (token: string, body: unknown): Promise<void> => {
       const resp = await this.fetchImpl(url, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${accessToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          message: {
-            token,
-            data,
-            // Data-only messages wake the app at once only with high priority; offers last seconds.
-            android: { priority: "high", ttl: "60s" },
-          },
-        }),
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(FCM_TIMEOUT_MS),
       });
       if (!resp.ok) {
         if (await isUnregisteredFcmResponse(resp)) {
           unregisteredTokens.push(token);
+        } else {
+          console.warn(JSON.stringify({ level: "warn", event: "fcm_send_failed", status: resp.status }));
         }
       }
+    };
+
+    for (const token of message.deviceTokens) {
+      // Data-only messages wake the app at once only with high priority; offers last seconds.
+      await post(token, { message: { token, data, android: { priority: "high", ttl: "60s" } } });
+    }
+    for (const notice of notices) {
+      // Shown by the phone itself, even with the app closed; one per order, the newest replacing the last.
+      await post(notice.token, {
+        message: {
+          token: notice.token,
+          notification: { title: notice.title, body: notice.body },
+          data,
+          android: {
+            priority: "high",
+            ttl: "3600s",
+            notification: { channel_id: ORDERS_CHANNEL, tag: message.frame.o },
+          },
+        },
+      });
     }
 
     return { unregisteredTokens };

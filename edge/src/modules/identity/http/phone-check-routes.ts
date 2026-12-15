@@ -73,6 +73,42 @@ export async function handleStartPhoneCheck(
   );
 }
 
+const APP_PACKAGES = { customer: "com.minyadelivery.customer", courier: "com.minyadelivery.courier" } as const;
+
+/**
+ * GET /.well-known/assetlinks.json: lets Android open /app/open/* links straight in the apps.
+ * ANDROID_CERT_SHA256 holds the signing certificates' SHA-256 fingerprints, comma separated.
+ */
+export function handleAssetLinks(env: Env): Response {
+  const fingerprints = (env.ANDROID_CERT_SHA256 ?? "")
+    .split(",")
+    .map((f) => f.trim().toUpperCase())
+    .filter((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f));
+  const body = Object.values(APP_PACKAGES).map((pkg) => ({
+    relation: ["delegate_permission/common.handle_all_urls"],
+    target: { namespace: "android_app", package_name: pkg, sha256_cert_fingerprints: fingerprints },
+  }));
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" },
+  });
+}
+
+/**
+ * GET /app/open/customer|courier: reached only when the phone did not hand the link to the app (app not installed or
+ * links not verified yet). The page offers a button that opens the app by its package.
+ */
+export function handleAppOpenPage(which: string): Response {
+  const pkg = which === "courier" ? APP_PACKAGES.courier : APP_PACKAGES.customer;
+  const intent = `intent://open#Intent;scheme=minya;package=${pkg};end`;
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مشوار</title></head>`
+    + `<body style="font-family:sans-serif;background:#FAF8F2;color:#14171C;margin:0;padding:48px 24px;text-align:center">`
+    + `<h1 style="font-size:24px">رقمك اتأكد</h1><p style="font-size:16px;color:#3D464E">ارجع للتطبيق وكمّل.</p>`
+    + `<a href="${intent}" style="display:block;background:#14171C;color:#fff;text-decoration:none;border-radius:16px;padding:16px;font-size:20px;margin-top:32px">افتح مشوار</a>`
+    + `</body></html>`;
+  return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
 const encoder = new TextEncoder();
 
 function timingSafeEqualHex(a: string, b: string): boolean {
@@ -138,7 +174,7 @@ export async function handleWhatsAppWebhook(request: Request, env: Env, correlat
         logServerError(correlationId, null, resp.status);
         continue;
       }
-      const result = (await resp.json().catch(() => null)) as { matched?: boolean; reason?: string } | null;
+      const result = (await resp.json().catch(() => null)) as { matched?: boolean; reason?: string; role?: string } | null;
       console.log(
         JSON.stringify({
           level: "info",
@@ -148,7 +184,7 @@ export async function handleWhatsAppWebhook(request: Request, env: Env, correlat
           reason: result?.reason ?? null,
         }),
       );
-      if (result?.matched) await replyConfirmed(env, m.from);
+      if (result?.matched) await replyConfirmed(env, m.from, appOpenLink(new URL(request.url).origin, result.role));
     } catch {
       logServerError(correlationId, null, null);
     }
@@ -156,7 +192,12 @@ export async function handleWhatsAppWebhook(request: Request, env: Env, correlat
   return new Response(null, { status: 200 });
 }
 
-async function replyConfirmed(env: Env, to: string): Promise<void> {
+/** The link in the WhatsApp reply: an Android App Link that opens the person's app in one tap. */
+export function appOpenLink(origin: string, role: string | undefined): string {
+  return `${origin}/app/open/${role === "courier" ? "courier" : "customer"}`;
+}
+
+async function replyConfirmed(env: Env, to: string, link: string): Promise<void> {
   if (!env.WHATSAPP_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID) return;
   const resp = await fetch(`https://graph.facebook.com/v23.0/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
     method: "POST",
@@ -165,7 +206,7 @@ async function replyConfirmed(env: Env, to: string): Promise<void> {
       messaging_product: "whatsapp",
       to,
       type: "text",
-      text: { body: "تم تأكيد رقمك ✅ ارجع للتطبيق وكمّل." },
+      text: { preview_url: false, body: `تم تأكيد رقمك. ارجع لمشوار من هنا:\n${link}` },
     }),
   }).catch(() => null);
   if (resp && !resp.ok) {

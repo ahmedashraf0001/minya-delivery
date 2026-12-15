@@ -371,7 +371,25 @@ interface OrderApi {
 
     /** Deletes the signed-in customer's account (refused while an order is open). */
     suspend fun deleteAccount(): Result<Unit> = Result.failure(UnsupportedOperationException())
+
+    /** The notifications inbox, newest first. Fakes keep the empty default. */
+    suspend fun listNotifications(): Result<NotificationsPage> = Result.success(NotificationsPage(0, emptyList()))
+
+    /** Marks every notification read. */
+    suspend fun readNotifications(): Result<Unit> = Result.success(Unit)
 }
+
+/** One line of the notifications list: what happened to which order, and when. */
+data class AppNotification(
+    val id: String,
+    val orderId: String?,
+    val title: String,
+    val body: String,
+    val createdAtEpochMs: Long,
+    val read: Boolean,
+)
+
+data class NotificationsPage(val unread: Int, val items: List<AppNotification>)
 
 object MoneyFormatter {
     const val BUDGET_STEP_PIASTRES: Long = 500L

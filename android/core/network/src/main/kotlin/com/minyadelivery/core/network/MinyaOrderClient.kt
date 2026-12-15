@@ -1,6 +1,8 @@
 package com.minyadelivery.core.network
 
 import com.minyadelivery.core.domain.OrderRating
+import com.minyadelivery.core.domain.AppNotification
+import com.minyadelivery.core.domain.NotificationsPage
 import com.minyadelivery.core.domain.RatingTag
 import com.minyadelivery.core.domain.ApiError
 import com.minyadelivery.core.domain.CreateAddressRequest
@@ -47,6 +49,22 @@ private data class RatingDto(val stars: Int, val tags: List<String> = emptyList(
 
 @Serializable
 private data class RatingResponseDto(val rating: RatingDto? = null)
+
+@Serializable
+private data class NotificationDto(
+    val id: String,
+    @SerialName("order_id") val orderId: String? = null,
+    val title: String,
+    val body: String,
+    @SerialName("created_at") val createdAt: String,
+    val read: Boolean = false,
+)
+
+@Serializable
+private data class NotificationsResponseDto(val unread: Int = 0, val items: List<NotificationDto> = emptyList())
+
+private fun isoToEpochMs(iso: String): Long =
+    runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrDefault(0L)
 
 @Serializable
 private data class ServiceInfoDto(
@@ -264,6 +282,17 @@ class MinyaOrderClient(
         }
 
     override suspend fun deleteAccount(): Result<Unit> = apiClient.delete("/v1/me").map { }
+
+    override suspend fun listNotifications(): Result<NotificationsPage> =
+        apiClient.get("/v1/notifications").mapCatching { body ->
+            val dto = decodeOrFail<NotificationsResponseDto>(body)
+            NotificationsPage(
+                unread = dto.unread,
+                items = dto.items.map { AppNotification(it.id, it.orderId, it.title, it.body, isoToEpochMs(it.createdAt), it.read) },
+            )
+        }
+
+    override suspend fun readNotifications(): Result<Unit> = apiClient.post("/v1/notifications/read", "{}").map { }
 
     override suspend fun getService(): Result<ServiceInfo> =
         apiClient.get("/v1/service").mapCatching { body ->

@@ -61,6 +61,7 @@ private enum class OrderRoute(val depth: Int) {
     MY_ORDERS(1),
     ORDER_DETAIL(2),
     ACCOUNT(1),
+    NOTIFICATIONS(1),
 }
 
 @Composable
@@ -79,6 +80,9 @@ fun CustomerOrderFlow(
     allowDebugBypass: Boolean = false,
     /** An order was just sent (the app may ask for notifications then). */
     onOrderSent: () -> Unit = {},
+    /** An order to open now (a tapped notification); [onOpenOrderHandled] is called once it is shown. */
+    openOrderId: String? = null,
+    onOpenOrderHandled: () -> Unit = {},
 ) {
     val resources = LocalResources.current
     var route by rememberSaveable { mutableStateOf(OrderRoute.HOME) }
@@ -111,6 +115,20 @@ fun CustomerOrderFlow(
         if (route == OrderRoute.HOME && appConfigApi != null) appConfigApi.getAppConfig().onSuccess { appConfig = it }
     }
     val closed = if (allowDebugBypass) null else appConfig?.takeIf { !it.openNow }
+
+    // Unread notifications for the bell, read again whenever home shows.
+    var unreadNotifications by remember { mutableIntStateOf(0) }
+    LaunchedEffect(route == OrderRoute.HOME) {
+        if (route == OrderRoute.HOME) orderApi.listNotifications().onSuccess { unreadNotifications = it.unread }
+    }
+    LaunchedEffect(openOrderId) {
+        val id = openOrderId ?: return@LaunchedEffect
+        activeOrderId = id
+        detailNotice = null
+        detailReturnRoute = OrderRoute.HOME
+        route = OrderRoute.ORDER_DETAIL
+        onOpenOrderHandled()
+    }
 
     val openRequest: (String?) -> Unit = openRequest@{ hint ->
         if (closed != null) {
@@ -192,7 +210,33 @@ fun CustomerOrderFlow(
                 },
                 onOrderAgain = startReorderFromSummary,
                 onOpenAccount = { route = OrderRoute.ACCOUNT },
+                unreadNotifications = unreadNotifications,
+                onOpenNotifications = { route = OrderRoute.NOTIFICATIONS },
                 closedNotice = closed?.let { c -> spokenOpening(resources, c)?.let { resources.getString(R.string.closed_card, it) } ?: resources.getString(R.string.closed_title) },
+                modifier = modifier,
+            )
+        }
+
+        OrderRoute.NOTIFICATIONS -> {
+            val notificationsVm: NotificationsViewModel = viewModel(
+                key = "notifications",
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T = NotificationsViewModel(orderApi) as T
+                },
+            )
+            NotificationsScreen(
+                viewModel = notificationsVm,
+                onBack = {
+                    unreadNotifications = 0
+                    route = OrderRoute.HOME
+                },
+                onOpenOrder = { id ->
+                    activeOrderId = id
+                    detailNotice = null
+                    detailReturnRoute = OrderRoute.NOTIFICATIONS
+                    route = OrderRoute.ORDER_DETAIL
+                },
                 modifier = modifier,
             )
         }

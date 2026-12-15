@@ -4,6 +4,10 @@
     <string name="town_name">منيا القمح</string>
     <string name="courier_auth_google_subtitle">ادخل بالحساب اللي الإدارة فعّلته.</string>
     <string name="courier_auth_google_title">ابدأ ورديتك</string>
+    <string name="courier_orders_channel">تحديثات الطلبات</string>
+    <string name="courier_notify_title">الطلبات بترن عندك</string>
+    <string name="courier_notify_body">لما يجيلك طلب والتطبيق مقفول، بيرن الموبايل وتشوفه في ثواني. ولو الطلب اتلغى هنقولك.</string>
+    <string name="courier_notify_allow">شغّل الإشعارات</string>
     <string name="courier_auth_step_1_title">افتح الوردية</string>
     <string name="courier_auth_step_1_body">الطلبات القريبة منك هتوصلك لوحدها.</string>
     <string name="courier_auth_step_2_title">اشتري وصوّر الفاتورة</string>

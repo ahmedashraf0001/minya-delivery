@@ -67,5 +67,11 @@ class CourierApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = CourierAppContainer(this)
+        // The server's pushes about orders (cancelled, price approved) name this channel.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(
+                android.app.NotificationChannel("orders", getString(R.string.courier_orders_channel), android.app.NotificationManager.IMPORTANCE_HIGH),
+            )
+        }
     }
 }

@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Notifications inbox -->
+    <string name="notifications_title">الإشعارات</string>
+    <string name="notifications_loading">بنجيب الإشعارات…</string>
+    <string name="notifications_retry">جرّب تاني</string>
+    <string name="notifications_empty_title">مفيش إشعارات لسه</string>
+    <string name="notifications_empty_body">كل اللي بيحصل في طلباتك هيظهر هنا.</string>
+    <string name="notifications_new">جديد</string>
+    <string name="notifications_open">الإشعارات</string>
+    <string name="notifications_open_unread">الإشعارات، فيه %1$d جديد</string>
     <!-- Shared -->
     <string name="order_retry">إعادة المحاولة</string>
     <string name="order_again">اطلب تاني</string>

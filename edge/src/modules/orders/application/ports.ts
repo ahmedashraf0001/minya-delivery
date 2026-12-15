@@ -75,6 +75,9 @@ export interface OrderRepository {
   deleteMyAccount(accessToken: string): Promise<unknown>;
   registerDevice(accessToken: string, platform: string, token: string): Promise<unknown>;
   unregisterDevice(accessToken: string, token: string): Promise<unknown>;
+  /** The signed-in person's notifications inbox. */
+  listNotifications?(accessToken: string): Promise<unknown>;
+  readNotifications?(accessToken: string): Promise<unknown>;
   /** Called with the service key: what an app needs before sign-in. */
   getAppConfig(serviceKey: string): Promise<unknown>;
 }

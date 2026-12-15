@@ -183,6 +183,14 @@ export class PostgrestOrderRepository implements OrderRepository {
     return this.callRpc(accessToken, "unregister_device_token", { p_token: token });
   }
 
+  async listNotifications(accessToken: string): Promise<unknown> {
+    return this.callRpc(accessToken, "my_notifications", { p_limit: 50 });
+  }
+
+  async readNotifications(accessToken: string): Promise<unknown> {
+    return this.callRpc(accessToken, "read_my_notifications", {});
+  }
+
   async getAppConfig(serviceKey: string): Promise<unknown> {
     return this.callRpc(serviceKey, "app_config", {});
   }

@@ -112,6 +112,41 @@ fun CourierHome(container: CourierAppDependencies, homeViewModel: CourierHomeVie
         onDispose { lifecycle.removeObserver(observer) }
     }
 
+    // Offers ring as notifications: ask once, at the start, not hidden behind the location question.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var explainNotifications by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !prefs.getBoolean("notifications_asked", false) &&
+                androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    if (explainNotifications) {
+        val done = {
+            prefs.edit().putBoolean("notifications_asked", true).apply()
+            explainNotifications = false
+        }
+        BackHandler { done() }
+        SetupMessageScreen(
+            scene = {
+                SceneSpot(Spot.BELL)
+                SceneRoad(moving = false)
+            },
+            title = stringResource(R.string.courier_notify_title),
+            body = stringResource(R.string.courier_notify_body),
+            action = stringResource(R.string.courier_notify_allow),
+            onAction = {
+                done()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            },
+            secondary = stringResource(R.string.courier_battery_later),
+            onSecondary = done,
+            modifier = Modifier.testTag("notify_why"),
+        )
+        return
+    }
+
     if (explainBattery) {
         BackHandler { explainBattery = false }
         SetupMessageScreen(

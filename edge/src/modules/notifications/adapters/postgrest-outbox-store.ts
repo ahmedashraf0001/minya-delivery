@@ -1,13 +1,15 @@
 import type {
   DeviceTokenRecord,
   DeviceTokenStore,
+  NotificationRow,
+  NotificationStore,
   OutboxRow,
   OutboxStore,
 } from "../application/ports.js";
 
 const DB_TIMEOUT_MS = 5_000;
 
-export class PostgrestOutboxStore implements OutboxStore, DeviceTokenStore {
+export class PostgrestOutboxStore implements OutboxStore, DeviceTokenStore, NotificationStore {
   private readonly restBase: string;
 
   constructor(
@@ -55,6 +57,17 @@ export class PostgrestOutboxStore implements OutboxStore, DeviceTokenStore {
 
   async pruneDisabledTokens(): Promise<number> {
     const res = await this.rpc("prune_disabled_device_tokens", {});
+    return typeof res === "number" ? res : 0;
+  }
+
+  async recordNotifications(rows: NotificationRow[]): Promise<number> {
+    if (rows.length === 0) return 0;
+    const res = await this.rpc("record_notifications", { p_rows: rows });
+    return typeof res === "number" ? res : 0;
+  }
+
+  async pruneOldNotifications(): Promise<number> {
+    const res = await this.rpc("prune_old_notifications", {});
     return typeof res === "number" ? res : 0;
   }
 

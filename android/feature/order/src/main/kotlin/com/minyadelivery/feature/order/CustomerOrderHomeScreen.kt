@@ -46,6 +46,8 @@ import com.minyadelivery.core.designsystem.components.StateBadge
 import com.minyadelivery.core.designsystem.components.StatusMessageBanner
 import com.minyadelivery.core.designsystem.components.TealSoftButton
 import com.minyadelivery.core.designsystem.components.YellowHeaderField
+import com.minyadelivery.core.designsystem.components.BellButton
+import com.minyadelivery.core.designsystem.components.BellButton
 import com.minyadelivery.core.designsystem.theme.MinyaRadii
 import com.minyadelivery.core.designsystem.theme.MinyaSpacing
 import com.minyadelivery.core.designsystem.theme.MinyaTheme
@@ -98,6 +100,8 @@ fun CustomerOrderHomeScreen(
     onOrderAgain: (OrderSummary) -> Unit,
     modifier: Modifier = Modifier,
     closedNotice: String? = null,
+    unreadNotifications: Int = 0,
+    onOpenNotifications: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     CustomerOrderHomeContent(
@@ -111,6 +115,8 @@ fun CustomerOrderHomeScreen(
         onRetry = viewModel::refresh,
         onOpenAccount = onOpenAccount,
         closedNotice = closedNotice,
+        unreadNotifications = unreadNotifications,
+        onOpenNotifications = onOpenNotifications,
         modifier = modifier,
     )
 }
@@ -129,6 +135,8 @@ fun CustomerOrderHomeContent(
     modifier: Modifier = Modifier,
     /** The closed card text (string closed_card) while outside the opening hours. */
     closedNotice: String? = null,
+    unreadNotifications: Int = 0,
+    onOpenNotifications: (() -> Unit)? = null,
 ) {
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
@@ -155,6 +163,16 @@ fun CustomerOrderHomeContent(
             trailingActionText = stringResource(R.string.order_my_orders_title),
             onTrailingActionClick = onOpenMyOrders,
             trailingActionModifier = Modifier.testTag("home_my_orders_button"),
+            endAction = onOpenNotifications?.let { open ->
+                {
+                    BellButton(
+                        unread = unreadNotifications,
+                        label = if (unreadNotifications > 0) stringResource(R.string.notifications_open_unread, unreadNotifications) else stringResource(R.string.notifications_open),
+                        onClick = open,
+                        modifier = Modifier.testTag("home_notifications_button"),
+                    )
+                }
+            },
         )
 
         Column(

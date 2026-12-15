@@ -67,5 +67,15 @@ class CustomerApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = CustomerAppContainer(this)
+        // The server's pushes name this channel; it must exist before the first one arrives.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(
+                android.app.NotificationChannel(
+                    com.minyadelivery.customer.push.CustomerPushService.CHANNEL,
+                    getString(R.string.push_channel_orders),
+                    android.app.NotificationManager.IMPORTANCE_HIGH,
+                ),
+            )
+        }
     }
 }

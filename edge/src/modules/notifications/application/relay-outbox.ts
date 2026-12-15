@@ -1,6 +1,8 @@
+import { courierNotice, customerNotice, type NoticeCopy } from "../domain/notification-copy.js";
 import { parseOutboxDispatch, type OutboxDispatch } from "../domain/outbox-event.js";
 import type {
   DeviceTokenStore,
+  NotificationStore,
   OrphanPhotoCleaner,
   OutboxStore,
   PushSender,
@@ -12,6 +14,7 @@ export interface RelayDeps {
   publisher: RealtimeEventPublisher;
   pushSender: PushSender;
   deviceTokenStore?: DeviceTokenStore;
+  notificationStore?: NotificationStore;
   orphanPhotoCleaner?: OrphanPhotoCleaner;
 }
 
@@ -54,28 +57,62 @@ async function publishWithTimeout(
   }
 }
 
+/** Who reads what for one event: the customer's and each courier's words, if any. */
+function noticesFor(dispatch: OutboxDispatch): Map<string, NoticeCopy> {
+  const notices = new Map<string, NoticeCopy>();
+  const action = dispatch.frame.k;
+  for (const courierId of dispatch.courierIds) {
+    const copy = courierNotice(action, dispatch.actorRole, courierId === dispatch.courierId);
+    if (copy) notices.set(courierId, copy);
+  }
+  if (dispatch.customerId) {
+    const copy = customerNotice(action, dispatch.actorRole);
+    if (copy) notices.set(dispatch.customerId, copy);
+  }
+  return notices;
+}
+
 async function sendBestEffortPush(
   deps: RelayDeps,
   dispatch: OutboxDispatch,
 ): Promise<void> {
-  try {
-    let deviceTokens: string[] = [];
-    if (deps.pushSender.enabled !== false && deps.deviceTokenStore) {
-      const userIds = Array.from(
-        new Set([
-          ...(dispatch.customerId ? [dispatch.customerId] : []),
-          ...dispatch.courierIds,
-        ]),
+  const notices = noticesFor(dispatch);
+  if (deps.notificationStore && notices.size > 0) {
+    try {
+      await deps.notificationStore.recordNotifications(
+        Array.from(notices, ([userId, copy]) => ({
+          user_id: userId,
+          order_id: dispatch.frame.o,
+          event_id: dispatch.frame.id,
+          action: dispatch.frame.k,
+          title: copy.title,
+          body: copy.body,
+        })),
       );
+    } catch {
+      // The inbox is best-effort too; the push still goes.
+    }
+  }
+  try {
+    const deviceTokens: string[] = [];
+    const noticed: { token: string; title: string; body: string }[] = [];
+    // Couriers' apps get the raw event only for an offer, which they turn into the offer alert.
+    const dataUsers = new Set(dispatch.frame.k === "offer" ? dispatch.courierIds : []);
+    if (deps.pushSender.enabled !== false && deps.deviceTokenStore) {
+      const userIds = Array.from(new Set([...notices.keys(), ...dataUsers]));
       if (userIds.length > 0) {
         const records = await deps.deviceTokenStore.getActiveTokensForUsers(userIds);
-        deviceTokens = records.map((r) => r.token);
+        for (const r of records) {
+          const copy = notices.get(r.user_id);
+          if (copy) noticed.push({ token: r.token, title: copy.title, body: copy.body });
+          else if (dataUsers.has(r.user_id)) deviceTokens.push(r.token);
+        }
       }
     }
-
     const result = await deps.pushSender.send({
       ...dispatch,
       deviceTokens,
+      notices: noticed,
     });
 
     if (
@@ -212,6 +249,14 @@ export async function runScheduledMaintenanceUseCase(
       prunedDeviceTokens = await deps.deviceTokenStore.pruneDisabledTokens();
     } catch {
       // Still run outbox relay even if token pruning fails transiently
+    }
+  }
+
+  if (deps.notificationStore?.pruneOldNotifications) {
+    try {
+      await deps.notificationStore.pruneOldNotifications();
+    } catch {
+      // Still run outbox relay even if pruning fails transiently
     }
   }
 

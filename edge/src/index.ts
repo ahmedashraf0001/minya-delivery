@@ -8,6 +8,8 @@ import {
   handleSendSmsRoute,
   handleStartPhoneCheck,
   handleWhatsAppWebhook,
+  handleAppOpenPage,
+  handleAssetLinks,
   verifySupabaseToken,
 } from "./modules/identity/index.js";
 import {
@@ -26,6 +28,7 @@ import {
   handleDeleteMyAccount,
   handleGetAppConfig,
   handleDevice,
+  handleNotifications,
   handleCreateUpload,
   handleEndShift,
   handleGetAdminCouriers,
@@ -243,6 +246,21 @@ export default {
             userId = auth.userId;
             const limited = await checkRateLimit(env.COMMAND_RATE_LIMITER, auth.userId);
             response = limited ?? (await handleDevice(request, auth, buildOrderDeps(env, ctx), correlationId));
+          }
+        }
+      } else if (pathname === "/v1/notifications" || pathname === "/v1/notifications/read") {
+        const read = pathname.endsWith("/read");
+        routePattern = pathname;
+        if (method !== (read ? "POST" : "GET")) {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(read ? env.COMMAND_RATE_LIMITER : env.READ_RATE_LIMITER, auth.userId);
+            response = limited ?? (await handleNotifications(read, auth, buildOrderDeps(env, ctx), correlationId));
           }
         }
       } else if (pathname === "/v1/app") {
@@ -686,6 +704,12 @@ export default {
           `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>سياسة الخصوصية - مشوار</title></head><body style="font-family:sans-serif;max-width:680px;margin:40px auto;padding:0 16px;line-height:1.7"><h1>سياسة الخصوصية وحذف البيانات — تطبيق مشوار (Minya Delivery)</h1><p>نستخدم حساب Google ورقم الموبايل فقط لتأكيد الهوية وتوصيل الطلبات والتواصل أثناء التوصيل.</p><p>لحذف حسابك وبياناتك نهائياً في أي وقت: افتح التطبيق ← حسابي ← حذف الحساب.</p></body></html>`,
           { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } },
         );
+      } else if (pathname === "/.well-known/assetlinks.json" && method === "GET") {
+        routePattern = "/.well-known/assetlinks.json";
+        response = handleAssetLinks(env);
+      } else if ((pathname === "/app/open/customer" || pathname === "/app/open/courier") && method === "GET") {
+        routePattern = "/app/open/:app";
+        response = handleAppOpenPage(pathname.slice("/app/open/".length));
       } else {
         response = jsonError(404, "not_found");
       }

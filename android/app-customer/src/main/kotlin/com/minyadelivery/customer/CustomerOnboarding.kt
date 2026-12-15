@@ -59,10 +59,15 @@ class AppPrefs(context: Context) {
         get() = runCatching { ThemeChoice.valueOf(prefs.getString("theme", null) ?: "") }.getOrDefault(ThemeChoice.SYSTEM)
         set(value) = prefs.edit().putString("theme", value.name).apply()
 
-    /** The notification question was shown once (after the first order). */
+    /** The notification question was shown during setup. */
     var notificationsAsked: Boolean
         get() = prefs.getBoolean("notifications_asked", false)
         set(value) = prefs.edit().putBoolean("notifications_asked", value).apply()
+
+    /** The second and last time, after the first order. */
+    var notificationsAskedAfterOrder: Boolean
+        get() = prefs.getBoolean("notifications_asked_after_order", false)
+        set(value) = prefs.edit().putBoolean("notifications_asked_after_order", value).apply()
 }
 
 private class IntroPage(val title: Int, val body: Int)

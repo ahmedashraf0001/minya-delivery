@@ -26,7 +26,25 @@ export interface RealtimeEventPublisher {
 }
 
 export interface PushMessage extends OutboxDispatch {
+  /** Data-only: the app decides what to show (the courier's offer alert). */
   deviceTokens: string[];
+  /** Shown by the phone even when the app is not running. */
+  notices?: { token: string; title: string; body: string }[];
+}
+
+export interface NotificationRow {
+  user_id: string;
+  order_id: string;
+  event_id: string;
+  action: string;
+  title: string;
+  body: string;
+}
+
+/** The notifications inbox the apps list. */
+export interface NotificationStore {
+  recordNotifications(rows: NotificationRow[]): Promise<number>;
+  pruneOldNotifications?(): Promise<number>;
 }
 
 export interface PushSendResult {

@@ -29,6 +29,8 @@ export interface Env {
   WHATSAPP_APP_SECRET?: string;
   /** Optional: with these the webhook answers "number confirmed" (free inside the 24h window). */
   WHATSAPP_TOKEN?: string;
+  /** SHA-256 fingerprints of the Android signing certificates, comma separated (App Links). */
+  ANDROID_CERT_SHA256?: string;
   WHATSAPP_PHONE_NUMBER_ID?: string;
 
   FCM_PROJECT_ID?: string;

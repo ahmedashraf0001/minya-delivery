@@ -371,6 +371,25 @@ export async function handleDevice(
   }
 }
 
+/** GET /v1/notifications lists the inbox; POST /v1/notifications/read marks it all read. */
+export async function handleNotifications(
+  read: boolean,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const repo = deps.repo;
+  if (!repo.listNotifications || !repo.readNotifications) return jsonError(501, "not_implemented");
+  try {
+    if (read) {
+      return jsonOk({ read: await repo.readNotifications(actor.accessToken) }, 200);
+    }
+    return jsonOk(await repo.listNotifications(actor.accessToken), 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
 export async function handleGetAppConfig(
   serviceKey: string,
   deps: OrderUseCaseDeps,

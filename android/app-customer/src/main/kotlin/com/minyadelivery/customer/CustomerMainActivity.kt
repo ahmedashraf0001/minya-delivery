@@ -17,6 +17,7 @@ import com.minyadelivery.core.domain.PhoneCheckApi
 import com.minyadelivery.core.domain.AuthError
 import com.minyadelivery.customer.push.CustomerPushTokens
 import com.minyadelivery.customer.push.AppVisibility
+import com.minyadelivery.customer.push.CustomerPushService
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
@@ -66,9 +67,13 @@ import com.minyadelivery.feature.auth.RoleCheckViewModel
 import kotlinx.coroutines.flow.Flow
 
 class CustomerMainActivity : ComponentActivity() {
+    /** An order a tapped notification asked to open; cleared once shown. */
+    private val openOrder = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) openOrder.value = orderIdFrom(intent)
         val container = (application as CustomerApplication).container
         setContent {
             CustomerAppRoot(
@@ -81,9 +86,21 @@ class CustomerMainActivity : ComponentActivity() {
                 appConfigApi = container.appConfigApi,
                 phoneCheckApi = container.phoneCheckApi,
                 googleIdSource = CredentialManagerGoogleIdSource(BuildConfig.GOOGLE_WEB_CLIENT_ID),
+                openOrderId = openOrder.value,
+                onOpenOrderHandled = { openOrder.value = null },
             )
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        orderIdFrom(intent)?.let { openOrder.value = it }
+    }
+
+    /** A notification shown by the phone carries the push's data ("o" is the order); ours carries EXTRA_ORDER_ID. */
+    private fun orderIdFrom(intent: Intent?): String? =
+        intent?.getStringExtra(CustomerPushService.EXTRA_ORDER_ID) ?: intent?.getStringExtra("o")
 
     override fun onStart() {
         super.onStart()
@@ -132,6 +149,8 @@ fun CustomerAppRoot(
     appConfigApi: AppConfigApi? = null,
     phoneCheckApi: PhoneCheckApi? = null,
     googleIdSource: GoogleIdSource = GoogleIdSource { Result.failure(AuthError.NotConfigured) },
+    openOrderId: String? = null,
+    onOpenOrderHandled: () -> Unit = {},
 ) {
     LaunchedEffect(authRepository) {
         authRepository.verifySessionRole()
@@ -266,6 +285,8 @@ fun CustomerAppRoot(
                                 theme = themeChoice,
                                 appConfigApi = appConfigApi,
                                 prefs = prefs,
+                                openOrderId = openOrderId,
+                                onOpenOrderHandled = onOpenOrderHandled,
                                 onThemeChange = { choice ->
                                     prefs?.theme = choice
                                     themeChoice = choice

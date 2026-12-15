@@ -26,6 +26,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +53,8 @@ fun YellowHeaderField(
     trailingActionText: String? = null,
     onTrailingActionClick: (() -> Unit)? = null,
     trailingActionModifier: Modifier = Modifier,
+    /** A small round action at the end of the top row, e.g. the notifications bell. */
+    endAction: (@Composable () -> Unit)? = null,
 ) {
     val colors = MinyaTheme.colors
     val fontScale = LocalDensity.current.fontScale
@@ -133,6 +137,9 @@ fun YellowHeaderField(
                     )
                 }
             }
+            if (endAction != null) {
+                Box(Modifier.padding(start = MinyaSpacing.s8)) { endAction() }
+            }
         }
 
         if (!showRider) {
@@ -183,6 +190,60 @@ fun YellowHeaderField(
         }
     }
 }
+}
+
+/**
+ * The notifications bell on the yellow field: 48 round, with a red dot and the count when something is new.
+ * [label] is what a screen reader says (it should include the count).
+ */
+@Composable
+fun BellButton(unread: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MinyaTheme.colors
+    val ill = MinyaTheme.illustrationColors
+    Box(
+        modifier
+            .size(MinyaSpacing.minTouchTarget)
+            .clip(CircleShape)
+            .background(colors.yellowPress)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(22.dp)) {
+            val k = size.width / 24f
+            val body = androidx.compose.ui.graphics.Path().apply {
+                moveTo(12f * k, 3f * k)
+                cubicTo(8.5f * k, 3f * k, 6f * k, 5.6f * k, 6f * k, 9f * k)
+                lineTo(6f * k, 14f * k)
+                lineTo(4f * k, 17f * k)
+                lineTo(20f * k, 17f * k)
+                lineTo(18f * k, 14f * k)
+                lineTo(18f * k, 9f * k)
+                cubicTo(18f * k, 5.6f * k, 15.5f * k, 3f * k, 12f * k, 3f * k)
+                close()
+            }
+            drawPath(body, ill.ink)
+            drawCircle(ill.ink, 2.2f * k, Offset(12f * k, 19.6f * k))
+        }
+        if (unread > 0) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp)
+                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                    .clip(CircleShape)
+                    .background(colors.red)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (unread > 9) "9+" else unread.toString(),
+                    style = MinyaTheme.typography.mapAttribution.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                    color = colors.onPrimary,
+                )
+            }
+        }
+    }
 }
 
 enum class MessageTone {

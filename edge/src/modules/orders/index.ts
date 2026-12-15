@@ -30,6 +30,7 @@ export {
   handleDeleteMyAccount,
   handleGetAppConfig,
   handleDevice,
+  handleNotifications,
   handleGetOrder,
   handleListCustomerAddresses,
   handleListOrders,
