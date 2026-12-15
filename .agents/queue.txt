@@ -19,3 +19,4 @@ P2-android-track running (Claude)
 P2-android-courier later
 NOTE Android 17 (targetSdk 37) blocks an app from reaching 10.0.2.2. Local debug builds must use http://127.0.0.1 with "adb reverse" for both ports; done in P2-android-order.
 NOTE agy: only gemini-4-hydrogen-* is available (2026-12-11). Owner: light tasks to Hydrogen, heavy tasks Claude does itself. Neon quota of the earlier account returns about 2026-12-17.
+UI-setup done df85956 (first-run setup in the scene style, owner approved design/setup 2026-12-15; Claude did it, no review run)
