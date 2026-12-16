@@ -8,6 +8,9 @@ import com.minyadelivery.core.domain.CourierApi
 import com.minyadelivery.core.domain.CourierOffer
 import com.minyadelivery.core.domain.CourierOrder
 import com.minyadelivery.core.domain.GeoPoint
+import com.minyadelivery.core.domain.ShopCategory
+import com.minyadelivery.core.domain.ShopPlace
+import com.minyadelivery.core.domain.ShopSuggestions
 import com.minyadelivery.core.domain.offerSecondsLeft
 import com.minyadelivery.core.domain.tracking.CourierMotion
 import com.minyadelivery.core.domain.tracking.CourierSample
@@ -30,6 +33,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 enum class ShiftState { OFF, STARTING, ON, ENDING }
+
+/** What happened to a shop the courier tried to put on the map. */
+enum class ShopNotice { ADDED, ALREADY_THERE, NO_POSITION, OUTSIDE_TOWN, FAILED }
 
 enum class CourierNotice {
     OFFLINE,
@@ -59,6 +65,16 @@ data class CourierWorkUiState(
     val minutesLeft: Int? = null,
     /** Changes with every new position, which wakes the map. */
     val revision: Int = 0,
+    /** Every shop of the town, drawn as dots. */
+    val shops: List<ShopPlace> = emptyList(),
+    /** Where to buy for the offer or the order being carried; null while loading or when it failed. */
+    val suggestions: ShopSuggestions? = null,
+    /** A suggestions request is on its way. */
+    val suggesting: Boolean = false,
+    /** Customers' photos as downloaded, by order id. */
+    val faces: Map<String, ByteArray> = emptyMap(),
+    val addingShop: Boolean = false,
+    val shopNotice: ShopNotice? = null,
 )
 
 /**
@@ -95,6 +111,8 @@ class CourierWorkViewModel(
     private var planning: Job? = null
     private var noRoute: Pair<GeoPoint, GeoPoint>? = null
     private var speedKmh = COURIER_SPEED_KMH
+    private var suggestedFor: String? = null
+    private val faceTried = mutableSetOf<String>()
 
     init {
         viewModelScope.launch { session.orderChanges.collect { wake.trySend(Unit) } }
@@ -210,6 +228,37 @@ class CourierWorkViewModel(
 
     fun dismissNotice() = _uiState.update { it.copy(notice = null) }
 
+    fun dismissShopNotice() = _uiState.update { it.copy(shopNotice = null) }
+
+    /** The courier stands at a shop and puts it on the map at their own position. */
+    fun addShop(name: String, category: ShopCategory) {
+        if (_uiState.value.addingShop || name.trim().length < 2) return
+        val here = session.position.value?.point
+        if (here == null) {
+            _uiState.update { it.copy(shopNotice = ShopNotice.NO_POSITION) }
+            return
+        }
+        _uiState.update { it.copy(addingShop = true, shopNotice = null) }
+        viewModelScope.launch {
+            val before = _uiState.value.shops.size
+            val result = api.addShop(name, category, here)
+            val error = result.exceptionOrNull()
+            if (result.isSuccess) loadShops()
+            val notice = when {
+                error == null -> if (_uiState.value.shops.size > before) ShopNotice.ADDED else ShopNotice.ALREADY_THERE
+                error is ApiError.GuardFailed && error.reason.contains("outside_city") -> ShopNotice.OUTSIDE_TOWN
+                else -> ShopNotice.FAILED
+            }
+            _uiState.update { it.copy(addingShop = false, shopNotice = notice) }
+        }
+    }
+
+    /** Asks again where to buy (after a shop was added, or when the first answer failed). */
+    fun refreshSuggestions() {
+        suggestedFor = null
+        loadExtras()
+    }
+
     /** Tests only: ends the refresh loop, which otherwise runs for the whole shift. */
     internal fun stopForTest() {
         working?.cancel()
@@ -228,6 +277,7 @@ class CourierWorkViewModel(
         if (working?.isActive == true) return
         working = viewModelScope.launch {
             launch { countdown() }
+            launch { loadShops() }
             while (isActive) {
                 retryPress()
                 refresh()
@@ -256,6 +306,7 @@ class CourierWorkViewModel(
                 receiptPath = if (newOrder?.id == before.order?.id && newOrder?.state == before.order?.state) it.receiptPath else null,
             )
         }
+        loadExtras()
         if (newOrder?.id != before.order?.id || newOrder?.state != before.order?.state) {
             noRoute = null
             _uiState.update { it.copy(trip = null, minutesLeft = null) }
@@ -332,6 +383,56 @@ class CourierWorkViewModel(
             noRoute = if (planned == null) courier to stop else null
             _uiState.update {
                 it.copy(trip = planned, minutesLeft = planned?.let { t -> CourierTrip.minutes(t.remainingM(courier), speedKmh) })
+            }
+        }
+    }
+
+    private suspend fun loadShops() {
+        api.shops().onSuccess { shops -> _uiState.update { it.copy(shops = shops) } }
+    }
+
+    /**
+     * For the offer or the order on screen: where to buy (asked once per order and step, the door is known only
+     * after accepting) and the customer's photo (once per order).
+     */
+    private fun loadExtras() {
+        val state = _uiState.value
+        val offer = state.offer
+        val order = state.order
+        val orderId = offer?.orderId ?: order?.id
+        if (orderId == null) {
+            suggestedFor = null
+            if (state.suggestions != null || state.suggesting) _uiState.update { it.copy(suggestions = null, suggesting = false) }
+            return
+        }
+        val key = "$orderId:${if (offer != null) "offer" else "order"}"
+        if (key != suggestedFor) {
+            suggestedFor = key
+            _uiState.update {
+                it.copy(suggestions = it.suggestions?.takeIf { s -> s.orderId == orderId }, suggesting = it.suggestions?.orderId != orderId)
+            }
+            viewModelScope.launch {
+                val result = api.suggestShops(orderId)
+                // Still the same request on screen.
+                val current = suggestedFor == key
+                result.onSuccess { found ->
+                    if (current) _uiState.update { it.copy(suggestions = found, suggesting = false) }
+                }
+                result.onFailure { error ->
+                    if (current) {
+                        _uiState.update { it.copy(suggesting = false) }
+                        // Offline: try again on the next refresh. Anything else (an older server, a refusal) would only fail again.
+                        if (isNetwork(error)) suggestedFor = null
+                    }
+                }
+            }
+        }
+        val url = offer?.customerPhotoUrl ?: order?.customerPhotoUrl
+        if (url != null && orderId !in state.faces && faceTried.add(orderId)) {
+            viewModelScope.launch {
+                api.downloadImage(url).onSuccess { bytes ->
+                    _uiState.update { it.copy(faces = (it.faces + (orderId to bytes)).entries.toList().takeLast(4).associate { e -> e.key to e.value }) }
+                }
             }
         }
     }

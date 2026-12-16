@@ -26,6 +26,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -51,6 +54,24 @@ data class LiveTripScene(
     val courierName: String,
     val trip: CourierTrip?,
     val places: List<MapPointMarker>,
+    /** Shops of the town: small dots, and the suggested ones numbered with their names. */
+    val shops: List<MapShopDot> = emptyList(),
+    /** Requests as bubbles with the customer's face; a tap reports [MapPopup.id]. */
+    val popups: List<MapPopup> = emptyList(),
+)
+
+/** A shop on the map. [rank] is set for a suggested shop (1 is the best) and draws it large with its name. */
+data class MapShopDot(val id: String, val point: GeoPoint, val name: String, val rank: Int? = null)
+
+/** A request on the map: the customer's [photo] (or [initial]) and a short [caption] such as the fee. */
+data class MapPopup(
+    val id: String,
+    val point: GeoPoint,
+    val photo: ImageBitmap?,
+    val initial: String,
+    val caption: String,
+    /** Rings it in yellow: the offer waiting for an answer. */
+    val highlight: Boolean = false,
 )
 
 /** Lets the screen see whether the map follows the courier, and ask it to. */
@@ -59,9 +80,17 @@ class LiveTripMapState {
     var isFollowing by mutableStateOf(true)
         internal set
     internal val wake = Channel<Unit>(Channel.CONFLATED)
+    internal var overviewAsked by mutableIntStateOf(0)
 
     fun follow() {
         isFollowing = true
+        wake.trySend(Unit)
+    }
+
+    /** Stops following and frames the courier, the requests and the suggested shops together. */
+    fun overview() {
+        isFollowing = false
+        overviewAsked++
         wake.trySend(Unit)
     }
 }
@@ -80,8 +109,10 @@ fun LiveTripMap(
     coveredTop: Dp,
     coveredBottom: Dp,
     modifier: Modifier = Modifier,
+    onPopupTap: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val latestOnPopupTap by rememberUpdatedState(onPopupTap)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val reducedMotion = remember(context) {
@@ -137,6 +168,12 @@ fun LiveTripMap(
                     wake()
                 }
             }
+            ready.addOnMapClickListener { latLng ->
+                val at = ready.projection.toScreenLocation(latLng)
+                val hit = painter.popupAt(Offset(at.x, at.y)) ?: return@addOnMapClickListener false
+                latestOnPopupTap(hit)
+                true
+            }
             map = ready
         }
 
@@ -148,6 +185,7 @@ fun LiveTripMap(
                 while (true) {
                     withFrameMillis {
                         val nowMs = clockMs()
+                        director.overview(state.overviewAsked, latestScene, latestFrame, nowMs)
                         val before = director.camera.pose
                         director.step(nowMs, latestScene, latestFrame, state.isFollowing, reducedMotion)
                         val pose = director.camera.pose
@@ -155,7 +193,7 @@ fun LiveTripMap(
                         if (moved && director.camera.mode != FollowCamera.Mode.HELD) ready.show(pose)
                         drawnAtMs = nowMs
                     }
-                    if (!director.keepsMoving(clockMs(), latestScene)) state.wake.receive()
+                    if (!director.keepsMoving(clockMs(), latestScene, reducedMotion)) state.wake.receive()
                 }
             }
         }
@@ -193,7 +231,13 @@ private fun MapLibreMap.show(pose: CameraPose) = moveCamera(
 )
 
 private fun pointsToShow(scene: LiveTripScene, courier: GeoPoint?): List<GeoPoint> =
-    (scene.places.map { it.point } + listOfNotNull(courier) + scene.trip?.line?.points.orEmpty())
+    (
+        scene.places.map { it.point } +
+            scene.popups.map { it.point } +
+            scene.shops.filter { it.rank != null }.map { it.point } +
+            listOfNotNull(courier) +
+            scene.trip?.line?.points.orEmpty()
+        )
         .ifEmpty { listOf(BundledMapStyle.MINYA_CENTER) }
 
 /** Decides when the camera leaves the whole trip for the courier, and times the trip that draws itself. */
@@ -201,6 +245,14 @@ private class TripDirector(val camera: FollowCamera) {
     private var firstSeenMs: Long? = null
     private var shownStop: GeoPoint? = null
     private var tripSinceMs = 0L
+    private var overviewSeen = 0
+
+    /** A new overview request rests the camera on everything the scene shows. */
+    fun overview(asked: Int, scene: LiveTripScene, frame: MapFrame, nowMs: Long) {
+        if (asked == overviewSeen) return
+        overviewSeen = asked
+        camera.rest(poseShowing(pointsToShow(scene, scene.motion.pose(nowMs)?.point), frame))
+    }
 
     fun step(nowMs: Long, scene: LiveTripScene, frame: MapFrame, follow: Boolean, reducedMotion: Boolean) {
         val courier = scene.motion.pose(nowMs)
@@ -233,14 +285,18 @@ private class TripDirector(val camera: FollowCamera) {
             trip = scene.trip,
             reveal = if (reducedMotion) 1.0 else FollowCamera.easeInOut((nowMs - tripSinceMs - 450) / REVEAL_MS),
             places = scene.places,
+            shops = scene.shops,
+            popups = scene.popups,
             seconds = nowMs / 1000.0,
-            alive = !reducedMotion && courier?.moving == true,
+            alive = !reducedMotion && (courier?.moving == true || scene.popups.any { it.highlight }),
         )
     }
 
-    fun keepsMoving(nowMs: Long, scene: LiveTripScene): Boolean {
+    fun keepsMoving(nowMs: Long, scene: LiveTripScene, reducedMotion: Boolean): Boolean {
         val courier = scene.motion.pose(nowMs)
-        return courier?.moving == true ||
+        // A waiting offer pulses until it is answered.
+        return (!reducedMotion && scene.popups.any { it.highlight }) ||
+            courier?.moving == true ||
             camera.mode == FollowCamera.Mode.FLYING ||
             (camera.mode == FollowCamera.Mode.RESTING && courier != null) ||
             (scene.trip != null && nowMs - tripSinceMs < REVEAL_MS + 500)

@@ -10,6 +10,11 @@ import com.minyadelivery.core.domain.OrderCommandResult
 import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.PaymentMethod
 import com.minyadelivery.core.domain.PaymentState
+import com.minyadelivery.core.domain.GeoPoint
+import com.minyadelivery.core.domain.ShopCategory
+import com.minyadelivery.core.domain.ShopPlace
+import com.minyadelivery.core.domain.ShopSuggestions
+import com.minyadelivery.core.domain.SuggestedShop
 import com.minyadelivery.core.domain.UploadSlot
 import java.time.OffsetDateTime
 import kotlinx.serialization.SerialName
@@ -32,7 +37,49 @@ private data class CourierOfferDto(
     @SerialName("delivery_fee_piastres") val deliveryFeePiastres: Long,
     @SerialName("payment_method") val paymentMethod: String,
     @SerialName("allowed_actions") val allowedActions: List<String> = emptyList(),
+    @SerialName("rough_point") val roughPoint: LatLngDto? = null,
+    @SerialName("purchase_point") val purchasePoint: JsonElement? = null,
+    @SerialName("customer_first_name") val customerFirstName: String? = null,
+    @SerialName("customer_photo_url") val customerPhotoUrl: String? = null,
 )
+
+@Serializable
+private data class LatLngDto(val lat: Double, val lng: Double)
+
+@Serializable
+private data class ShopDto(val id: String, val name: String, val category: String, val lat: Double, val lng: Double)
+
+@Serializable
+private data class ShopsDto(val shops: List<ShopDto> = emptyList())
+
+@Serializable
+private data class SuggestedShopDto(
+    val id: String,
+    val name: String,
+    val category: String,
+    val lat: Double,
+    val lng: Double,
+    @SerialName("distance_m") val distanceM: Int? = null,
+    val reason: String = "",
+    val rank: Int = 0,
+)
+
+@Serializable
+private data class NeedDto(val category: String)
+
+@Serializable
+private data class SuggestionsDto(
+    @SerialName("order_id") val orderId: String,
+    val source: String = "keywords",
+    val needs: List<NeedDto> = emptyList(),
+    val shops: List<SuggestedShopDto> = emptyList(),
+)
+
+@Serializable
+private data class AddShopDto(val name: String, val category: String, val lat: Double, val lng: Double)
+
+@Serializable
+private data class AddedShopDto(val id: String)
 
 @Serializable
 private data class CourierOrderDto(
@@ -57,6 +104,7 @@ private data class CourierOrderDto(
     @SerialName("amount_due_piastres") val amountDuePiastres: Long? = null,
     @SerialName("collected_piastres") val collectedPiastres: Long? = null,
     @SerialName("allowed_actions") val allowedActions: List<String> = emptyList(),
+    @SerialName("customer_photo_url") val customerPhotoUrl: String? = null,
 )
 
 @Serializable
@@ -80,6 +128,7 @@ private data class CourierUploadSlotDto(
 class MinyaCourierClient(
     private val apiClient: MinyaApiClient,
     private val uploader: suspend (url: String, contentType: String, bytes: ByteArray) -> Result<Unit>,
+    private val downloader: suspend (url: String) -> Result<ByteArray> = { Result.failure(UnsupportedOperationException()) },
 ) : CourierApi {
 
     override suspend fun startShift(): Result<Unit> = apiClient.post("/v1/shifts/start", "{}").map { }
@@ -136,6 +185,36 @@ class MinyaCourierClient(
     override suspend fun uploadPhotoBytes(uploadUrl: String, contentType: String, bytes: ByteArray): Result<Unit> =
         uploader(uploadUrl, contentType, bytes)
 
+    override suspend fun shops(): Result<List<ShopPlace>> = apiClient.get("/v1/courier/shops").mapCatching { body ->
+        decode<ShopsDto>(body).shops.mapNotNull(::shopOf)
+    }
+
+    override suspend fun suggestShops(orderId: String): Result<ShopSuggestions> =
+        apiClient.get("/v1/courier/orders/$orderId/shops").mapCatching { body ->
+            val dto = decode<SuggestionsDto>(body)
+            ShopSuggestions(
+                orderId = dto.orderId,
+                byModel = dto.source == "ai",
+                needs = dto.needs.mapNotNull { ShopCategory.fromWire(it.category) },
+                shops = dto.shops.mapNotNull { s ->
+                    val shop = shopOf(ShopDto(s.id, s.name, s.category, s.lat, s.lng)) ?: return@mapNotNull null
+                    SuggestedShop(shop = shop, distanceM = s.distanceM, reason = s.reason, rank = s.rank)
+                }.sortedBy { it.rank },
+            )
+        }
+
+    override suspend fun addShop(name: String, category: ShopCategory, point: GeoPoint): Result<String> {
+        val body = networkJson.encodeToString(AddShopDto.serializer(), AddShopDto(name.trim(), category.wire, point.lat, point.lng))
+        return apiClient.post("/v1/courier/shops", body).mapCatching { decode<AddedShopDto>(it).id }
+    }
+
+    override suspend fun downloadImage(url: String): Result<ByteArray> = downloader(url)
+
+    private fun shopOf(dto: ShopDto): ShopPlace? {
+        val category = ShopCategory.fromWire(dto.category) ?: return null
+        return ShopPlace(id = dto.id, name = dto.name, category = category, point = GeoPoint(dto.lat, dto.lng))
+    }
+
     private fun offerOf(dto: CourierOfferDto) = CourierOffer(
         orderId = dto.id,
         version = dto.version,
@@ -148,6 +227,10 @@ class MinyaCourierClient(
         deliveryFeePiastres = dto.deliveryFeePiastres,
         paymentMethod = PaymentMethod.fromWire(dto.paymentMethod) ?: throw ApiError.ServerInternal(),
         allowedActions = dto.allowedActions.mapNotNull(CourierAction::fromWire),
+        roughPoint = dto.roughPoint?.let { GeoPoint(it.lat, it.lng) },
+        purchasePoint = parsePoint(dto.purchasePoint),
+        customerFirstName = dto.customerFirstName,
+        customerPhotoUrl = dto.customerPhotoUrl,
     )
 
     private fun orderOf(dto: CourierOrderDto): CourierOrder {
@@ -175,6 +258,7 @@ class MinyaCourierClient(
             collectedPiastres = dto.collectedPiastres,
             // An unknown state gets no buttons: the app never guesses what is allowed.
             allowedActions = if (state == OrderState.UPDATING) emptyList() else dto.allowedActions.mapNotNull(CourierAction::fromWire),
+            customerPhotoUrl = dto.customerPhotoUrl,
         )
     }
 

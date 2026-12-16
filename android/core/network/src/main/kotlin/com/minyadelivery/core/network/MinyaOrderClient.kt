@@ -1,6 +1,8 @@
 package com.minyadelivery.core.network
 
 import com.minyadelivery.core.domain.OrderRating
+import com.minyadelivery.core.domain.PhotoSource
+import com.minyadelivery.core.domain.ProfilePhoto
 import com.minyadelivery.core.domain.AppNotification
 import com.minyadelivery.core.domain.NotificationsPage
 import com.minyadelivery.core.domain.RatingTag
@@ -261,6 +263,24 @@ internal data class OrderCommandResultDto(
     @SerialName("event_id") val eventId: String,
 )
 
+@Serializable
+private data class MyPhotoDto(@SerialName("avatar_url") val avatarUrl: String? = null, val source: String = "none")
+
+@Serializable
+private data class AvatarUploadRequestDto(
+    @SerialName("content_type") val contentType: String,
+    @SerialName("size_bytes") val sizeBytes: Long,
+)
+
+@Serializable
+private data class AvatarSlotDto(val path: String, @SerialName("upload_url") val uploadUrl: String)
+
+@Serializable
+private data class AvatarSetDto(val path: String)
+
+@Serializable
+private data class AvatarSetResultDto(@SerialName("avatar_url") val avatarUrl: String? = null)
+
 class MinyaOrderClient(
     private val apiClient: MinyaApiClient,
     private val uploadHttpClient: OkHttpClient,
@@ -282,6 +302,30 @@ class MinyaOrderClient(
         }
 
     override suspend fun deleteAccount(): Result<Unit> = apiClient.delete("/v1/me").map { }
+
+    override suspend fun myPhoto(): Result<ProfilePhoto> = apiClient.get("/v1/me/avatar").mapCatching { body ->
+        val dto = decodeOrFail<MyPhotoDto>(body)
+        val source = when (dto.source) {
+            "uploaded" -> PhotoSource.UPLOADED
+            "google" -> PhotoSource.GOOGLE
+            else -> PhotoSource.NONE
+        }
+        ProfilePhoto(dto.avatarUrl, if (dto.avatarUrl == null) PhotoSource.NONE else source)
+    }
+
+    override suspend fun setMyPhoto(jpeg: ByteArray): Result<ProfilePhoto> = runCatching {
+        val slotBody = networkJson.encodeToString(AvatarUploadRequestDto("image/jpeg", jpeg.size.toLong()))
+        val slot = decodeOrFail<AvatarSlotDto>(apiClient.post("/v1/me/avatar/upload", slotBody).getOrThrow())
+        uploadPhotoBytes(slot.uploadUrl, "image/jpeg", jpeg).getOrThrow()
+        val set = apiClient.put("/v1/me/avatar", networkJson.encodeToString(AvatarSetDto(slot.path))).getOrThrow()
+        ProfilePhoto(decodeOrFail<AvatarSetResultDto>(set).avatarUrl, PhotoSource.UPLOADED)
+    }
+
+    override suspend fun removeMyPhoto(): Result<Unit> =
+        // Spelled out: networkJson leaves nulls out, and the server needs to read "path": null.
+        apiClient.put("/v1/me/avatar", """{"path":null}""").map { }
+
+    override suspend fun downloadImage(url: String): Result<ByteArray> = downloadSmallImage(uploadHttpClient, url)
 
     override suspend fun listNotifications(): Result<NotificationsPage> =
         apiClient.get("/v1/notifications").mapCatching { body ->

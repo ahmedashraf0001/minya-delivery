@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.TextLayoutResult
@@ -52,6 +53,8 @@ internal class LivePicture(
     /** How much of the trip ahead has drawn itself, 0 to 1. */
     val reveal: Double,
     val places: List<MapPointMarker>,
+    val shops: List<MapShopDot>,
+    val popups: List<MapPopup>,
     val seconds: Double,
     /** Pulses and swaying run only while the courier moves. */
     val alive: Boolean,
@@ -81,7 +84,7 @@ internal class ScreenProjection(camera: CameraPose, private val size: Size, dens
     )
 }
 
-private enum class TagLook { PLACE, COURIER, LOST_COURIER }
+private enum class TagLook { PLACE, COURIER, LOST_COURIER, PICK }
 
 /** Draws the moving things over the map. Values follow design/live-map and the dashboard's overlay. */
 internal class LiveTripPainter(
@@ -94,6 +97,13 @@ internal class LiveTripPainter(
     var sprites: RiderSprites? = null
     private val path = Path()
     private val tagLayouts = HashMap<String, TextLayoutResult>()
+    private val circle = Path()
+
+    /** Where each popup was drawn last frame, top first, for taps. */
+    @Volatile
+    private var popupHits: List<Pair<String, Rect>> = emptyList()
+
+    fun popupAt(at: Offset): String? = popupHits.firstOrNull { (_, box) -> box.inflate(6f).contains(at) }?.first
 
     fun draw(scope: DrawScope, picture: LivePicture, frame: MapFrame) = with(scope) {
         val project = ScreenProjection(picture.camera, size, density)
@@ -124,6 +134,9 @@ internal class LiveTripPainter(
             taken += Rect(courierAt.x - half, courierAt.y - riderSize * 0.6f, courierAt.x + half, courierAt.y + half)
             taken += nameTag
         }
+        val picks = picture.shops.filter { it.rank != null }.sortedBy { it.rank }
+        for (shop in picture.shops) if (shop.rank == null) drawShopDot(project.at(shop.point))
+        for (shop in picks) drawShopPick(project.at(shop.point), shop.rank ?: 0)
         for (place in picture.places) drawPin(place, project.at(place.point), picture)
         for (place in picture.places) {
             val text = measured(place.label?.takeIf { it.isNotBlank() } ?: continue)
@@ -131,12 +144,89 @@ internal class LiveTripPainter(
             taken += box
             drawTag(box, text, TagLook.PLACE)
         }
+        for (shop in picks) {
+            val text = measured("${shop.rank}. ${shop.name}")
+            val box = freeSpot(project.at(shop.point), text, taken, frame) ?: continue
+            taken += box
+            drawTag(box, text, TagLook.PICK)
+        }
         if (courier != null && courierAt != null && nameTag != null) {
             drawRing(courierAt, riderSize, courier.lost, picture)
             drawRider(courierAt, riderSize, courier)
             val look = if (courier.lost) TagLook.LOST_COURIER else TagLook.COURIER
             drawTag(nameTag, measured(picture.courierName), look)
         }
+        // Requests on top of everything, so the face is never hidden.
+        val hits = mutableListOf<Pair<String, Rect>>()
+        for (popup in picture.popups) hits += popup.id to drawPopup(popup, project.at(popup.point), picture)
+        popupHits = hits.asReversed()
+    }
+
+    private fun DrawScope.drawShopDot(at: Offset) {
+        drawCircle(colors.surface, 5.5.dp.toPx(), at)
+        drawCircle(colors.ink2.copy(alpha = 0.7f), 3.5.dp.toPx(), at)
+    }
+
+    /** A suggested shop: a yellow diamond with its number. */
+    private fun DrawScope.drawShopPick(at: Offset, rank: Int) {
+        val outer = 24.dp.toPx()
+        val corner = CornerRadius(4.dp.toPx())
+        rotate(45f, at) {
+            drawRoundRect(colors.ink, at - Offset(outer / 2, outer / 2), Size(outer, outer), corner)
+            val inner = outer - 5.dp.toPx()
+            drawRoundRect(colors.yellow, at - Offset(inner / 2, inner / 2), Size(inner, inner), corner)
+        }
+        val number = measured(rank.toString())
+        drawText(number, colors.ink, at - Offset(number.size.width / 2f, number.size.height / 2f))
+    }
+
+    /** A bubble above the request's spot: the face in a circle and the caption, with a point down to the spot. */
+    private fun DrawScope.drawPopup(popup: MapPopup, at: Offset, picture: LivePicture): Rect {
+        val face = 40.dp.toPx()
+        val pad = 6.dp.toPx()
+        val caption = measured(popup.caption)
+        val width = pad + face + pad + caption.size.width + 12.dp.toPx()
+        val height = face + pad * 2
+        val tip = 10.dp.toPx()
+        val box = Rect(at.x - width / 2, at.y - tip - height, at.x + width / 2, at.y - tip)
+
+        if (popup.highlight) {
+            val pulse = if (picture.alive) (picture.seconds % 1.6 / 1.6).toFloat() else 0f
+            drawCircle(colors.yellow.copy(alpha = 0.55f * (1 - pulse)), (10 + pulse * 26).dp.toPx(), at)
+        }
+        drawCircle(colors.ink, 5.dp.toPx(), at)
+        val pointer = Path().apply {
+            moveTo(at.x - 8.dp.toPx(), box.bottom - 1f)
+            lineTo(at.x + 8.dp.toPx(), box.bottom - 1f)
+            lineTo(at.x, at.y - 3.dp.toPx())
+            close()
+        }
+        val ground = if (popup.highlight) colors.yellow else colors.surface
+        drawRoundRect(colors.ink.copy(alpha = 0.18f), box.topLeft + Offset(0f, 3.dp.toPx()), box.size, CornerRadius(height / 2))
+        drawRoundRect(ground, box.topLeft, box.size, CornerRadius(height / 2))
+        drawPath(pointer, ground)
+        drawRoundRect(colors.ink, box.topLeft, box.size, CornerRadius(height / 2), style = Stroke(2.dp.toPx()))
+
+        val faceCenter = Offset(box.left + pad + face / 2, box.top + height / 2)
+        val photo = popup.photo
+        if (photo != null) {
+            circle.reset()
+            circle.addOval(Rect(faceCenter, face / 2))
+            clipPath(circle) {
+                // Fill the circle: scale the shorter side to the circle and centre the rest.
+                val scale = face / min(photo.width, photo.height).toFloat()
+                val w = photo.width * scale
+                val h = photo.height * scale
+                image(photo, faceCenter - Offset(w / 2, h / 2), Size(w, h))
+            }
+        } else {
+            drawCircle(colors.teal, face / 2, faceCenter)
+            val letter = measured(popup.initial.ifBlank { "؟" })
+            drawText(letter, colors.onPrimary, faceCenter - Offset(letter.size.width / 2f, letter.size.height / 2f))
+        }
+        drawCircle(colors.ink, face / 2, faceCenter, style = Stroke(1.5.dp.toPx()))
+        drawText(caption, colors.ink, Offset(faceCenter.x + face / 2 + pad, box.top + (height - caption.size.height) / 2))
+        return box
     }
 
     private fun DrawScope.drawTrees(picture: LivePicture, project: ScreenProjection) {
@@ -289,9 +379,12 @@ internal class LiveTripPainter(
             TagLook.PLACE -> colors.ink
             TagLook.COURIER -> colors.teal
             TagLook.LOST_COURIER -> colors.ink2
+            TagLook.PICK -> colors.yellow
         }
         drawRoundRect(ground, box.topLeft, box.size, CornerRadius(10.dp.toPx()))
-        drawText(text, colors.onPrimary, box.topLeft + Offset(12.dp.toPx(), (box.height - text.size.height) / 2))
+        val ink = if (look == TagLook.PICK) colors.ink else colors.onPrimary
+        if (look == TagLook.PICK) drawRoundRect(colors.ink, box.topLeft, box.size, CornerRadius(10.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+        drawText(text, ink, box.topLeft + Offset(12.dp.toPx(), (box.height - text.size.height) / 2))
     }
 
     private fun roundStroke(width: Float, effect: PathEffect? = null) =

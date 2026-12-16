@@ -33,6 +33,11 @@ export interface Env {
   ANDROID_CERT_SHA256?: string;
   WHATSAPP_PHONE_NUMBER_ID?: string;
 
+  /** OpenRouter key for the courier's shop suggestions; without it the keyword picks answer. */
+  OPENROUTER_API_KEY?: string;
+  /** Defaults to the free router (`openrouter/free`). */
+  OPENROUTER_MODEL?: string;
+
   FCM_PROJECT_ID?: string;
   FCM_CLIENT_EMAIL?: string;
   FCM_PRIVATE_KEY?: string;

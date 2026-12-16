@@ -10,6 +10,18 @@ import com.minyadelivery.core.designsystem.components.SecondaryButton
 import com.minyadelivery.core.domain.ApiError
 import kotlinx.coroutines.launch
 import android.content.Intent
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import com.minyadelivery.core.domain.PhotoSource
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -70,10 +82,18 @@ fun AccountScreen(
     modifier: Modifier = Modifier,
     /** Deletes the account on the server; null hides the item. On success the app signs out. */
     onDeleteAccount: (suspend () -> Result<Unit>)? = null,
+    /** The profile photo couriers see; null keeps the plain person and no photo controls. */
+    photo: ProfilePhotoUiState? = null,
+    onPickPhoto: (Uri) -> Unit = {},
+    onRemovePhoto: () -> Unit = {},
 ) {
     val colors = MinyaTheme.colors
     val context = LocalContext.current
     var askDelete by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onPickPhoto(uri)
+    }
+    val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     Column(modifier.fillMaxSize().background(colors.bg).testTag("account_root")) {
         MinyaTopBar(
             title = stringResource(R.string.account_title),
@@ -97,22 +117,18 @@ fun AccountScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
             ) {
-                Box(
-                    Modifier.size(52.dp).clip(RoundedCornerShape(MinyaRadii.control)).background(colors.yellow),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // A plain person: head and shoulders.
-                    val ink = colors.onYellow
-                    Canvas(Modifier.size(28.dp)) {
-                        val w = size.width
-                        drawCircle(ink, radius = w * 0.2f, center = Offset(w / 2, w * 0.3f))
-                        drawRoundRect(ink, topLeft = Offset(w * 0.18f, w * 0.58f), size = Size(w * 0.64f, w * 0.38f), cornerRadius = CornerRadius(w * 0.3f))
-                    }
-                }
-                Column {
+                ProfileFace(
+                    photo = photo,
+                    onClick = if (photo != null && !photo.busy) pick else null,
+                )
+                Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.account_signed_in_as), style = MinyaTheme.typography.secondary, color = colors.ink2)
                     Text("\u2066$phone\u2069", style = MinyaTheme.typography.titleButton, color = colors.ink)
                 }
+            }
+
+            if (photo != null) {
+                PhotoControls(photo, onPick = pick, onRemove = onRemovePhoto, modifier = Modifier.riseIn(1))
             }
 
             Group(Modifier.riseIn(1)) {
@@ -147,6 +163,86 @@ fun AccountScreen(
     }
     if (askDelete && onDeleteAccount != null) {
         DeleteSheet(onDelete = onDeleteAccount, onDone = { askDelete = false; onSignOut() }, onDismiss = { askDelete = false })
+    }
+}
+
+/** The customer's face in a circle: their photo, or a plain person on yellow. A tap picks a new one. */
+@Composable
+private fun ProfileFace(photo: ProfilePhotoUiState?, onClick: (() -> Unit)?) {
+    val colors = MinyaTheme.colors
+    val image = remember(photo?.image) {
+        photo?.image?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
+    }
+    val changeLabel = stringResource(R.string.account_photo_change)
+    Box(
+        Modifier
+            .size(64.dp)
+            .clip(CircleShape)
+            .background(colors.yellow)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = changeLabel, onClick = onClick) else Modifier)
+            .testTag("account_photo"),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (image != null) {
+            Image(image, contentDescription = stringResource(R.string.account_photo_cd), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            // A plain person: head and shoulders.
+            val ink = colors.onYellow
+            Canvas(Modifier.size(32.dp)) {
+                val w = size.width
+                drawCircle(ink, radius = w * 0.2f, center = Offset(w / 2, w * 0.3f))
+                drawRoundRect(ink, topLeft = Offset(w * 0.18f, w * 0.58f), size = Size(w * 0.64f, w * 0.38f), cornerRadius = CornerRadius(w * 0.3f))
+            }
+        }
+        if (photo?.busy == true) {
+            Box(Modifier.fillMaxSize().background(colors.scrim), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(24.dp), color = colors.onPrimary, strokeWidth = 2.dp)
+            }
+        }
+    }
+}
+
+/** Who sees the photo, and the two things to do with it. */
+@Composable
+private fun PhotoControls(photo: ProfilePhotoUiState, onPick: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MinyaTheme.colors
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
+        Text(
+            stringResource(
+                when (photo.source) {
+                    PhotoSource.UPLOADED -> R.string.account_photo_uploaded
+                    PhotoSource.GOOGLE -> R.string.account_photo_google
+                    PhotoSource.NONE -> R.string.account_photo_none
+                },
+            ),
+            style = MinyaTheme.typography.secondary,
+            color = colors.ink2,
+        )
+        photo.problem?.let { problem ->
+            Text(
+                stringResource(
+                    when (problem) {
+                        PhotoProblem.BAD_PICTURE -> R.string.account_photo_bad
+                        PhotoProblem.OFFLINE -> R.string.account_photo_offline
+                        PhotoProblem.FAILED -> R.string.account_photo_failed
+                    },
+                ),
+                style = MinyaTheme.typography.secondary,
+                color = colors.red,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("account_photo_problem"),
+            )
+        }
+        Group {
+            Item(
+                stringResource(if (photo.source == PhotoSource.UPLOADED) R.string.account_photo_change else R.string.account_photo_add),
+                { if (!photo.busy && !photo.loading) onPick() },
+                "account_photo_pick",
+            )
+            if (photo.source != PhotoSource.NONE) {
+                Divider()
+                Item(stringResource(R.string.account_photo_remove), { if (!photo.busy) onRemove() }, "account_photo_remove", red = true)
+            }
+        }
     }
 }
 

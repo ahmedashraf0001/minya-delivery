@@ -18,45 +18,32 @@ import kotlinx.coroutines.withContext
 
 /**
  * Decodes, rotates upright, strips ALL EXIF/GPS metadata (by re-encoding fresh pixels to JPEG),
- * and compresses picked or captured photos to strictly < 2 MB in a persistent draft directory.
+ * and compresses picked or captured photos in a persistent draft directory.
+ *
+ * Compression keeps the photo looking like the photo: JPEG quality never goes below 74 to save bytes.
+ * A photo still too big gets slightly fewer pixels instead (smoothly filtered), which costs far less sharpness than
+ * blocky low-quality JPEG. A typical phone photo comes out at 1600 px, quality 86, about 250–600 KB.
  */
 object PhotoProcessor {
     private const val MAX_SIDE_PX = 1600
-    private const val TARGET_MAX_BYTES = 1_900_000L // safely below 2 MB limit
+    private const val MIN_SIDE_PX = 960
+    /** Light enough for slow mobile data; the server takes up to 2 MB. */
+    private const val TARGET_MAX_BYTES = 1_200_000L
+    private val QUALITIES = intArrayOf(86, 80, 74)
+    private const val LAST_RESORT_QUALITY = 68
+
+    /** Profile photos: a centred square, small enough to load instantly on a courier's map. */
+    const val AVATAR_SIDE_PX = 512
+    private const val AVATAR_MAX_BYTES = 400_000L
+    private val AVATAR_QUALITIES = intArrayOf(88, 82, 76)
 
     suspend fun processUri(context: Context, uri: Uri): Result<DraftAttachment> = withContext(Dispatchers.IO) {
         runCatching {
-            val resolver = context.contentResolver
-            val orientation = resolver.openInputStream(uri)?.use { stream ->
-                runCatching {
-                    ExifInterface(stream).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL,
-                    )
-                }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-            } ?: ExifInterface.ORIENTATION_NORMAL
-
-            // First pass: bounds only
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Invalid image" }
-
-            val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, MAX_SIDE_PX)
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
-                ?: error("Could not decode image")
-
-            val upright = applyOrientation(decoded, orientation)
-            if (upright !== decoded) decoded.recycle()
-
-            var current = scaleDownIfNeeded(upright, MAX_SIDE_PX)
+            val upright = decodeUpright(context, uri, MAX_SIDE_PX)
+            val current = scaleDownIfNeeded(upright, MAX_SIDE_PX)
             if (current !== upright) upright.recycle()
 
-            val jpegBytes = compressUnderLimit(current)
-            current.recycle()
+            val jpegBytes = compressUnderLimit(current, TARGET_MAX_BYTES, QUALITIES, MIN_SIDE_PX)
 
             require(jpegBytes.size.toLong() < MoneyFormatter.MAX_PHOTO_BYTES) {
                 "Compressed image exceeds 2 MB limit"
@@ -74,6 +61,51 @@ object PhotoProcessor {
                 sizeBytes = outFile.length(),
             )
         }
+    }
+
+    /**
+     * A profile photo: upright, no metadata, the centred square of the picture at [AVATAR_SIDE_PX] px, JPEG at
+     * high quality (usually 40–90 KB). Nothing is written to disk.
+     */
+    suspend fun processAvatar(context: Context, uri: Uri): Result<ByteArray> = withContext(Dispatchers.IO) {
+        runCatching {
+            // Decode at about twice the final size, so the last downscale is smooth.
+            val upright = decodeUpright(context, uri, AVATAR_SIDE_PX * 2)
+            val side = minOf(upright.width, upright.height)
+            val square = Bitmap.createBitmap(upright, (upright.width - side) / 2, (upright.height - side) / 2, side, side)
+            if (square !== upright) upright.recycle()
+            val sized = if (side > AVATAR_SIDE_PX) {
+                Bitmap.createScaledBitmap(square, AVATAR_SIDE_PX, AVATAR_SIDE_PX, true).also { if (it !== square) square.recycle() }
+            } else {
+                square
+            }
+            coroutineContext.ensureActive()
+            compressUnderLimit(sized, AVATAR_MAX_BYTES, AVATAR_QUALITIES, minSide = 256)
+        }
+    }
+
+    /** Decodes [uri] with the largest power-of-two sampling that keeps both sides at least [atLeastSide], upright. */
+    private fun decodeUpright(context: Context, uri: Uri, atLeastSide: Int): Bitmap {
+        val resolver = context.contentResolver
+        val orientation = resolver.openInputStream(uri)?.use { stream ->
+            runCatching {
+                ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        } ?: ExifInterface.ORIENTATION_NORMAL
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Invalid image" }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, atLeastSide)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
+            ?: error("Could not decode image")
+        val upright = applyOrientation(decoded, orientation)
+        if (upright !== decoded) decoded.recycle()
+        return upright
     }
 
     fun cleanupFile(path: String) {
@@ -119,35 +151,39 @@ object PhotoProcessor {
         return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
     }
 
-    private fun compressUnderLimit(source: Bitmap): ByteArray {
-        val qualities = intArrayOf(85, 75, 65, 55, 45)
+    /** See [CompressionLadder]: quality first, down to its floor, then a little smaller, never blocky. */
+    private fun compressUnderLimit(source: Bitmap, maxBytes: Long, qualities: IntArray, minSide: Int): ByteArray {
         var working = source
-        var needsRecycle = false
         try {
-            repeat(3) {
-                for (q in qualities) {
+            return CompressionLadder.run(
+                maxBytes = maxBytes,
+                qualities = qualities,
+                lastResortQuality = LAST_RESORT_QUALITY,
+                encode = { q ->
                     val out = ByteArrayOutputStream()
                     working.compress(Bitmap.CompressFormat.JPEG, q, out)
-                    val bytes = out.toByteArray()
-                    if (bytes.size.toLong() <= TARGET_MAX_BYTES) {
-                        return bytes
+                    out.toByteArray()
+                },
+                shrink = {
+                    val shortSide = minOf(working.width, working.height)
+                    if (shortSide <= minSide) {
+                        false
+                    } else {
+                        val factor = maxOf(CompressionLadder.SHRINK, minSide.toFloat() / shortSide)
+                        val smaller = Bitmap.createScaledBitmap(
+                            working,
+                            (working.width * factor).toInt().coerceAtLeast(1),
+                            (working.height * factor).toInt().coerceAtLeast(1),
+                            true,
+                        )
+                        working.recycle()
+                        working = smaller
+                        true
                     }
-                }
-                val smaller = Bitmap.createScaledBitmap(
-                    working,
-                    (working.width * 0.72f).toInt().coerceAtLeast(320),
-                    (working.height * 0.72f).toInt().coerceAtLeast(320),
-                    true,
-                )
-                if (needsRecycle) working.recycle()
-                working = smaller
-                needsRecycle = true
-            }
-            val finalOut = ByteArrayOutputStream()
-            working.compress(Bitmap.CompressFormat.JPEG, 40, finalOut)
-            return finalOut.toByteArray()
+                },
+            )
         } finally {
-            if (needsRecycle) working.recycle()
+            working.recycle()
         }
     }
 }

@@ -44,6 +44,18 @@ import {
   type OutboxTrigger,
 } from "./modules/orders/index.js";
 import {
+  EdgeSuggestionCache,
+  OpenRouterShopModel,
+  PostgrestPlacesRepository,
+  SupabaseAvatarStorage,
+  handleAvatarUpload,
+  handleCourierCurrentWithPhotos,
+  handleMyAvatar,
+  handleShops,
+  handleSuggestShops,
+  type PlacesDeps,
+} from "./modules/places/index.js";
+import {
   CityHub,
   handleMetricsRequest,
   handleRealtimeUpgrade,
@@ -66,6 +78,7 @@ const ORDER_COMMANDS_RE = /^\/v1\/orders\/([^/]+)\/commands$/;
 const ORDER_BY_ID_RE = /^\/v1\/orders\/([^/]+)$/;
 const ORDER_UPLOADS_RE = /^\/v1\/orders\/([^/]+)\/uploads$/;
 const ORDER_RATING_RE = /^\/v1\/orders\/([^/]+)\/rating$/;
+const COURIER_ORDER_SHOPS_RE = /^\/v1\/courier\/orders\/([^/]+)\/shops$/;
 
 const jwksProviders = new Map<string, CachedJwksProvider>();
 const jwtVerifier = new WebCryptoJwtSignatureVerifier();
@@ -150,6 +163,18 @@ function buildOrderDeps(env: Env, ctx: ExecutionContext) {
   return { repo, rateLimiter, outboxTrigger, photoStorage, uploadRateLimiter };
 }
 
+function buildPlacesDeps(env: Env): PlacesDeps {
+  const cache = typeof caches !== "undefined" ? new EdgeSuggestionCache(caches.default) : null;
+  return {
+    repo: new PostgrestPlacesRepository(env.SUPABASE_URL, env.SUPABASE_ANON_KEY),
+    avatars: new SupabaseAvatarStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY),
+    model: env.OPENROUTER_API_KEY
+      ? new OpenRouterShopModel(env.OPENROUTER_API_KEY, env.OPENROUTER_MODEL || undefined)
+      : null,
+    cache,
+  };
+}
+
 function finalizeResponse(
   response: Response,
   correlationId: string,
@@ -223,6 +248,7 @@ export default {
       const orderByIdMatch = ORDER_BY_ID_RE.exec(pathname);
       const orderUploadsMatch = ORDER_UPLOADS_RE.exec(pathname);
       const orderRatingMatch = ORDER_RATING_RE.exec(pathname);
+      const courierOrderShopsMatch = COURIER_ORDER_SHOPS_RE.exec(pathname);
 
       if (pathname === "/v1/me" && method === "DELETE") {
         // Deleting the customer's own account (Google Play requires it in the app).
@@ -629,6 +655,67 @@ export default {
             }
           }
         }
+      } else if (courierOrderShopsMatch?.[1]) {
+        // Where the courier can buy what the order asks for: model picks, or keyword picks without one.
+        routePattern = "/v1/courier/orders/:id/shops";
+        const orderId = safeDecodePathParam(courierOrderShopsMatch[1]);
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else if (orderId === null) {
+          response = jsonError(400, "invalid_payload:path");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.READ_RATE_LIMITER, auth.userId);
+            response = limited ?? (await handleSuggestShops(orderId, auth, buildPlacesDeps(env), correlationId));
+          }
+        }
+      } else if (pathname === "/v1/courier/shops") {
+        routePattern = "/v1/courier/shops";
+        if (method !== "GET" && method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(
+              method === "GET" ? env.READ_RATE_LIMITER : env.COMMAND_RATE_LIMITER,
+              auth.userId,
+            );
+            response = limited ?? (await handleShops(request, auth, buildPlacesDeps(env), correlationId));
+          }
+        }
+      } else if (pathname === "/v1/me/avatar" || pathname === "/v1/me/avatar/upload") {
+        const upload = pathname.endsWith("/upload");
+        routePattern = pathname;
+        const allowed = upload ? method === "POST" : method === "GET" || method === "PUT";
+        if (!allowed) {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limiter = upload
+              ? env.UPLOAD_RATE_LIMITER
+              : method === "GET"
+                ? env.READ_RATE_LIMITER
+                : env.COMMAND_RATE_LIMITER;
+            const limited = await checkRateLimit(limiter, auth.userId);
+            const deps = buildPlacesDeps(env);
+            response =
+              limited ??
+              (upload
+                ? await handleAvatarUpload(request, auth, deps, correlationId)
+                : await handleMyAvatar(request, auth, deps, correlationId));
+          }
+        }
       } else if (pathname === "/v1/courier/current") {
         routePattern = "/v1/courier/current";
         if (method !== "GET") {
@@ -645,10 +732,9 @@ export default {
             );
             response =
               limited ??
-              (await handleGetCourierCurrent(
-                auth,
-                buildOrderDeps(env, ctx),
-                correlationId,
+              (await handleCourierCurrentWithPhotos(
+                () => handleGetCourierCurrent(auth, buildOrderDeps(env, ctx), correlationId),
+                buildPlacesDeps(env),
               ));
           }
         }

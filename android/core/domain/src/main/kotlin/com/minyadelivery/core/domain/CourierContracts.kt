@@ -33,6 +33,13 @@ data class CourierOffer(
     val deliveryFeePiastres: Long,
     val paymentMethod: PaymentMethod,
     val allowedActions: List<CourierAction>,
+    /** Roughly where the request is (the door snapped to a ~150 m grid) until the courier accepts. */
+    val roughPoint: GeoPoint? = null,
+    /** The place the customer pointed at to buy from, if any. */
+    val purchasePoint: GeoPoint? = null,
+    val customerFirstName: String? = null,
+    /** A short-lived link to the customer's photo, or their Google picture. */
+    val customerPhotoUrl: String? = null,
 )
 
 /** The order this courier carries, accepted through arrived. */
@@ -58,6 +65,7 @@ data class CourierOrder(
     val amountDuePiastres: Long?,
     val collectedPiastres: Long?,
     val allowedActions: List<CourierAction>,
+    val customerPhotoUrl: String? = null,
 ) {
     /** Over the budget and not approved yet: the customer has to say yes before the purchase. */
     val waitsForPriceApproval: Boolean
@@ -95,7 +103,67 @@ interface CourierApi {
     suspend fun createUploadSlot(orderId: String, contentType: String, sizeBytes: Long): Result<UploadSlot>
 
     suspend fun uploadPhotoBytes(uploadUrl: String, contentType: String, bytes: ByteArray): Result<Unit>
+
+    /** Every shop of the courier's town. */
+    suspend fun shops(): Result<List<ShopPlace>> = Result.success(emptyList())
+
+    /** Where to buy what the order asks for, best first. */
+    suspend fun suggestShops(orderId: String): Result<ShopSuggestions> =
+        Result.failure(UnsupportedOperationException("suggestShops"))
+
+    /** The courier standing at a shop puts it on the map. Gives the shop's id. */
+    suspend fun addShop(name: String, category: ShopCategory, point: GeoPoint): Result<String> =
+        Result.failure(UnsupportedOperationException("addShop"))
+
+    /** The bytes of a photo link (a customer's face). */
+    suspend fun downloadImage(url: String): Result<ByteArray> =
+        Result.failure(UnsupportedOperationException("downloadImage"))
 }
+
+/** Shop kinds; [wire] is the server's key (app.is_shop_category). */
+enum class ShopCategory(val wire: String) {
+    BAKERY("bakery"),
+    PHARMACY("pharmacy"),
+    GROCERY("grocery"),
+    PRODUCE("produce"),
+    BUTCHER("butcher"),
+    POULTRY("poultry"),
+    FISH("fish"),
+    RESTAURANT("restaurant"),
+    SWEETS("sweets"),
+    CAFE("cafe"),
+    PHONES("phones"),
+    HARDWARE("hardware"),
+    AUTO_PARTS("auto_parts"),
+    STATIONERY("stationery"),
+    CLOTHES("clothes"),
+    HOME("home"),
+    OTHER("other"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): ShopCategory? = entries.firstOrNull { it.wire == value }
+    }
+}
+
+data class ShopPlace(val id: String, val name: String, val category: ShopCategory, val point: GeoPoint)
+
+data class SuggestedShop(
+    val shop: ShopPlace,
+    /** From the place the courier would buy near; null when the server has no spot for the order. */
+    val distanceM: Int?,
+    /** Why this shop, in a few Arabic words. */
+    val reason: String,
+    val rank: Int,
+)
+
+data class ShopSuggestions(
+    val orderId: String,
+    /** True when a language model chose; false for the keyword picks. */
+    val byModel: Boolean,
+    val needs: List<ShopCategory>,
+    val shops: List<SuggestedShop>,
+)
 
 /** One position of the phone. [atMs] is the phone's wall clock. */
 data class LocationFix(

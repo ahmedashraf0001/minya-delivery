@@ -88,7 +88,11 @@ class MinyaNetworkStack(
 
     fun createCourierClient(apiClient: MinyaApiClient): MinyaCourierClient {
         val orders = createOrderClient(apiClient)
-        return MinyaCourierClient(apiClient) { url, type, bytes -> orders.uploadPhotoBytes(url, type, bytes) }
+        return MinyaCourierClient(
+            apiClient = apiClient,
+            uploader = { url, type, bytes -> orders.uploadPhotoBytes(url, type, bytes) },
+            downloader = { url -> downloadSmallImage(httpClient, url) },
+        )
     }
 
     fun createCourierLiveClient(apiClient: MinyaApiClient): CourierLiveClient =
@@ -114,3 +118,31 @@ internal fun validCorrelationId(supplied: String?): String {
         UUID.randomUUID().toString()
     }
 }
+
+private const val MAX_IMAGE_BYTES = 2_000_000L
+
+/** A face photo from a signed storage link or Google: https only, at most 2 MB, no auth header. */
+internal suspend fun downloadSmallImage(client: okhttp3.OkHttpClient, url: String): Result<ByteArray> =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            require(url.startsWith("https://")) { "https only" }
+            val request = okhttp3.Request.Builder().url(url).get().build()
+            client.newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "status ${response.code}" }
+                val body = response.body
+                check(body.contentLength() <= MAX_IMAGE_BYTES) { "too big" }
+                // InputStream.readNBytes needs API 33: read by hand, stopping past the cap.
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                body.byteStream().use { input ->
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        check(out.size() <= MAX_IMAGE_BYTES) { "too big" }
+                    }
+                }
+                out.toByteArray()
+            }
+        }
+    }

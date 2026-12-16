@@ -14,6 +14,10 @@ import com.minyadelivery.core.domain.OrderCommandResult
 import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.PaymentMethod
 import com.minyadelivery.core.domain.PaymentState
+import com.minyadelivery.core.domain.ShopCategory
+import com.minyadelivery.core.domain.ShopPlace
+import com.minyadelivery.core.domain.ShopSuggestions
+import com.minyadelivery.core.domain.SuggestedShop
 import com.minyadelivery.core.domain.UploadSlot
 import com.minyadelivery.core.domain.tracking.StreetGraph
 import com.minyadelivery.core.domain.tracking.StreetRouter
@@ -55,6 +59,9 @@ class CourierWorkViewModelTest {
         val sent = mutableListOf<Sent>()
         var failNext: ApiError? = null
         var onCommand: (CourierAction) -> Unit = {}
+        var suggestCalls = 0
+        var suggestResult: Result<ShopSuggestions>? = null
+        var faceCalls = 0
 
         override suspend fun startShift() = Result.success(Unit)
         override suspend fun endShift() = Result.success(Unit)
@@ -74,6 +81,14 @@ class CourierWorkViewModelTest {
         override suspend fun createUploadSlot(orderId: String, contentType: String, sizeBytes: Long) =
             Result.success(UploadSlot(orderId, "orders/$orderId/r.jpg", "https://u", "x"))
         override suspend fun uploadPhotoBytes(uploadUrl: String, contentType: String, bytes: ByteArray) = Result.success(Unit)
+        override suspend fun suggestShops(orderId: String): Result<ShopSuggestions> {
+            suggestCalls++
+            return suggestResult ?: super.suggestShops(orderId)
+        }
+        override suspend fun downloadImage(url: String): Result<ByteArray> {
+            faceCalls++
+            return Result.success(byteArrayOf(1, 2, 3))
+        }
     }
 
     private object Silent : CourierLive {
@@ -217,4 +232,53 @@ class CourierWorkViewModelTest {
 
     /** Stops the work loop so runTest can finish. */
     private fun CourierWorkViewModel.endShiftForTest() = stopForTest()
+
+    @Test
+    fun anOfferBringsItsShopsAndTheCustomersFaceOnce() = runTest(dispatcher) {
+        val bakery = ShopPlace("s1", "فرن الأمل", ShopCategory.BAKERY, GeoPoint(30.52, 31.34))
+        val api = FakeApi().apply {
+            offer = offer(expiresAt = 45_000).copy(customerPhotoUrl = "https://x/a.jpg", customerFirstName = "سلمى")
+            suggestResult = Result.success(ShopSuggestions("o", false, listOf(ShopCategory.BAKERY), listOf(SuggestedShop(bakery, 120, "عيش", 1))))
+        }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        assertEquals("s1", vm.uiState.value.suggestions?.shops?.single()?.shop?.id)
+        assertFalse(vm.uiState.value.suggesting)
+        assertEquals(3, vm.uiState.value.faces["o"]?.size)
+
+        // Polling the same offer asks for neither again.
+        advanceTimeBy(CourierWorkViewModel.POLL_MS * 3 + 1)
+        runCurrent()
+        assertEquals(1, api.suggestCalls)
+        assertEquals(1, api.faceCalls)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun suggestionsRefusedByTheServerAreNotAskedForAgain() = runTest(dispatcher) {
+        val api = FakeApi().apply {
+            offer = offer(expiresAt = 45_000)
+            suggestResult = Result.failure(ApiError.NotFound())
+        }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        assertNull(vm.uiState.value.suggestions)
+        assertFalse(vm.uiState.value.suggesting)
+        advanceTimeBy(CourierWorkViewModel.POLL_MS * 3 + 1)
+        runCurrent()
+        assertEquals(1, api.suggestCalls)
+
+        // Offline is different: the next round tries again.
+        val offline = FakeApi().apply { offer = offer(expiresAt = 45_000); suggestResult = Result.failure(ApiError.Offline) }
+        val vm2 = viewModel(offline)
+        vm2.startShift()
+        runCurrent()
+        advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
+        runCurrent()
+        assertTrue(offline.suggestCalls >= 2)
+        vm.endShiftForTest()
+        vm2.endShiftForTest()
+    }
 }

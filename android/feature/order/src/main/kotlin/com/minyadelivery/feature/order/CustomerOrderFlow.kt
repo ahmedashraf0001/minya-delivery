@@ -10,6 +10,7 @@ import com.minyadelivery.core.domain.SessionState
 import com.minyadelivery.core.domain.PhoneRules
 import com.minyadelivery.core.designsystem.theme.ThemeChoice
 import com.minyadelivery.core.media.PhotoProcessor
+import androidx.compose.ui.platform.LocalContext
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import com.minyadelivery.core.designsystem.components.minyaScreenTransition
@@ -258,6 +259,15 @@ fun CustomerOrderFlow(
             val session by authRepository.sessionState.collectAsStateWithLifecycle()
             val phone = (session as? SessionState.SignedIn)?.session?.phone.orEmpty()
             BackHandler { route = OrderRoute.HOME }
+            val photoVm: ProfilePhotoViewModel = viewModel(
+                key = "profile_photo",
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T = ProfilePhotoViewModel(orderApi) as T
+                },
+            )
+            val photo by photoVm.state.collectAsStateWithLifecycle()
+            val photoContext = LocalContext.current.applicationContext
             AccountScreen(
                 phone = if (phone.isNotBlank()) PhoneRules.formatForDisplay(phone) else "",
                 theme = theme,
@@ -270,6 +280,9 @@ fun CustomerOrderFlow(
                 },
                 onSignOut = homeViewModel::onSignOut,
                 onDeleteAccount = { orderApi.deleteAccount() },
+                photo = photo,
+                onPickPhoto = { uri -> photoVm.onPicked { PhotoProcessor.processAvatar(photoContext, uri) } },
+                onRemovePhoto = photoVm::remove,
                 modifier = modifier,
             )
         }

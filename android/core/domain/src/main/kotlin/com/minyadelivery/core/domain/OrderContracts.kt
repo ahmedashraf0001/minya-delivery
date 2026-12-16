@@ -433,7 +433,24 @@ interface OrderApi {
 
     /** Marks every notification read. */
     suspend fun readNotifications(): Result<Unit> = Result.success(Unit)
+
+    /** The customer's own photo, as couriers see it. */
+    suspend fun myPhoto(): Result<ProfilePhoto> = Result.success(ProfilePhoto(null, PhotoSource.NONE))
+
+    /** Uploads a prepared JPEG (a square, at most 1 MB) and makes it the profile photo. */
+    suspend fun setMyPhoto(jpeg: ByteArray): Result<ProfilePhoto> = Result.failure(UnsupportedOperationException("setMyPhoto"))
+
+    /** No photo at all: the uploaded one goes, and the Google picture is not shown either. */
+    suspend fun removeMyPhoto(): Result<Unit> = Result.failure(UnsupportedOperationException("removeMyPhoto"))
+
+    /** A small image from a signed or Google link. */
+    suspend fun downloadImage(url: String): Result<ByteArray> = Result.failure(UnsupportedOperationException("downloadImage"))
 }
+
+/** Where the photo couriers see comes from: the customer's upload, their Google account, or nowhere. */
+enum class PhotoSource { UPLOADED, GOOGLE, NONE }
+
+data class ProfilePhoto(val url: String?, val source: PhotoSource)
 
 /** One line of the notifications list: what happened to which order, and when. */
 data class AppNotification(

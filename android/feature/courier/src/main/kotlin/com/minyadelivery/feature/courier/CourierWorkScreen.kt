@@ -98,6 +98,20 @@ import com.minyadelivery.core.map.LiveTripMapState
 import com.minyadelivery.core.map.LiveTripScene
 import com.minyadelivery.core.map.MapPinKind
 import com.minyadelivery.core.map.MapPointMarker
+import com.minyadelivery.core.map.MapPopup
+import com.minyadelivery.core.map.MapShopDot
+import com.minyadelivery.core.domain.ShopCategory
+import com.minyadelivery.core.domain.ShopSuggestions
+import com.minyadelivery.core.domain.SuggestedShop
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -127,55 +141,27 @@ private fun WorkStages(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val notice = state.notice?.let { noticeText(it) }
-    val stage = when {
-        state.shift == ShiftState.OFF || state.shift == ShiftState.STARTING -> WorkStage.OFF
-        state.offer != null -> WorkStage.OFFER
-        else -> WorkStage.MAP
-    }
+    val stage = if (state.shift == ShiftState.OFF || state.shift == ShiftState.STARTING) WorkStage.OFF else WorkStage.MAP
     val reducedMotion = MinyaTheme.reducedMotion
-    // Kept after the offer is answered, so the card can drop away instead of vanishing.
-    var lastOffer by remember { mutableStateOf(state.offer) }
-    state.offer?.let { lastOffer = it }
     AnimatedContent(
         targetState = stage,
         transitionSpec = {
-            when {
-                reducedMotion -> fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                // An offer rises from the bottom like a card dealt to the courier, and drops away when answered.
-                targetState == WorkStage.OFFER ->
-                    (slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(160))) togetherWith
-                        fadeOut(tween(MinyaMotion.durationLargeMs))
-                initialState == WorkStage.OFFER ->
-                    fadeIn(tween(MinyaMotion.durationLargeMs)) togetherWith
-                        (slideOutVertically(tween(MinyaMotion.durationLargeMs, easing = MinyaMotion.exitEasing)) { it / 2 } + fadeOut(tween(MinyaMotion.durationLargeMs)))
-                else -> minyaScreenTransition(forward = targetState.ordinal > initialState.ordinal, reducedMotion = false)
+            if (reducedMotion) {
+                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            } else {
+                minyaScreenTransition(forward = targetState.ordinal > initialState.ordinal, reducedMotion = false)
             }
         },
         label = "courier_stage",
     ) { shown ->
         when (shown) {
             WorkStage.OFF -> offShift(state.shift == ShiftState.STARTING, notice, viewModel::startShift)
-            WorkStage.OFFER -> {
-                val offer = state.offer ?: lastOffer
-                if (offer != null) {
-                    OfferContent(
-                        offer = offer,
-                        secondsLeft = state.secondsLeft,
-                        sending = state.sending,
-                        queued = state.queued,
-                        notice = notice,
-                        onAccept = viewModel::accept,
-                        onDecline = viewModel::decline,
-                        modifier = modifier,
-                    )
-                }
-            }
             WorkStage.MAP -> MapContent(viewModel, state, town, notice, modifier)
         }
     }
 }
 
-private enum class WorkStage { OFF, MAP, OFFER }
+private enum class WorkStage { OFF, MAP }
 
 @Composable
 private fun noticeText(notice: CourierNotice): String = stringResource(
@@ -203,120 +189,266 @@ private fun NoticeLine(text: String?, modifier: Modifier = Modifier) {
     )
 }
 
+/** The offer, over the map: the countdown, the fee, what is asked and where to buy it, and the two answers. */
 @Composable
-fun OfferContent(
+private fun OfferSheet(
     offer: CourierOffer,
-    secondsLeft: Int,
-    sending: CourierAction?,
-    queued: Boolean,
+    state: CourierWorkUiState,
     notice: String?,
+    open: Boolean,
+    onToggle: () -> Unit,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
-    modifier: Modifier = Modifier,
+    onShopTap: (SuggestedShop) -> Unit,
 ) {
     val colors = MinyaTheme.colors
-    var open by rememberSaveable(offer.orderId) { mutableStateOf(false) }
-    val fee = MoneyFormatter.formatEgp(offer.deliveryFeePiastres)
-    Column(modifier.fillMaxSize().background(colors.bg).testTag("courier_offer")) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-                .background(colors.yellow)
-                .statusBarsPadding()
-                .padding(horizontal = MinyaSpacing.s20, vertical = MinyaSpacing.s16),
-        ) {
-            OnYellow {
-            @Suppress("NAME_SHADOWING") val colors = MinyaTheme.colors
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Drains from the start edge as the seconds run out.
-                Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(colors.yellowPress)) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth((secondsLeft / OFFER_SECONDS).coerceIn(0f, 1f))
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(colors.ink),
-                    )
-                }
-                Spacer(Modifier.width(MinyaSpacing.s12))
-                Text(
-                    stringResource(R.string.courier_offer_seconds, secondsLeft),
-                    style = MinyaTheme.typography.bodyBold,
-                    color = colors.ink,
-                    modifier = Modifier.testTag("offer_seconds"),
+    val secondsLeft = state.secondsLeft
+    Column(Modifier.fillMaxWidth().testTag("courier_offer"), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Drains from the start edge as the seconds run out.
+            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(colors.paperPress)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth((secondsLeft / OFFER_SECONDS).coerceIn(0f, 1f))
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(colors.yellow),
                 )
             }
+            Spacer(Modifier.width(MinyaSpacing.s12))
+            Text(
+                stringResource(R.string.courier_offer_seconds, secondsLeft),
+                style = MinyaTheme.typography.bodyBold,
+                color = colors.ink,
+                modifier = Modifier.testTag("offer_seconds"),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
+            CustomerFace(state.faces[offer.orderId], offer.customerFirstName, Modifier.size(52.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    offer.customerFirstName?.let { stringResource(R.string.courier_offer_from, it) } ?: stringResource(R.string.courier_offer_new),
+                    style = MinyaTheme.typography.bodyBold,
+                    color = colors.ink,
+                )
+                Text(
+                    listOfNotNull(offer.zoneName, offer.addressStreet).joinToString(" · "),
+                    style = MinyaTheme.typography.body,
+                    color = colors.tealDark,
+                )
+            }
+            val fee = MoneyFormatter.formatEgp(offer.deliveryFeePiastres)
+            val feeSaid = stringResource(R.string.courier_offer_fee_cd, fee)
             Text(
                 fee,
                 style = MinyaTheme.typography.largeNumber,
                 color = colors.ink,
-                modifier = Modifier
-                    .padding(top = MinyaSpacing.s16)
-                    .semantics { contentDescription = "" }
-                    .testTag("offer_fee"),
+                modifier = Modifier.semantics { contentDescription = feeSaid }.testTag("offer_fee"),
             )
-            RiderIllustration(Modifier.align(Alignment.End).width(170.dp).padding(top = MinyaSpacing.s16))
         }
-}
-
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = MinyaSpacing.s16, vertical = MinyaSpacing.s16),
-            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
-        ) {
-            Card {
-                Text(offer.zoneName, style = MinyaTheme.typography.bodyBold, color = colors.tealDark)
-                Text(
-                    offer.purchasePlaceText?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.courier_place_unknown, offer.zoneName),
-                    style = MinyaTheme.typography.screenQuestion,
-                    color = colors.ink,
-                )
-            }
-            Card(Modifier.clickable { open = !open }.testTag("offer_details_toggle")) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.courier_offer_details), style = MinyaTheme.typography.bodyBold, color = colors.ink, modifier = Modifier.weight(1f))
-                    Text(if (open) "−" else "+", style = MinyaTheme.typography.bodyBold, color = colors.ink)
-                }
+        Text(offer.requestText, style = MinyaTheme.typography.body, color = colors.ink, maxLines = if (open) 12 else 2)
+        offer.purchasePlaceText?.takeIf { it.isNotBlank() }?.let {
+            Text(it, style = MinyaTheme.typography.bodyBold, color = colors.tealDark)
+        }
+        ShopPicks(state.suggestions?.takeIf { it.orderId == offer.orderId }, state.suggesting, compact = !open, onShopTap = onShopTap)
+        Card(Modifier.clickable(onClick = onToggle).testTag("offer_details_toggle"), background = colors.paper) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.courier_offer_details), style = MinyaTheme.typography.bodyBold, color = colors.ink, modifier = Modifier.weight(1f))
+                Text(if (open) "−" else "+", style = MinyaTheme.typography.bodyBold, color = colors.ink)
             }
             if (open) {
-                Card(background = colors.surface) {
-                    DetailRow(stringResource(R.string.courier_detail_request), offer.requestText)
-                    offer.addressStreet?.let { DetailRow(stringResource(R.string.courier_detail_delivery), it) }
-                    DetailRow(
-                        stringResource(R.string.courier_detail_budget),
-                        stringResource(R.string.courier_budget_value, MoneyFormatter.formatEgp(offer.budgetPiastres), paymentText(offer.paymentMethod)),
+                DetailRow(
+                    stringResource(R.string.courier_detail_budget),
+                    stringResource(R.string.courier_budget_value, MoneyFormatter.formatEgp(offer.budgetPiastres), paymentText(offer.paymentMethod)),
+                )
+            }
+        }
+        NoticeLine(notice)
+        if (state.queued) QueuedLine()
+        PrimaryButton(
+            text = stringResource(R.string.courier_offer_accept),
+            onClick = onAccept,
+            enabled = CourierAction.ACCEPT_OFFER in offer.allowedActions && state.sending == null && !state.queued,
+            loading = state.sending == CourierAction.ACCEPT_OFFER,
+            modifier = Modifier.fillMaxWidth().testTag("offer_accept"),
+        )
+        SecondaryButton(
+            text = stringResource(R.string.courier_offer_decline),
+            onClick = onDecline,
+            enabled = CourierAction.DECLINE_OFFER in offer.allowedActions && state.sending == null && !state.queued,
+            destructive = true,
+            modifier = Modifier.fillMaxWidth().testTag("offer_decline"),
+        )
+    }
+}
+
+/** The customer's photo in a circle, or the first letter of their name. */
+@Composable
+private fun CustomerFace(bytes: ByteArray?, name: String?, modifier: Modifier = Modifier) {
+    val colors = MinyaTheme.colors
+    val image = rememberFace(bytes)
+    Box(modifier.clip(CircleShape).background(colors.teal), contentAlignment = Alignment.Center) {
+        if (image != null) {
+            Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Text(name?.trim()?.take(1)?.ifBlank { null } ?: "؟", style = MinyaTheme.typography.bodyBold, color = colors.onPrimary)
+        }
+    }
+}
+
+@Composable
+private fun rememberFace(bytes: ByteArray?): ImageBitmap? = remember(bytes) {
+    bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
+}
+
+/** Where to buy: the suggested shops, best first, each with why and how far. A tap shows it on the map. */
+@Composable
+private fun ShopPicks(suggestions: ShopSuggestions?, loading: Boolean, compact: Boolean, onShopTap: (SuggestedShop) -> Unit) {
+    val colors = MinyaTheme.colors
+    if (suggestions == null) {
+        if (!loading) return
+        Text(stringResource(R.string.courier_shops_loading), style = MinyaTheme.typography.secondary, color = colors.ink2, modifier = Modifier.testTag("courier_shops_loading"))
+        return
+    }
+    Column(Modifier.fillMaxWidth().testTag("courier_shop_picks"), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.courier_shops_title), style = MinyaTheme.typography.bodyBold, color = colors.ink, modifier = Modifier.weight(1f))
+            if (suggestions.byModel) {
+                Text(stringResource(R.string.courier_shops_smart), style = MinyaTheme.typography.secondary, color = colors.tealDark)
+            }
+        }
+        if (suggestions.needs.isNotEmpty()) {
+            val labels = suggestions.needs.map { categoryLabel(it) }
+            Text(
+                labels.joinToString(" · "),
+                style = MinyaTheme.typography.secondary,
+                color = colors.ink2,
+            )
+        }
+        if (suggestions.shops.isEmpty()) {
+            Text(stringResource(R.string.courier_shops_none), style = MinyaTheme.typography.body, color = colors.ink2)
+        }
+        for (pick in suggestions.shops.take(if (compact) 2 else 6)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(MinyaRadii.card))
+                    .background(colors.paper)
+                    .clickable { onShopTap(pick) }
+                    .padding(horizontal = MinyaSpacing.s12, vertical = MinyaSpacing.s8)
+                    .testTag("courier_shop_pick"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+            ) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(colors.yellow), contentAlignment = Alignment.Center) {
+                    Text(pick.rank.toString(), style = MinyaTheme.typography.bodyBold, color = colors.ink)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(pick.shop.name, style = MinyaTheme.typography.bodyBold, color = colors.ink, maxLines = 1)
+                    Text(pick.reason, style = MinyaTheme.typography.secondary, color = colors.ink2, maxLines = 1)
+                }
+                pick.distanceM?.let {
+                    Text(distanceText(it), style = MinyaTheme.typography.secondaryTabular, color = colors.tealDark)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun distanceText(metres: Int): String =
+    if (metres < 1000) stringResource(R.string.courier_distance_m, (metres / 10) * 10)
+    else stringResource(R.string.courier_distance_km, String.format(java.util.Locale.US, "%.1f", metres / 1000.0))
+
+@Composable
+private fun categoryLabel(category: ShopCategory): String = stringResource(
+    when (category) {
+        ShopCategory.BAKERY -> R.string.shop_bakery
+        ShopCategory.PHARMACY -> R.string.shop_pharmacy
+        ShopCategory.GROCERY -> R.string.shop_grocery
+        ShopCategory.PRODUCE -> R.string.shop_produce
+        ShopCategory.BUTCHER -> R.string.shop_butcher
+        ShopCategory.POULTRY -> R.string.shop_poultry
+        ShopCategory.FISH -> R.string.shop_fish
+        ShopCategory.RESTAURANT -> R.string.shop_restaurant
+        ShopCategory.SWEETS -> R.string.shop_sweets
+        ShopCategory.CAFE -> R.string.shop_cafe
+        ShopCategory.PHONES -> R.string.shop_phones
+        ShopCategory.HARDWARE -> R.string.shop_hardware
+        ShopCategory.AUTO_PARTS -> R.string.shop_auto_parts
+        ShopCategory.STATIONERY -> R.string.shop_stationery
+        ShopCategory.CLOTHES -> R.string.shop_clothes
+        ShopCategory.HOME -> R.string.shop_home
+        ShopCategory.OTHER -> R.string.shop_other
+    },
+)
+
+/** The courier at a shop puts it on the map: its name and kind; the place is where the courier stands. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AddShopSheet(adding: Boolean, onAdd: (String, ShopCategory) -> Unit, onClose: () -> Unit) {
+    val colors = MinyaTheme.colors
+    var name by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf<ShopCategory?>(null) }
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = colors.surface, scrimColor = colors.scrim) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MinyaSpacing.screenMargin)
+                .padding(bottom = MinyaSpacing.s24)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .testTag("courier_add_shop_sheet"),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+        ) {
+            Text(stringResource(R.string.courier_add_shop_title), style = MinyaTheme.typography.screenQuestion, color = colors.ink)
+            Text(stringResource(R.string.courier_add_shop_body), style = MinyaTheme.typography.body, color = colors.ink2)
+            MinyaTextField(
+                value = name,
+                onValueChange = { name = it.take(80) },
+                label = stringResource(R.string.courier_add_shop_name),
+                placeholder = stringResource(R.string.courier_add_shop_name_hint),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth(),
+                inputModifier = Modifier.testTag("courier_add_shop_name"),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s8), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
+                for (option in ShopCategory.entries) {
+                    val chosen = option == category
+                    Text(
+                        categoryLabel(option),
+                        style = MinyaTheme.typography.bodyBold,
+                        color = colors.ink,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (chosen) colors.yellow else colors.paper)
+                            .clickable { category = option }
+                            .padding(horizontal = MinyaSpacing.s12, vertical = MinyaSpacing.s8)
+                            .semantics { if (chosen) contentDescription = "✓" },
                     )
                 }
             }
-            NoticeLine(notice)
-        }
-
-        Column(
-            Modifier.padding(horizontal = MinyaSpacing.s16).navigationBarsPadding().padding(bottom = MinyaSpacing.s12),
-            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
-        ) {
-            if (queued) QueuedLine()
             PrimaryButton(
-                text = stringResource(R.string.courier_offer_accept),
-                onClick = onAccept,
-                enabled = CourierAction.ACCEPT_OFFER in offer.allowedActions && sending == null && !queued,
-                loading = sending == CourierAction.ACCEPT_OFFER,
-                modifier = Modifier.fillMaxWidth().testTag("offer_accept"),
-            )
-            SecondaryButton(
-                text = stringResource(R.string.courier_offer_decline),
-                onClick = onDecline,
-                enabled = CourierAction.DECLINE_OFFER in offer.allowedActions && sending == null && !queued,
-                destructive = true,
-                modifier = Modifier.fillMaxWidth().testTag("offer_decline"),
+                text = stringResource(R.string.courier_add_shop_save),
+                onClick = { category?.let { onAdd(name, it) } },
+                enabled = !adding && name.trim().length >= 2 && category != null,
+                loading = adding,
+                modifier = Modifier.fillMaxWidth().testTag("courier_add_shop_save"),
             )
         }
     }
 }
+
+@Composable
+private fun shopNoticeText(notice: ShopNotice): String = stringResource(
+    when (notice) {
+        ShopNotice.ADDED -> R.string.courier_shop_added
+        ShopNotice.ALREADY_THERE -> R.string.courier_shop_already
+        ShopNotice.NO_POSITION -> R.string.courier_shop_no_position
+        ShopNotice.OUTSIDE_TOWN -> R.string.courier_shop_outside
+        ShopNotice.FAILED -> R.string.courier_shop_failed
+    },
+)
 
 @Composable
 private fun paymentText(method: PaymentMethod) =
@@ -356,7 +488,10 @@ private fun QueuedLine() {
     )
 }
 
-/** Waiting on shift, or carrying an order: the map with the courier, and a sheet with the one next step. */
+/**
+ * On shift the map is always there: the courier, the town's shops, each request as a bubble with the customer's face,
+ * and a sheet with the offer or the one next step.
+ */
 @Composable
 private fun MapContent(
     viewModel: CourierWorkViewModel,
@@ -369,35 +504,100 @@ private fun MapContent(
     val density = LocalDensity.current
     var sheetHeight by remember { mutableStateOf(0.dp) }
     val order = state.order
+    val offer = state.offer
     val you = stringResource(R.string.courier_you)
+    var offerOpen by rememberSaveable(offer?.orderId) { mutableStateOf(false) }
+    var addingShop by rememberSaveable { mutableStateOf(false) }
+
+    val focusId = offer?.orderId ?: order?.id
+    val suggestions = state.suggestions?.takeIf { it.orderId == focusId }
+    // The picks matter before buying; after that only the way to the customer does.
+    val showPicks = offer != null || (order != null && order.state in TO_SHOP && order.purchasePoint == null)
+    val ranks = if (showPicks) suggestions?.shops?.associate { it.shop.id to it.rank }.orEmpty() else emptyMap()
+    val shops = remember(state.shops, ranks) {
+        val known = state.shops.map { MapShopDot(it.id, it.point, it.name, ranks[it.id]) }
+        // A suggested shop the town list has not loaded yet still shows.
+        val extra = suggestions?.shops.orEmpty().filter { pick -> showPicks && known.none { it.id == pick.shop.id } }
+            .map { MapShopDot(it.shop.id, it.shop.point, it.shop.name, it.rank) }
+        known + extra
+    }
+    val offerFace = rememberFace(offer?.let { state.faces[it.orderId] })
+    val orderFace = rememberFace(order?.let { state.faces[it.id] })
+    val customerWord = stringResource(R.string.courier_customer_label)
+    val popups = buildList {
+        if (offer != null) {
+            val spot = offer.roughPoint ?: offer.purchasePoint
+            if (spot != null) {
+                add(
+                    MapPopup(
+                        id = offer.orderId,
+                        point = spot,
+                        photo = offerFace,
+                        initial = offer.customerFirstName?.take(1).orEmpty(),
+                        caption = MoneyFormatter.formatEgp(offer.deliveryFeePiastres),
+                        highlight = true,
+                    ),
+                )
+            }
+        }
+        if (order != null && order.addressPoint != null) {
+            add(
+                MapPopup(
+                    id = order.id,
+                    point = order.addressPoint!!,
+                    photo = orderFace,
+                    initial = order.customerName?.trim()?.take(1).orEmpty(),
+                    caption = order.customerName?.trim()?.substringBefore(' ')?.ifBlank { null } ?: customerWord,
+                ),
+            )
+        }
+    }
     val places = buildList {
         order?.purchasePoint?.takeIf { order.state in TO_SHOP }?.let { add(MapPointMarker(it, MapPinKind.SHOP, stringResource(R.string.courier_shop_label))) }
-        order?.addressPoint?.let { add(MapPointMarker(it, MapPinKind.CUSTOMER, stringResource(R.string.courier_customer_label))) }
+        // The customer's spot is the bubble with their face; a plain pin only when there is no spot for it.
     }
+
+    // A new offer: show the courier, the request and the shops to buy from, all at once.
+    LaunchedEffect(offer?.orderId) { if (offer != null) mapState.overview() }
+    LaunchedEffect(suggestions?.orderId, suggestions?.shops?.size) { if (offer != null && suggestions != null) mapState.overview() }
+
     BoxWithConstraints(modifier.fillMaxSize()) {
         val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         LiveTripMap(
-            scene = LiveTripScene(viewModel.motion, state.revision, you, state.trip, places),
+            scene = LiveTripScene(viewModel.motion, state.revision, you, state.trip, places, shops, popups),
             state = mapState,
             town = town,
             clockMs = viewModel.steadyClockMs,
             description = stringResource(R.string.courier_map_cd),
             coveredTop = topInset + 64.dp,
             coveredBottom = sheetHeight,
+            onPopupTap = { id -> if (id == offer?.orderId) offerOpen = true else mapState.overview() },
             modifier = Modifier.fillMaxSize(),
         )
-        if (!mapState.isFollowing) {
-            FloatingMapControl(
-                text = stringResource(R.string.courier_follow),
-                onClick = mapState::follow,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = topInset + MinyaSpacing.s12, end = MinyaSpacing.s16).testTag("courier_follow"),
-            )
+        Row(
+            Modifier.align(Alignment.TopEnd).padding(top = topInset + MinyaSpacing.s12, end = MinyaSpacing.s16),
+            horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s8),
+        ) {
+            if (order == null && offer == null) {
+                FloatingMapControl(
+                    text = stringResource(R.string.courier_add_shop),
+                    onClick = { addingShop = true },
+                    modifier = Modifier.testTag("courier_add_shop"),
+                )
+            }
+            if (!mapState.isFollowing) {
+                FloatingMapControl(
+                    text = stringResource(R.string.courier_follow),
+                    onClick = mapState::follow,
+                    modifier = Modifier.testTag("courier_follow"),
+                )
+            }
         }
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .heightIn(max = maxHeight * 0.7f)
+                .heightIn(max = maxHeight * (if (offer != null) 0.62f else 0.7f))
                 .onSizeChanged { sheetHeight = with(density) { it.height.toDp() } }
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                 .background(MinyaTheme.colors.surface)
@@ -406,16 +606,51 @@ private fun MapContent(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(MinyaSpacing.s20)
-                .testTag(if (order == null) "courier_waiting" else "courier_order"),
+                .testTag(if (offer != null) "courier_offer_sheet" else if (order == null) "courier_waiting" else "courier_order"),
             verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16),
         ) {
-            if (order == null) {
-                WaitingSheet(state, viewModel::endShift)
-            } else {
-                OrderSheet(order, state, viewModel)
+            when {
+                offer != null -> OfferSheet(
+                    offer = offer,
+                    state = state,
+                    notice = notice,
+                    open = offerOpen,
+                    onToggle = { offerOpen = !offerOpen },
+                    onAccept = viewModel::accept,
+                    onDecline = viewModel::decline,
+                    onShopTap = { mapState.overview() },
+                )
+                order == null -> WaitingSheet(state, viewModel::endShift)
+                else -> {
+                    OrderSheet(order, state, viewModel)
+                    if (showPicks) ShopPicks(suggestions, state.suggesting, compact = false, onShopTap = { mapState.overview() })
+                }
             }
-            NoticeLine(notice)
+            if (offer == null) NoticeLine(notice)
+            state.shopNotice?.let { shopNotice ->
+                Text(
+                    shopNoticeText(shopNotice),
+                    style = MinyaTheme.typography.bodyBold,
+                    color = if (shopNotice == ShopNotice.ADDED) MinyaTheme.colors.tealDark else MinyaTheme.colors.red,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = viewModel::dismissShopNotice)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag("courier_shop_notice"),
+                )
+            }
         }
+    }
+    if (addingShop) {
+        AddShopSheet(
+            adding = state.addingShop,
+            onAdd = { name, category -> viewModel.addShop(name, category) },
+            onClose = { addingShop = false },
+        )
+    }
+    // Close the sheet once the shop is on the map.
+    LaunchedEffect(state.shopNotice) {
+        if (state.shopNotice == ShopNotice.ADDED || state.shopNotice == ShopNotice.ALREADY_THERE) addingShop = false
     }
 }
 

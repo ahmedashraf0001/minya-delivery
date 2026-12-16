@@ -65,4 +65,44 @@
     <string name="courier_problem">فيه مشكلة؟</string>
     <string name="courier_problem_body">المحل مقفول، الحاجة مش موجودة، الزبون مش بيرد، أو العنوان مش واضح: كلّم الإدارة. هي اللي بتقرر تستنى، تغيّر المحل، أو تلغي الطلب.</string>
     <string name="courier_problem_call">اتصل بالإدارة</string>
+
+    <!-- Offer on the map -->
+    <string name="courier_offer_new">طلب جديد</string>
+    <string name="courier_offer_from">طلب من %1$s</string>
+
+    <!-- Shops -->
+    <string name="courier_shops_title">تشتري منين</string>
+    <string name="courier_shops_smart">اقتراح ذكي</string>
+    <string name="courier_shops_loading">بندوّر على المحلات القريبة…</string>
+    <string name="courier_shops_none">مفيش محلات متسجلة قريب. اشتري من أي محل يناسبك، وضيفه على الخريطة بعدها.</string>
+    <string name="courier_distance_m">%1$d م</string>
+    <string name="courier_distance_km">%1$s كم</string>
+    <string name="courier_add_shop">+ محل</string>
+    <string name="courier_add_shop_title">ضيف محل على الخريطة</string>
+    <string name="courier_add_shop_body">قف قدام المحل: هنسجّله في مكانك ده، والمناديب التانيين هيشوفوه.</string>
+    <string name="courier_add_shop_name">اسم المحل</string>
+    <string name="courier_add_shop_name_hint">مثلًا: صيدلية الشفاء</string>
+    <string name="courier_add_shop_save">سجّل المحل</string>
+    <string name="courier_shop_added">المحل اتسجّل على الخريطة.</string>
+    <string name="courier_shop_already">المحل ده متسجّل قبل كده.</string>
+    <string name="courier_shop_no_position">مش لاقيين مكانك. شغّل اللوكيشن وجرّب تاني.</string>
+    <string name="courier_shop_outside">المكان ده برّه البلد.</string>
+    <string name="courier_shop_failed">ماقدرناش نسجّل المحل. جرّب تاني.</string>
+    <string name="shop_bakery">فرن</string>
+    <string name="shop_pharmacy">صيدلية</string>
+    <string name="shop_grocery">بقالة وسوبر ماركت</string>
+    <string name="shop_produce">خضار وفاكهة</string>
+    <string name="shop_butcher">جزارة</string>
+    <string name="shop_poultry">فراخ</string>
+    <string name="shop_fish">سمك</string>
+    <string name="shop_restaurant">مطعم</string>
+    <string name="shop_sweets">حلويات</string>
+    <string name="shop_cafe">كافيه وعصير</string>
+    <string name="shop_phones">موبايلات وشواحن</string>
+    <string name="shop_hardware">أدوات وكهرباء</string>
+    <string name="shop_auto_parts">قطع غيار</string>
+    <string name="shop_stationery">مكتبة</string>
+    <string name="shop_clothes">ملابس</string>
+    <string name="shop_home">أدوات منزلية</string>
+    <string name="shop_other">تاني</string>
 </resources>

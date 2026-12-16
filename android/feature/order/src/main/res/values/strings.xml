@@ -312,6 +312,16 @@
     <string name="order_location_why_allow">استخدم مكاني</string>
     <string name="order_location_why_type">هحدد العنوان بنفسي</string>
     <string name="account_title">حسابي</string>
+    <string name="account_photo_cd">صورتك</string>
+    <string name="account_photo_add">ضيف صورة</string>
+    <string name="account_photo_change">غيّر الصورة</string>
+    <string name="account_photo_remove">شيل الصورة</string>
+    <string name="account_photo_uploaded">المندوب بيشوف الصورة دي لما يجيله طلبك، عشان يعرفك.</string>
+    <string name="account_photo_google">دي صورة حساب جوجل بتاعك، والمندوب بيشوفها لما يجيله طلبك. تقدر تغيّرها أو تشيلها.</string>
+    <string name="account_photo_none">ضيف صورة عشان المندوب يعرفك لما يوصل.</string>
+    <string name="account_photo_bad">الصورة دي ماتفتحتش. جرّب صورة تانية.</string>
+    <string name="account_photo_offline">مفيش نت. جرّب تاني لما النت يرجع.</string>
+    <string name="account_photo_failed">ماقدرناش نحفظ الصورة. جرّب تاني.</string>
     <string name="account_signed_in_as">مسجّل برقم</string>
     <string name="account_addresses">عناويني</string>
     <string name="account_help">المساعدة على واتساب</string>
