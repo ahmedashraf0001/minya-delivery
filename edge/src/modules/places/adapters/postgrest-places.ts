@@ -1,5 +1,5 @@
 import { DatabaseRpcError, type PgErrorPayload } from "../../orders/index.js";
-import type { NewShop, PlacesRepository } from "../application/places.js";
+import type { NewShop, PlacesRepository, PurchaseShop, RecordedShop } from "../application/places.js";
 import { isShopCategory } from "../domain/categories.js";
 import type { LatLng, OrderBrief, Shop } from "../domain/suggest.js";
 
@@ -58,6 +58,9 @@ export class PostgrestPlacesRepository implements PlacesRepository {
         lat,
         lng,
         note: typeof row.note === "string" ? row.note : null,
+        confirmed: row.confirmed !== false,
+        purchases: Number.isInteger(row.purchases) ? Number(row.purchases) : 0,
+        alsoSells: Array.isArray(row.also_sells) ? row.also_sells.filter(isShopCategory) : [],
       });
     }
     return out;
@@ -73,6 +76,20 @@ export class PostgrestPlacesRepository implements PlacesRepository {
     })) as { id?: unknown; created?: unknown } | null;
     if (!raw || typeof raw.id !== "string") throw invalidResponse();
     return { id: raw.id, created: raw.created === true };
+  }
+
+  async recordPurchaseShop(accessToken: string, orderId: string, choice: PurchaseShop): Promise<RecordedShop> {
+    const raw = (await this.rpc(accessToken, "record_purchase_shop", {
+      p_order_id: orderId,
+      p_shop_id: choice.shopId,
+      p_name: choice.name,
+      p_category: choice.category,
+      p_kind: choice.kind,
+      p_lat: choice.lat,
+      p_lng: choice.lng,
+    })) as { id?: unknown; name?: unknown; created?: unknown } | null;
+    if (!raw || typeof raw.id !== "string" || typeof raw.name !== "string") throw invalidResponse();
+    return { id: raw.id, name: raw.name, created: raw.created === true };
   }
 
   async setMyAvatar(accessToken: string, path: string | null) {

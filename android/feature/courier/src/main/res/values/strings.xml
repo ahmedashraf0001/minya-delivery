@@ -10,13 +10,10 @@
     <string name="courier_offer_fee_cd">أجرة التوصيل %1$s</string>
     <string name="courier_offer_accept">قبول الطلب</string>
     <string name="courier_offer_decline">رفض</string>
-    <string name="courier_offer_details">تفاصيل الطلب</string>
-    <string name="courier_detail_request">المطلوب</string>
-    <string name="courier_detail_delivery">التوصيل</string>
-    <string name="courier_detail_budget">الميزانية</string>
-    <string name="courier_budget_value">%1$s · %2$s</string>
     <string name="courier_payment_cash">كاش</string>
     <string name="courier_payment_prepaid">مدفوع مقدمًا</string>
+    <string name="courier_offer_dropoff">التوصيل لـ%1$s</string>
+    <string name="courier_offer_budget">الميزانية %1$s · %2$s</string>
     <string name="courier_place_unknown">المحل اللي يناسبك في %1$s</string>
 
     <!-- Order -->
@@ -37,8 +34,8 @@
     <string name="courier_go_arrive_at_customer">وصلت عند الزبون</string>
     <string name="courier_enter_price">سجّل السعر</string>
     <string name="courier_change_price">تعديل السعر</string>
-    <string name="courier_price_label">السعر الفعلي</string>
-    <string name="courier_price_hint">بالجنيه</string>
+    <string name="courier_price_label">السعر الفعلي بالجنيه</string>
+    <string name="courier_price_hint">0</string>
     <string name="courier_price_over">أكتر من الميزانية (%1$s): الزبون لازم يوافق الأول.</string>
     <string name="courier_wait_customer">مستني موافقة الزبون</string>
     <string name="courier_receipt_add">صوّر الفاتورة</string>
@@ -47,9 +44,17 @@
     <string name="courier_receipt_uploading">بنرفع صورة الفاتورة…</string>
     <string name="courier_purchase">اشتريت</string>
     <string name="courier_amount_due">حصّل من الزبون</string>
-    <string name="courier_deliver">سلّمت واستلمت %1$s</string>
+    <string name="courier_deliver">سلّمت واستلمت</string>
     <string name="courier_call_customer">اتصل بـ%1$s</string>
     <string name="courier_call_customer_plain">اتصل بالزبون</string>
+    <string name="courier_arrive_far">لسه بعيد حوالي %1$s. وصلت فعلاً؟</string>
+    <string name="courier_arrive_yes">أيوه، وصلت</string>
+    <string name="courier_arrive_no">لأ، لسه</string>
+    <string name="courier_delivered_title">اتسلّم ✓</string>
+    <string name="courier_delivered_collected">حصّلت %1$s</string>
+    <string name="courier_end_confirm">تنهي الوردية؟</string>
+    <string name="courier_end_yes">أيوه، إنهاء</string>
+    <string name="courier_end_no">لأ، كمّل</string>
     <string name="courier_queued">في انتظار الإرسال</string>
 
     <!-- Notices -->
@@ -67,17 +72,22 @@
     <string name="courier_problem_call">اتصل بالإدارة</string>
 
     <!-- Offer on the map -->
-    <string name="courier_offer_new">طلب جديد</string>
-    <string name="courier_offer_from">طلب من %1$s</string>
 
     <!-- Shops -->
     <string name="courier_shops_title">تشتري منين</string>
     <string name="courier_shops_smart">اقتراح ذكي</string>
     <string name="courier_shops_loading">بندوّر على المحلات القريبة…</string>
-    <string name="courier_shops_none">مفيش محلات متسجلة قريب. اشتري من أي محل يناسبك، وضيفه على الخريطة بعدها.</string>
+    <string name="courier_shops_none">مفيش محلات متسجلة قريب، اشتري من أي محل يناسبك.</string>
     <string name="courier_distance_m">%1$d م</string>
     <string name="courier_distance_km">%1$s كم</string>
     <string name="courier_add_shop">+ محل</string>
+    <string name="courier_bought_at">اشتريت منين؟</string>
+    <string name="courier_bought_at_other">محل تاني</string>
+    <string name="courier_bought_at_done">اشتريت من %1$s ✓</string>
+    <string name="courier_bought_at_change">غيّر</string>
+    <string name="courier_bought_at_title">اشتريت من أنهي محل؟</string>
+    <string name="courier_bought_at_body">هنسجّله في مكانك ده، والمرة الجاية هيطلع للمناديب.</string>
+    <string name="courier_bought_at_save">سجّل</string>
     <string name="courier_add_shop_title">ضيف محل على الخريطة</string>
     <string name="courier_add_shop_body">قف قدام المحل: هنسجّله في مكانك ده، والمناديب التانيين هيشوفوه.</string>
     <string name="courier_add_shop_name">اسم المحل</string>

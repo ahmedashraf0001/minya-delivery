@@ -60,6 +60,8 @@ const API = `http://127.0.0.1:${num(args.port)}`;
 type Json = Record<string, unknown>;
 type Point = { lat: number; lng: number };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Shops a courier may name that the town's list does not have yet. */
+const NEW_SHOPS = ["فرن الحاج سيد", "صيدلية د. منى", "بقالة أبو علي", "خضار الأمانة", "كشك الصفا", "مكتبة النور الجديدة"];
 const between = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 /** A person thinking for `a` to `b` real seconds, at the town's speed. */
@@ -173,6 +175,7 @@ const refusals = new Map<string, number>();
 const brokenCalls: string[] = [];
 let socketIn = 0;
 let socketOut = 0;
+let retried = 0;
 
 interface Answer<T = Json> {
   status: number;
@@ -180,7 +183,20 @@ interface Answer<T = Json> {
   code: string | null;
 }
 
+/**
+ * Like the apps: a busy server (503, or no answer) is asked again up to three times, two seconds apart, with the same
+ * idempotency key. Every try is timed; only the last answer counts as broken.
+ */
 async function call<T = Json>(token: string | null, method: string, route: string, body?: unknown, key?: string): Promise<Answer<T>> {
+  for (let tries = 1; ; tries++) {
+    const answer = await callOnce<T>(token, method, route, body, key, tries < 4);
+    if (!answer.retry) return answer;
+    retried++;
+    await sleep(2_000);
+  }
+}
+
+async function callOnce<T>(token: string | null, method: string, route: string, body: unknown, key: string | undefined, mayRetry: boolean): Promise<Answer<T> & { retry?: boolean }> {
   const name = `${method} ${route.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id")}`;
   const started = performance.now();
   let status = 0;
@@ -205,6 +221,8 @@ async function call<T = Json>(token: string | null, method: string, route: strin
   list.push({ ms: performance.now() - started, status });
   samples.set(name, list);
   const code = status >= 200 && status < 300 ? null : (((data as Json | null)?.error as Json | undefined)?.code as string | undefined) ?? `http_${status}`;
+  // A 200 whose body did not arrive whole is no answer either.
+  if (mayRetry && (status === 0 || status === 503 || (status === 200 && data === null))) return { status, code, data: data as T, retry: true };
   if (code) {
     const detail = ((data as Json | null)?.error as Json | undefined)?.detail;
     const label = `${status} ${code}${typeof detail === "string" ? `:${detail}` : ""}`;
@@ -777,6 +795,23 @@ async function courier(who: Person): Promise<void> {
   await reporting;
   socket?.close();
 
+  /**
+   * «اشتريت منين؟»: most couriers tap a suggested shop, some name a shop that is not on the list yet (it then
+   * enters the list where they stand), a few skip it.
+   */
+  async function tellShop(id: string): Promise<void> {
+    const roll = Math.random();
+    if (roll < 0.1) return;
+    const picks = await call<{ shops: { id: string }[] }>(who.token, "GET", `/v1/courier/orders/${id}/shops`);
+    const first = picks.status === 200 ? picks.data.shops[0] : undefined;
+    const body =
+      first && roll < 0.75
+        ? { shop_id: first.id, lat: at.lat, lng: at.lng }
+        : { name: pick(NEW_SHOPS), lat: at.lat, lng: at.lng };
+    const res = await call(who.token, "POST", `/v1/courier/orders/${id}/shop`, body);
+    if (res.status >= 500 || res.status === 400 || res.status === 403) fail(`bought at ${id}: ${res.status} ${res.code}`);
+  }
+
   /** One step of the order in hand, then the caller reads the server again. */
   async function carryOrder(row: Json): Promise<void> {
     const id = row.id as string;
@@ -803,6 +838,7 @@ async function courier(who: Person): Promise<void> {
         await think(20, 60);
         const dearer = o?.story === "dearer_approved" || o?.story === "dearer_refused";
         await step("enter_price", { quoted_price_piastres: Math.round((budget * (dearer ? between(1.1, 1.3) : between(0.7, 1))) / 100) * 100 });
+        await tellShop(id);
         return;
       }
       case "price_pending": {
@@ -943,6 +979,7 @@ function report(startedAt: number): void {
     p99: percentile(all, 99),
     socketFramesIn: socketIn,
     socketFramesOut: socketOut,
+    retriedAfterBusy: retried,
     offersToApp,
     refusals: Object.fromEntries(refusals),
     brokenCalls: brokenCalls.slice(0, 50),

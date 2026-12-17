@@ -3,7 +3,9 @@ package com.minyadelivery.feature.courier
 import com.minyadelivery.core.domain.CourierAction
 import com.minyadelivery.core.domain.CourierOrder
 import com.minyadelivery.core.domain.GeoPoint
+import com.minyadelivery.core.domain.ShopPlace
 import com.minyadelivery.core.domain.OrderState
+import com.minyadelivery.core.domain.tracking.distanceM
 
 /** What the one main button of the order screen does now. Built only from the server's allowed actions. */
 sealed interface CourierStep {
@@ -48,3 +50,34 @@ fun nextStopOf(order: CourierOrder): GeoPoint? = when (order.state) {
 
 /** The customer's details only while the server shows them (accepted through arrived). */
 val CourierOrder.showsCustomer: Boolean get() = !customerPhone.isNullOrBlank()
+
+
+/** Farther than this from the stop, «وصلت» is asked about first (GPS can be wrong, so it is only asked). */
+const val ARRIVAL_FAR_M = 250
+
+/** A listed shop this close to the courier is offered first for «اشتريت منين؟». */
+const val NEAR_SHOP_M = 80.0
+
+/**
+ * The shops to offer for «اشتريت منين؟», at most [max]: the listed ones next to the courier first, nearest first,
+ * then the suggested ones.
+ */
+fun boughtAtChoices(here: GeoPoint?, shops: List<ShopPlace>, suggested: List<ShopPlace>, max: Int = 3): List<ShopPlace> {
+    val near = if (here == null) {
+        emptyList()
+    } else {
+        shops.map { it to distanceM(here, it.point) }.filter { it.second <= NEAR_SHOP_M }.sortedBy { it.second }.map { it.first }
+    }
+    return (near + suggested).distinctBy { it.id }.take(max)
+}
+
+/**
+ * The distance to show, rounded to 50 m, when [position] is farther than [ARRIVAL_FAR_M] from [stop].
+ * Null when near, or when either is unknown: then nothing is asked.
+ */
+fun farFromStop(position: GeoPoint?, stop: GeoPoint?): Int? {
+    if (position == null || stop == null) return null
+    val metres = distanceM(position, stop)
+    if (metres <= ARRIVAL_FAR_M) return null
+    return ((metres + 25) / 50).toInt() * 50
+}

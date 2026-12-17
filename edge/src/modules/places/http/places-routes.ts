@@ -7,6 +7,7 @@ import {
   createAvatarUploadUseCase,
   getMyAvatarUseCase,
   listShopsUseCase,
+  recordPurchaseShopUseCase,
   setAvatarUseCase,
   suggestShopsUseCase,
   withCustomerPhotos,
@@ -26,6 +27,18 @@ const addShopSchema = z
     note: z.string().trim().max(200).nullish(),
   })
   .strict();
+
+const purchaseShopSchema = z.union([
+  z.object({ shop_id: uuid, lat: z.number().min(-90).max(90).nullish(), lng: z.number().min(-180).max(180).nullish() }).strict(),
+  z
+    .object({
+      name: z.string().trim().min(2).max(80),
+      category: z.enum(SHOP_CATEGORIES).nullish(),
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+    })
+    .strict(),
+]);
 
 const avatarUploadSchema = z
   .object({ content_type: z.string(), size_bytes: z.number().int().positive() })
@@ -63,6 +76,32 @@ export async function handleSuggestShops(
   if (!uuid.safeParse(orderId).success) return jsonError(404, "not_found");
   try {
     return jsonOk(await suggestShopsUseCase(actor, orderId, deps));
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** POST /v1/courier/orders/:id/shop {shop_id} | {name, category?, lat, lng}: where the courier bought. */
+export async function handlePurchaseShop(
+  request: Request,
+  orderId: string,
+  actor: PlacesActor,
+  deps: PlacesDeps,
+  correlationId: string,
+): Promise<Response> {
+  if (!uuid.safeParse(orderId).success) return jsonError(404, "not_found");
+  const body = await readBody(request);
+  if (!body.ok) return body.response;
+  const parsed = purchaseShopSchema.safeParse(body.value);
+  if (!parsed.success) return jsonError(400, "invalid_payload:body");
+  const value = parsed.data;
+  try {
+    const input =
+      "shop_id" in value
+        ? { shopId: value.shop_id, name: null, category: null, lat: value.lat ?? null, lng: value.lng ?? null }
+        : { shopId: null, name: value.name, category: value.category ?? null, lat: value.lat, lng: value.lng };
+    const result = await recordPurchaseShopUseCase(actor, orderId, input, deps);
+    return jsonOk(result, result.created ? 201 : 200);
   } catch (err) {
     return handleError(err, correlationId);
   }

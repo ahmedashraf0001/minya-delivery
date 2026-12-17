@@ -1,5 +1,7 @@
 package com.minyadelivery.feature.courier
 
+import com.minyadelivery.core.domain.ShopCategory
+import com.minyadelivery.core.domain.ShopPlace
 import com.minyadelivery.core.domain.CourierAction
 import com.minyadelivery.core.domain.CourierOrder
 import com.minyadelivery.core.domain.GeoPoint
@@ -7,6 +9,8 @@ import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.PaymentMethod
 import com.minyadelivery.core.domain.PaymentState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CourierStepsTest {
@@ -50,5 +54,42 @@ class CourierStepsTest {
     fun theWayGoesToTheShopBeforeThePurchaseAndToTheCustomerAfter() {
         assertEquals(GeoPoint(3.0, 4.0), nextStopOf(order(OrderState.AT_SOURCE, emptyList())))
         assertEquals(GeoPoint(1.0, 2.0), nextStopOf(order(OrderState.ON_THE_WAY, emptyList())))
+    }
+
+    private val stop = GeoPoint(30.7000, 31.2500)
+
+    @Test
+    fun nearTheStopNothingIsAsked() {
+        // About 110 m north.
+        assertNull(farFromStop(GeoPoint(30.7010, 31.2500), stop))
+    }
+
+    @Test
+    fun farFromTheStopTheDistanceIsGivenRoundedTo50() {
+        // 0.009 degrees of latitude is about 1000 m.
+        val far = farFromStop(GeoPoint(30.7090, 31.2500), stop)
+        assertNotNull(far)
+        assertEquals(0, far!! % 50)
+        assertEquals(1000.0, far.toDouble(), 60.0)
+    }
+
+    @Test
+    fun withoutAPositionOrAStopNothingIsAsked() {
+        assertNull(farFromStop(null, stop))
+        assertNull(farFromStop(GeoPoint(30.7090, 31.2500), null))
+        assertNull(farFromStop(null, null))
+    }
+
+    @Test
+    fun boughtAtOffersTheShopsNextToTheCourierFirstThenTheSuggestedOnes() {
+        val here = GeoPoint(30.5086, 31.348)
+        val next = ShopPlace("next", "فرن الأمل", ShopCategory.BAKERY, GeoPoint(30.5087, 31.3481))
+        val far = ShopPlace("far", "فرن النور", ShopCategory.BAKERY, GeoPoint(30.52, 31.36))
+        val pharmacy = ShopPlace("ph", "صيدلية الشفاء", ShopCategory.PHARMACY, GeoPoint(30.5085, 31.3482))
+        assertEquals(
+            listOf("next", "ph", "far"),
+            boughtAtChoices(here, listOf(far, pharmacy, next), suggested = listOf(far, next)).map { it.id },
+        )
+        assertEquals(listOf("far"), boughtAtChoices(null, listOf(next), suggested = listOf(far)).map { it.id })
     }
 }

@@ -105,4 +105,22 @@ class CourierShopsClientTest {
         assertEquals("pharmacy", body.getValue("category").jsonPrimitive.content)
         assertEquals(30.7151, body.getValue("lat").jsonPrimitive.double, 0.0)
     }
+
+    @Test
+    fun whereTheCourierBoughtSendsTheListedShopOrANewNameWithThePosition() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body("""{"id":"s7","name":"فرن الأمل","created":false}""").build())
+        assertEquals("فرن الأمل", client.recordPurchaseShop("o1", "s7", null, GeoPoint(30.7, 31.25)).getOrThrow())
+        val listed = server.takeRequest()
+        assertEquals("/v1/courier/orders/o1/shop", listed.target)
+        val first = networkJson.parseToJsonElement(listed.body!!.utf8()).jsonObject
+        assertEquals("s7", first.getValue("shop_id").jsonPrimitive.content)
+        assertTrue("name" !in first)
+
+        server.enqueue(MockResponse.Builder().code(201).body("""{"id":"s9","name":"فرن الحاج سيد","created":true}""").build())
+        client.recordPurchaseShop("o1", null, " فرن الحاج سيد ", GeoPoint(30.7, 31.25)).getOrThrow()
+        val second = networkJson.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertEquals("فرن الحاج سيد", second.getValue("name").jsonPrimitive.content)
+        assertEquals(31.25, second.getValue("lng").jsonPrimitive.double, 0.0)
+        assertTrue("shop_id" !in second)
+    }
 }

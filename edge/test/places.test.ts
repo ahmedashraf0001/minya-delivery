@@ -7,6 +7,8 @@ import {
   normalizeArabic,
   parseModelAnswer,
   suggestByKeywords,
+  timesArabic,
+  type ShopCategory,
 } from "../src/modules/places/index.js";
 
 const enc = new TextEncoder();
@@ -54,10 +56,10 @@ afterEach(() => {
 
 const ORDER_ID = "50000000-0000-4000-8000-000000000077";
 const SHOPS = [
-  { id: "s-bakery-near", name: "فرن الأمل", category: "bakery", lat: 30.5086, lng: 31.348, note: null },
-  { id: "s-bakery-far", name: "فرن النور", category: "bakery", lat: 30.52, lng: 31.36, note: null },
-  { id: "s-pharmacy", name: "صيدلية الشفاء", category: "pharmacy", lat: 30.5088, lng: 31.3482, note: null },
-  { id: "s-grocery", name: "سوبر ماركت الحمد", category: "grocery", lat: 30.509, lng: 31.349, note: null },
+  { id: "s-bakery-near", name: "فرن الأمل", category: "bakery", lat: 30.5086, lng: 31.348, note: null, confirmed: true, purchases: 0, alsoSells: [] as ShopCategory[] },
+  { id: "s-bakery-far", name: "فرن النور", category: "bakery", lat: 30.52, lng: 31.36, note: null, confirmed: true, purchases: 0, alsoSells: [] as ShopCategory[] },
+  { id: "s-pharmacy", name: "صيدلية الشفاء", category: "pharmacy", lat: 30.5088, lng: 31.3482, note: null, confirmed: true, purchases: 0, alsoSells: [] as ShopCategory[] },
+  { id: "s-grocery", name: "سوبر ماركت الحمد", category: "grocery", lat: 30.509, lng: 31.349, note: null, confirmed: true, purchases: 0, alsoSells: [] as ShopCategory[] },
 ] as const;
 
 function brief(requestText: string, purchasePlaceText: string | null = null) {
@@ -107,6 +109,39 @@ describe("shop kinds from Egyptian Arabic requests", () => {
     expect(parseModelAnswer("not json", shops)).toBeNull();
     const prompt = buildModelPrompt(brief("بنادول"), shops);
     expect(prompt.user).toContain("3|صيدلية الشفاء|pharmacy|");
+    expect(prompt.system).toContain("غير مؤكد");
+  });
+});
+
+describe("what the couriers taught", () => {
+  const base = SHOPS.map((s) => ({ ...s }));
+
+  it("a shop couriers keep buying from beats a slightly nearer one", () => {
+    // 55 m away against 53 m, but bought from six times.
+    const shops = base.map((s) =>
+      s.id === "s-bakery-near" ? { ...s, lat: 30.509, lng: 31.348 } : s.id === "s-bakery-far" ? { ...s, lat: 30.5089, lng: 31.3483, purchases: 6 } : s,
+    );
+    const picks = suggestByKeywords(brief("عيش"), shops);
+    expect(picks.shops[0]?.id).toBe("s-bakery-far");
+    expect(picks.shops[0]?.reason).toBe("فرن قريب، المناديب اشتروا منه 6 مرات");
+  });
+
+  it("a grocery that sold bread again and again is suggested for bread", () => {
+    const shops = base.map((s) => (s.id === "s-grocery" ? { ...s, alsoSells: ["bakery" as const], purchases: 3 } : s));
+    expect(suggestByKeywords(brief("عيش"), shops).shops.map((s) => s.id)).toContain("s-grocery");
+  });
+
+  it("a shop nobody confirmed ranks below a confirmed one at the same distance and says so", () => {
+    const shops = base.map((s) =>
+      s.id === "s-bakery-near" ? { ...s, confirmed: false } : s.id === "s-bakery-far" ? { ...s, lat: 30.5086, lng: 31.3481 } : s,
+    );
+    const picks = suggestByKeywords(brief("عيش"), shops);
+    expect(picks.shops[0]?.id).toBe("s-bakery-far");
+    expect(picks.shops.find((s) => s.id === "s-bakery-near")?.reason).toContain("لسه محدش اشترى منه");
+  });
+
+  it("says how many times in Arabic", () => {
+    expect([1, 2, 3, 10, 11].map(timesArabic)).toEqual(["مرة", "مرتين", "3 مرات", "10 مرات", "11 مرة"]);
   });
 });
 
@@ -189,6 +224,40 @@ describe("courier shop routes", () => {
       body: JSON.stringify({ name: "x", category: "casino", lat: 30.5, lng: 31.34 }),
     });
     expect(bad.status).toBe(400);
+  });
+
+  it("POST /v1/courier/orders/:id/shop reads what was bought from the request and records the shop", async () => {
+    const { jwk, token } = await identity(crypto.randomUUID());
+    let sent: Record<string, unknown> | null = null;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/.well-known/jwks.json")) return json({ keys: [jwk] });
+      if (url.endsWith("/rpc/courier_order_brief")) {
+        return json({ order_id: ORDER_ID, state: "price_pending", request_text: "٥ أرغفة عيش", purchase_place_text: null });
+      }
+      if (url.endsWith("/rpc/record_purchase_shop")) {
+        sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return json({ id: "shop-new", name: "مخبز الأمانة", created: true });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+    const created = await SELF.fetch(`https://example.com/v1/courier/orders/${ORDER_ID}/shop`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: "مخبز الأمانة", lat: 30.52, lng: 31.34 }),
+    });
+    expect(created.status).toBe(201);
+    expect(sent).toEqual({
+      p_order_id: ORDER_ID, p_shop_id: null, p_name: "مخبز الأمانة", p_category: "bakery", p_kind: "bakery", p_lat: 30.52, p_lng: 31.34,
+    });
+
+    const both = await SELF.fetch(`https://example.com/v1/courier/orders/${ORDER_ID}/shop`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ shop_id: ORDER_ID, name: "x", lat: 30.52, lng: 31.34 }),
+    });
+    expect(both.status).toBe(400);
   });
 
   it("GET /v1/courier/current swaps the raw face for a signed photo link and a first name", async () => {

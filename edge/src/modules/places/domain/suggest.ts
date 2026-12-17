@@ -19,6 +19,12 @@ export interface Shop {
   lat: number;
   lng: number;
   note: string | null;
+  /** False for a shop from open data that nobody bought from yet: it may be gone or misplaced. */
+  confirmed: boolean;
+  /** Orders bought there. */
+  purchases: number;
+  /** Other kinds bought there at least twice. */
+  alsoSells: ShopCategory[];
 }
 
 /** What the database tells the edge about one request (api.courier_order_brief). */
@@ -90,6 +96,35 @@ export function namedShops(brief: OrderBrief, shops: Shop[]): Shop[] {
   });
 }
 
+/** Whether a shop sells this kind: its own kind, or one couriers bought there again and again. */
+export function sells(shop: Shop, kind: ShopCategory): boolean {
+  return shop.category === kind || shop.alsoSells.includes(kind);
+}
+
+/**
+ * How far a shop feels: a shop couriers keep buying from counts as nearer, one nobody confirmed as further.
+ * With no purchases and confirmed, it is the real distance.
+ */
+export function feltDistanceM(anchor: LatLng, shop: Shop): number {
+  const trust = (shop.confirmed ? 1 : 0.6) * (1 + 0.35 * Math.log2(1 + shop.purchases));
+  return distanceM(anchor, shop) / trust;
+}
+
+/** Why a shop of this kind is suggested, with what the couriers learned about it. */
+export function kindReason(shop: Shop, kind: ShopCategory): string {
+  const label = `${CATEGORY_LABELS[kind]} قريب`;
+  if (shop.purchases > 0) return `${label}، المناديب اشتروا منه ${timesArabic(shop.purchases)}`;
+  if (!shop.confirmed) return `${label}، لسه محدش اشترى منه`;
+  return label;
+}
+
+export function timesArabic(n: number): string {
+  if (n === 1) return "مرة";
+  if (n === 2) return "مرتين";
+  if (n <= 10) return `${n} مرات`;
+  return `${n} مرة`;
+}
+
 /** The nearest shops to a spot, at most [limit], for the model to choose from. */
 export function candidatesFor(brief: OrderBrief, shops: Shop[], limit = 60): Shop[] {
   const anchor = anchorOf(brief);
@@ -133,10 +168,12 @@ export function suggestByKeywords(brief: OrderBrief, shops: Shop[]): ShopSuggest
   for (const shop of namedShops(brief, shops)) add(shop, "العميل كاتب اسم المحل ده");
 
   needs.forEach((category, index) => {
-    const ofKind = shops.filter((s) => s.category === category);
-    const sorted = anchor ? ofKind.sort((a, b) => distanceM(anchor, a) - distanceM(anchor, b)) : ofKind;
+    const ofKind = shops.filter((s) => sells(s, category));
+    const sorted = anchor
+      ? ofKind.sort((a, b) => feltDistanceM(anchor, a) - feltDistanceM(anchor, b))
+      : ofKind.sort((a, b) => b.purchases - a.purchases);
     for (const shop of sorted.slice(0, index === 0 ? 3 : 2)) {
-      add(shop, `${CATEGORY_LABELS[category]} قريب`);
+      add(shop, kindReason(shop, category));
     }
   });
 
@@ -168,12 +205,17 @@ export function buildModelPrompt(brief: OrderBrief, candidates: Shop[]): { syste
   const anchor = anchorOf(brief);
   const lines = candidates.map((shop, i) => {
     const away = anchor ? `${Math.round(distanceM(anchor, shop))}م` : "?";
-    return `${i + 1}|${shop.name}|${shop.category}|${away}`;
+    const kinds = [shop.category, ...shop.alsoSells].join("+");
+    const learned = shop.purchases > 0 ? `اشتروا منه ${shop.purchases}` : shop.confirmed ? "" : "غير مؤكد";
+    // A name is typed by couriers: no line breaks or separators that could change the list the model reads.
+    const name = shop.name.replace(/[\u0000-\u001f|]+/g, " ").trim();
+    return `${i + 1}|${name}|${kinds}|${away}|${learned}`;
   });
   const system = [
     "You help a delivery courier in a small Egyptian town decide where to buy what a customer asked for.",
     "The request is in Egyptian Arabic. Work out which kinds of shop sell the items, then pick the best shops",
-    "from the numbered list: a shop the customer named comes first, then the right kind, then the nearest.",
+    "from the numbered list: a shop the customer named comes first, then the right kind, then one couriers",
+    "already bought from (اشتروا منه N), then the nearest. Avoid shops marked غير مؤكد when another fits.",
     "Pick at most 6 shops, only from the list. If no listed shop fits, pick none.",
     `Kinds: ${SHOP_CATEGORIES.join(", ")}.`,
     'Answer with JSON only, no other text: {"needs":["kind",...],"picks":[{"n":<list number>,"why":"<Egyptian Arabic, at most 8 words>"}]}',
@@ -181,7 +223,7 @@ export function buildModelPrompt(brief: OrderBrief, candidates: Shop[]): { syste
   const user = [
     `الطلب: ${brief.requestText.slice(0, 800)}`,
     brief.purchasePlaceText ? `مكان الشرا اللي العميل كتبه: ${brief.purchasePlaceText.slice(0, 200)}` : "",
-    "المحلات (رقم|اسم|نوع|المسافة):",
+    "المحلات (رقم|اسم|نوع|المسافة|اللي اتعلمناه):",
     lines.length > 0 ? lines.join("\n") : "(مفيش محلات متسجلة)",
   ]
     .filter(Boolean)

@@ -115,6 +115,13 @@ interface CourierApi {
     suspend fun addShop(name: String, category: ShopCategory, point: GeoPoint): Result<String> =
         Result.failure(UnsupportedOperationException("addShop"))
 
+    /**
+     * Where the courier bought for this order: a listed shop by [shopId], or a new one by [name] at [point].
+     * The shop list learns from it. Gives the shop's name.
+     */
+    suspend fun recordPurchaseShop(orderId: String, shopId: String?, name: String?, point: GeoPoint?): Result<String> =
+        Result.failure(UnsupportedOperationException("recordPurchaseShop"))
+
     /** The bytes of a photo link (a customer's face). */
     suspend fun downloadImage(url: String): Result<ByteArray> =
         Result.failure(UnsupportedOperationException("downloadImage"))

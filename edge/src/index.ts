@@ -53,6 +53,7 @@ import {
   handleMyAvatar,
   handleShops,
   handleSuggestShops,
+  handlePurchaseShop,
   type PlacesDeps,
 } from "./modules/places/index.js";
 import {
@@ -80,6 +81,7 @@ const ORDER_BY_ID_RE = /^\/v1\/orders\/([^/]+)$/;
 const ORDER_UPLOADS_RE = /^\/v1\/orders\/([^/]+)\/uploads$/;
 const ORDER_RATING_RE = /^\/v1\/orders\/([^/]+)\/rating$/;
 const COURIER_ORDER_SHOPS_RE = /^\/v1\/courier\/orders\/([^/]+)\/shops$/;
+const COURIER_ORDER_SHOP_RE = /^\/v1\/courier\/orders\/([^/]+)\/shop$/;
 
 const jwksProviders = new Map<string, CachedJwksProvider>();
 const jwtVerifier = new WebCryptoJwtSignatureVerifier();
@@ -250,6 +252,7 @@ export default {
       const orderUploadsMatch = ORDER_UPLOADS_RE.exec(pathname);
       const orderRatingMatch = ORDER_RATING_RE.exec(pathname);
       const courierOrderShopsMatch = COURIER_ORDER_SHOPS_RE.exec(pathname);
+      const courierOrderShopMatch = COURIER_ORDER_SHOP_RE.exec(pathname);
 
       if (pathname === "/v1/me" && method === "DELETE") {
         // Deleting the customer's own account (Google Play requires it in the app).
@@ -672,6 +675,24 @@ export default {
             userId = auth.userId;
             const limited = await checkRateLimit(env.READ_RATE_LIMITER, auth.userId);
             response = limited ?? (await handleSuggestShops(orderId, auth, buildPlacesDeps(env), correlationId));
+          }
+        }
+      } else if (courierOrderShopMatch?.[1]) {
+        // Where the courier bought: the shop list learns from it.
+        routePattern = "/v1/courier/orders/:id/shop";
+        const orderId = safeDecodePathParam(courierOrderShopMatch[1]);
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else if (orderId === null) {
+          response = jsonError(400, "invalid_payload:path");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.COMMAND_RATE_LIMITER, auth.userId);
+            response = limited ?? (await handlePurchaseShop(request, orderId, auth, buildPlacesDeps(env), correlationId));
           }
         }
       } else if (pathname === "/v1/courier/shops") {

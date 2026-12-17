@@ -82,6 +82,9 @@ private data class AddShopDto(val name: String, val category: String, val lat: D
 private data class AddedShopDto(val id: String)
 
 @Serializable
+private data class RecordedShopDto(val id: String, val name: String)
+
+@Serializable
 private data class CourierOrderDto(
     val id: String,
     val state: String,
@@ -206,6 +209,17 @@ class MinyaCourierClient(
     override suspend fun addShop(name: String, category: ShopCategory, point: GeoPoint): Result<String> {
         val body = networkJson.encodeToString(AddShopDto.serializer(), AddShopDto(name.trim(), category.wire, point.lat, point.lng))
         return apiClient.post("/v1/courier/shops", body).mapCatching { decode<AddedShopDto>(it).id }
+    }
+
+    override suspend fun recordPurchaseShop(orderId: String, shopId: String?, name: String?, point: GeoPoint?): Result<String> {
+        val body = buildJsonObject {
+            if (shopId != null) put("shop_id", shopId) else put("name", name.orEmpty().trim())
+            if (point != null) {
+                put("lat", point.lat)
+                put("lng", point.lng)
+            }
+        }.toString()
+        return apiClient.post("/v1/courier/orders/$orderId/shop", body).mapCatching { decode<RecordedShopDto>(it).name }
     }
 
     override suspend fun downloadImage(url: String): Result<ByteArray> = downloader(url)

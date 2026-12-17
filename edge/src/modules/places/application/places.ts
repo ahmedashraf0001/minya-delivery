@@ -1,4 +1,4 @@
-import { isShopCategory, type ShopCategory } from "../domain/categories.js";
+import { isShopCategory, keywordNeeds, type ShopCategory } from "../domain/categories.js";
 import {
   buildModelPrompt,
   candidatesFor,
@@ -23,10 +23,28 @@ export interface NewShop {
   note: string | null;
 }
 
+/** Where the courier bought: a listed shop, or a new one by name at the courier's position. */
+export interface PurchaseShop {
+  shopId: string | null;
+  name: string | null;
+  category: ShopCategory | null;
+  /** What kind of thing was bought, read from the request. */
+  kind: ShopCategory | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface RecordedShop {
+  id: string;
+  name: string;
+  created: boolean;
+}
+
 export interface PlacesRepository {
   orderBrief(accessToken: string, orderId: string): Promise<OrderBrief>;
   shops(accessToken: string): Promise<Shop[]>;
   addShop(accessToken: string, shop: NewShop): Promise<{ id: string; created: boolean }>;
+  recordPurchaseShop(accessToken: string, orderId: string, choice: PurchaseShop): Promise<RecordedShop>;
   setMyAvatar(accessToken: string, path: string | null): Promise<{ avatar_path: string | null; old_path: string | null }>;
   /** The caller's face as couriers see it: the uploaded photo's path, else a Google picture link, else neither. */
   myFace(accessToken: string): Promise<{ avatar_path: string | null; picture_url: string | null }>;
@@ -94,10 +112,29 @@ async function cacheKey(brief: OrderBrief, candidates: Shop[]): Promise<string> 
     brief.purchasePlaceText ?? "",
     brief.purchasePoint ? `${brief.purchasePoint.lat},${brief.purchasePoint.lng}` : "",
     brief.customerPoint ? `${brief.customerPoint.lat},${brief.customerPoint.lng}` : "",
-    candidates.map((s) => s.id).join(","),
+    candidates.map((s) => `${s.id}:${s.purchases}:${s.confirmed ? 1 : 0}:${s.alsoSells.join("+")}`).join(","),
   ].join("|");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * The courier says where they bought. What was bought is read from the request, so a shop learns the kinds it sells;
+ * a new shop takes that kind unless the courier chose one.
+ */
+export async function recordPurchaseShopUseCase(
+  actor: PlacesActor,
+  orderId: string,
+  input: { shopId: string | null; name: string | null; category: ShopCategory | null; lat: number | null; lng: number | null },
+  deps: PlacesDeps,
+): Promise<RecordedShop> {
+  const brief = await deps.repo.orderBrief(actor.accessToken, orderId);
+  const kind = keywordNeeds(`${brief.purchasePlaceText ?? ""} ${brief.requestText}`)[0] ?? null;
+  return deps.repo.recordPurchaseShop(actor.accessToken, orderId, {
+    ...input,
+    category: input.shopId ? null : (input.category ?? kind ?? "other"),
+    kind,
+  });
 }
 
 export async function listShopsUseCase(actor: PlacesActor, deps: PlacesDeps): Promise<{ shops: Shop[] }> {

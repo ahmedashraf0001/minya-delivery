@@ -26,6 +26,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -49,6 +52,9 @@ enum class CourierNotice {
     FAILED,
 }
 
+/** The order just handed over and the money collected, shown for a moment. [seq] tells two equal ones apart. */
+data class Delivered(val piastres: Long, val seq: Int)
+
 data class CourierWorkUiState(
     val shift: ShiftState = ShiftState.OFF,
     val offer: CourierOffer? = null,
@@ -59,6 +65,7 @@ data class CourierWorkUiState(
     /** The last press could not reach the server; it is sent again by itself (shown as waiting to send). */
     val queued: Boolean = false,
     val notice: CourierNotice? = null,
+    val delivered: Delivered? = null,
     val receiptPath: String? = null,
     val uploadingReceipt: Boolean = false,
     val trip: CourierTrip? = null,
@@ -75,7 +82,12 @@ data class CourierWorkUiState(
     val faces: Map<String, ByteArray> = emptyMap(),
     val addingShop: Boolean = false,
     val shopNotice: ShopNotice? = null,
+    /** Where the courier said they bought, for one order. */
+    val boughtAt: BoughtAt? = null,
 )
+
+/** [name] is null while it is being saved. */
+data class BoughtAt(val orderId: String, val name: String?)
 
 /**
  * The courier's work on shift: start and end, the offer with its countdown, and the order step by step.
@@ -113,9 +125,25 @@ class CourierWorkViewModel(
     private var speedKmh = COURIER_SPEED_KMH
     private var suggestedFor: String? = null
     private val faceTried = mutableSetOf<String>()
+    private var deliveredCount = 0
 
     init {
         viewModelScope.launch { motion.streets = streets() }
+        // A notice is old news after a few seconds; the offline one goes when the net is back.
+        viewModelScope.launch {
+            _uiState.map { it.notice }.distinctUntilChanged().collectLatest { shown ->
+                if (shown == null || shown == CourierNotice.OFFLINE) return@collectLatest
+                delay(NOTICE_MS)
+                _uiState.update { if (it.notice == shown) it.copy(notice = null) else it }
+            }
+        }
+        viewModelScope.launch {
+            _uiState.map { it.delivered }.distinctUntilChanged().collectLatest { shown ->
+                if (shown == null) return@collectLatest
+                delay(DELIVERED_MS)
+                _uiState.update { if (it.delivered == shown) it.copy(delivered = null) else it }
+            }
+        }
         viewModelScope.launch { session.orderChanges.collect { wake.trySend(Unit) } }
         viewModelScope.launch { session.connected.collect { up -> if (up) wake.trySend(Unit) } }
         viewModelScope.launch {
@@ -187,6 +215,20 @@ class CourierWorkViewModel(
         send(Press(action, order.id, order.version, emptyMap()))
     }
 
+    /**
+     * How far the phone is from the stop this arrival button is about, when that is more than [ARRIVAL_FAR_M];
+     * null when near, or when the position or the stop is not known. Only asks: the press is never blocked.
+     */
+    fun distanceIfFar(action: CourierAction): Int? {
+        val order = _uiState.value.order ?: return null
+        val stop = when (action) {
+            CourierAction.ARRIVE_AT_SOURCE -> order.purchasePoint
+            CourierAction.ARRIVE_AT_CUSTOMER -> order.addressPoint
+            else -> null
+        }
+        return farFromStop(session.position.value?.point, stop)
+    }
+
     fun enterPrice(piastres: Long) {
         val order = _uiState.value.order ?: return
         if (piastres <= 0) return
@@ -254,6 +296,48 @@ class CourierWorkViewModel(
         }
     }
 
+    /** The shops to offer for «اشتريت منين؟». */
+    fun boughtAtShops(): List<ShopPlace> {
+        val state = _uiState.value
+        val order = state.order ?: return emptyList()
+        val suggested = state.suggestions?.takeIf { it.orderId == order.id }?.shops?.map { it.shop }.orEmpty()
+        return boughtAtChoices(session.position.value?.point, state.shops, suggested)
+    }
+
+    /**
+     * Where the courier bought: a listed shop by [shopId], or a new one by [name] where the courier stands.
+     * It teaches the shop list and never holds up the order: a failure only says so.
+     */
+    fun boughtAt(shopId: String?, name: String?) {
+        val state = _uiState.value
+        val order = state.order ?: return
+        if (state.boughtAt?.let { it.orderId == order.id && it.name == null } == true) return
+        val here = session.position.value?.point
+        if (shopId == null) {
+            if (name == null || name.trim().length < 2) return
+            if (here == null) {
+                _uiState.update { it.copy(shopNotice = ShopNotice.NO_POSITION) }
+                return
+            }
+        }
+        _uiState.update { it.copy(boughtAt = BoughtAt(order.id, null), shopNotice = null) }
+        viewModelScope.launch {
+            val result = api.recordPurchaseShop(order.id, shopId, name?.trim(), here)
+            _uiState.update { s ->
+                s.copy(
+                    boughtAt = result.getOrNull()?.let { BoughtAt(order.id, it) },
+                    shopNotice = if (result.isFailure) ShopNotice.FAILED else s.shopNotice,
+                )
+            }
+            if (result.isSuccess && shopId == null) loadShops()
+        }
+    }
+
+    /** The courier wants to pick the shop again. */
+    fun changeBoughtAt() {
+        _uiState.update { it.copy(boughtAt = null) }
+    }
+
     /** Asks again where to buy (after a shop was added, or when the first answer failed). */
     fun refreshSuggestions() {
         suggestedFor = null
@@ -297,12 +381,16 @@ class CourierWorkViewModel(
         val before = _uiState.value
         val newOrder = current.order
         session.busy = newOrder != null
+        // Something new arrived: old news and the delivery thanks make way for it.
+        val somethingNew = (current.offer != null && current.offer?.orderId != before.offer?.orderId) ||
+            (newOrder != null && newOrder.id != before.order?.id)
         _uiState.update {
             it.copy(
                 offer = current.offer,
                 order = newOrder,
+                delivered = if (current.offer != null || newOrder != null) null else it.delivered,
                 secondsLeft = current.offer?.let { offer -> offerSecondsLeft(offer.expiresAtMs, nowMs(), skewMs) } ?: 0,
-                notice = if (it.notice == CourierNotice.OFFLINE) null else it.notice,
+                notice = if (it.notice == CourierNotice.OFFLINE || somethingNew) null else it.notice,
                 // A receipt belongs to one order's purchase only.
                 receiptPath = if (newOrder?.id == before.order?.id && newOrder?.state == before.order?.state) it.receiptPath else null,
             )
@@ -346,7 +434,10 @@ class CourierWorkViewModel(
         when {
             error == null -> {
                 press = null
-                _uiState.update { it.copy(sending = null, queued = false) }
+                val collected = (current.payload["collected_piastres"] as? Long)?.takeIf { current.action == CourierAction.MARK_DELIVERED }
+                _uiState.update {
+                    it.copy(sending = null, queued = false, delivered = collected?.let { c -> Delivered(c, ++deliveredCount) } ?: it.delivered)
+                }
                 refresh()
             }
             isNetwork(error) -> {
@@ -447,6 +538,8 @@ class CourierWorkViewModel(
     companion object {
         const val POLL_MS = 20_000L
         const val TICK_MS = 250L
+        const val NOTICE_MS = 5_000L
+        const val DELIVERED_MS = 3_000L
         const val COURIER_SPEED_KMH = 18.0
         private const val JPEG = "image/jpeg"
     }

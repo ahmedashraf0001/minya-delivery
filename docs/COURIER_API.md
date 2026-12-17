@@ -13,6 +13,7 @@ Contract between the Worker and the courier app. Sign-in, errors, correlation id
 | `GET /v1/courier/shops` | | `{"shops":[{"id","name","category","lat","lng","note"}]}`: the active shops of the courier's town |
 | `POST /v1/courier/shops` | `{"name","category","lat","lng","note"?}` | 201 `{"id","created":true}`; the same name within 40 m: 200 `{"id","created":false}` |
 | `GET /v1/courier/orders/:id/shops` | | where to buy what the offer or order asks for, see below |
+| `POST /v1/courier/orders/:id/shop` | `{"shop_id","lat"?,"lng"?}` or `{"name","category"?,"lat","lng"}` | where the courier bought, see below: 201 `{"id","name","created":true}` for a new shop, else 200 |
 
 ## Photos
 
@@ -32,7 +33,8 @@ The photo link is either a signed storage link (6 hours) to the customer's uploa
 
 ## Shops
 
-- `app.shops` holds the places couriers buy from. Couriers add them standing at the shop (the app sends the courier's position), and the office can turn one off (`api.set_shop_active`). There is no import from Google Maps: its terms forbid copying places, and OpenStreetMap has almost no shops in the town.
+- `app.shops` holds the places couriers buy from. Couriers add them standing at the shop (the app sends the courier's position), and the office can turn one off (`api.set_shop_active`).
+- `source` says where a shop came from: `person` (a courier or the office added it), `purchase` (a courier named it after buying there), `open_data` (the Overture Maps import in `supabase/shops/`, CDLA-Permissive-2.0). Open-data shops and shops a courier named after buying start `confirmed = false`; a shop becomes confirmed once two different couriers bought there. There is no import from Google Maps: its terms forbid copying places.
 - `category` is one of `bakery`, `pharmacy`, `grocery`, `produce`, `butcher`, `poultry`, `fish`, `restaurant`, `sweets`, `cafe`, `phones`, `hardware`, `auto_parts`, `stationery`, `clothes`, `home`, `other`.
 - Refusals: 403 for a role that is not courier or admin, 422 `guard_failed:outside_city` for a point outside the town, 429 after 40 new shops by one person in 24 hours.
 
@@ -42,6 +44,14 @@ The photo link is either a signed storage link (6 hours) to the customer's uploa
 - With `OPENROUTER_API_KEY` set, one model call per order reads the request and picks from the 60 nearest shops; the answer is cached 6 hours per order text and shop list. `OPENROUTER_MODEL` defaults to `openrouter/free`. A failed or slow call (12 s) falls back to the keyword reading, which needs no key: Egyptian Arabic words per kind, then a shop named in the request first, then the nearest of each kind.
 - Free models on OpenRouter allow 20 requests a minute and 50 a day (1000 a day once the account has bought $10 of credit); failed calls count too.
 - Another courier's order, an unknown order or a bad id: 404.
+- What couriers taught counts: a shop's distance is divided by `(confirmed ? 1 : 0.6) × (1 + 0.35·log2(1 + purchases))`, so a shop bought from 6 times beats one about 75% nearer, and an unconfirmed one needs to be much nearer. A shop also counts for the kinds two different couriers bought there (`also_sells`). The reason says it: «فرن قريب، المناديب اشتروا منه 6 مرات», «… لسه محدش اشترى منه». The model sees the same facts in its list.
+
+`POST /v1/courier/orders/:id/shop` («اشتريت منين؟», at the price or receipt step, never required)
+- Only the order's courier, while it is `at_source`, `price_pending` or `purchased`. Sent again, it replaces the earlier answer.
+- `shop_id`: a listed shop. With `lat`/`lng` (the courier's position) within 200 m of where the shop was first put (`origin_point`), the point counts toward where the shop really is: once two different couriers gave such points for a shop not added by a person, its point moves to the middle of its last 10 purchase points. It can never leave 200 m around its first place.
+- `name` without `shop_id`: a shop with the same name (normalized Arabic) within 150 m is reused; otherwise a new, unconfirmed shop (`source = purchase`) is made at the courier's position. Its kind is the one sent, else what the request asks for, else `other`. Control characters and `|` become spaces; a name with fewer than two letters or digits is 400 `invalid_payload:name`. Changing the answer turns off a shop that only the earlier answer made.
+- What was bought is read from the request (keyword reading).
+- Refusals: 400 for a body that is neither form, 404 for another courier's order, 422 `guard_failed:outside_city`, 403 `transition_not_allowed` in another state, 429 after 40 new shops by one courier, or 300 named after purchases in the town, in 24 hours.
 
 ## Profile photos (customer and courier)
 
