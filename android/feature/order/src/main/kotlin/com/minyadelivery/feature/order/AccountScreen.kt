@@ -35,7 +35,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -59,6 +61,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.minyadelivery.core.designsystem.components.MinyaTopBar
+import com.minyadelivery.core.designsystem.components.TextLinkButton
 import com.minyadelivery.core.designsystem.components.riseIn
 import com.minyadelivery.core.designsystem.theme.MinyaMotion
 import com.minyadelivery.core.designsystem.theme.MinyaRadii
@@ -152,12 +155,19 @@ fun AccountScreen(
                     stringResource(if (signingOut) R.string.order_home_signing_out else R.string.order_home_sign_out),
                     { if (!signingOut) onSignOut() },
                     "sign_out_button",
-                    red = true,
+                    arrow = false,
                 )
-                if (onDeleteAccount != null) {
-                    Divider()
-                    Item(stringResource(R.string.account_delete), { askDelete = true }, "account_delete", red = true)
-                }
+            }
+
+            if (onDeleteAccount != null) {
+                Spacer(Modifier.height(MinyaSpacing.s32))
+                TextLinkButton(
+                    stringResource(R.string.account_delete),
+                    { askDelete = true },
+                    Modifier.fillMaxWidth().testTag("account_delete"),
+                    destructive = true,
+                )
+                Spacer(Modifier.height(MinyaSpacing.s16))
             }
         }
     }
@@ -207,17 +217,13 @@ private fun ProfileFace(photo: ProfilePhotoUiState?, onClick: (() -> Unit)?) {
 private fun PhotoControls(photo: ProfilePhotoUiState, onPick: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MinyaTheme.colors
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8)) {
-        Text(
-            stringResource(
-                when (photo.source) {
-                    PhotoSource.UPLOADED -> R.string.account_photo_uploaded
-                    PhotoSource.GOOGLE -> R.string.account_photo_google
-                    PhotoSource.NONE -> R.string.account_photo_none
-                },
-            ),
-            style = MinyaTheme.typography.secondary,
-            color = colors.ink2,
-        )
+        if (photo.source != PhotoSource.NONE) {
+            Text(
+                stringResource(if (photo.source == PhotoSource.UPLOADED) R.string.account_photo_uploaded else R.string.account_photo_google),
+                style = MinyaTheme.typography.secondary,
+                color = colors.ink2,
+            )
+        }
         photo.problem?.let { problem ->
             Text(
                 stringResource(
@@ -260,7 +266,7 @@ private fun Group(modifier: Modifier = Modifier, content: @Composable () -> Unit
 private fun Divider() = HorizontalDivider(color = MinyaTheme.colors.divider)
 
 @Composable
-private fun Item(text: String, onClick: () -> Unit, tag: String, red: Boolean = false) {
+private fun Item(text: String, onClick: () -> Unit, tag: String, red: Boolean = false, arrow: Boolean = !red) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -276,7 +282,7 @@ private fun Item(text: String, onClick: () -> Unit, tag: String, red: Boolean = 
             color = if (red) MinyaTheme.colors.red else MinyaTheme.colors.ink,
             modifier = Modifier.weight(1f),
         )
-        if (!red) Text("‹", style = MinyaTheme.typography.titleButton, color = MinyaTheme.colors.ink2)
+        if (arrow) ChevronEnd(MinyaTheme.colors.ink2)
     }
 }
 

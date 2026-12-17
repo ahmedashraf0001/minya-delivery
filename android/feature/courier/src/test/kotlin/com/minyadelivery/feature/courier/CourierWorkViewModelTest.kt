@@ -230,6 +230,68 @@ class CourierWorkViewModelTest {
         vm.endShiftForTest()
     }
 
+    @Test
+    fun aNoticeGoesAwayByItselfAfterAboutFiveSeconds() = runTest(dispatcher) {
+        val api = FakeApi().apply { offer = offer(expiresAt = 2_000) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        api.offer = null
+        advanceTimeBy(2_300)
+        runCurrent()
+        assertEquals(CourierNotice.OFFER_EXPIRED, vm.uiState.value.notice)
+        advanceTimeBy(CourierWorkViewModel.NOTICE_MS + 100)
+        runCurrent()
+        assertNull(vm.uiState.value.notice)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun aNewOfferClearsTheOldNotice() = runTest(dispatcher) {
+        val api = FakeApi().apply { offer = offer(expiresAt = 2_000) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        advanceTimeBy(1_900)
+        // The old offer lapses on the phone's clock; the next one is already waiting on the server.
+        api.offer = offer(expiresAt = 40_000).copy(orderId = "p")
+        advanceTimeBy(400)
+        runCurrent()
+        assertEquals("p", vm.uiState.value.offer?.orderId)
+        assertNull(vm.uiState.value.notice)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun deliveringShowsTheCollectedAmountForAMomentThenItGoes() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ARRIVED, listOf(CourierAction.MARK_DELIVERED), due = 16_000) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        api.onCommand = { api.order = null }
+        vm.deliver()
+        runCurrent()
+        assertEquals(16_000L, vm.uiState.value.delivered?.piastres)
+        advanceTimeBy(CourierWorkViewModel.DELIVERED_MS + 100)
+        runCurrent()
+        assertNull(vm.uiState.value.delivered)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun theDeliveryNoteNeverStaysOverANewOffer() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ARRIVED, listOf(CourierAction.MARK_DELIVERED), due = 16_000) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        api.onCommand = { api.order = null; api.offer = offer(expiresAt = 40_000).copy(orderId = "p") }
+        vm.deliver()
+        runCurrent()
+        assertEquals("p", vm.uiState.value.offer?.orderId)
+        assertNull(vm.uiState.value.delivered)
+        vm.endShiftForTest()
+    }
+
     /** Stops the work loop so runTest can finish. */
     private fun CourierWorkViewModel.endShiftForTest() = stopForTest()
 

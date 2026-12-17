@@ -6,12 +6,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.delay
@@ -35,7 +33,6 @@ import com.minyadelivery.core.designsystem.components.SetupField
 import com.minyadelivery.core.designsystem.components.SetupSkip
 import com.minyadelivery.core.designsystem.components.Spot
 import com.minyadelivery.core.designsystem.components.SpotIllustration
-import com.minyadelivery.core.designsystem.components.TextLinkButton
 import android.graphics.BitmapFactory
 import com.minyadelivery.core.designsystem.components.RiderLoader
 import com.minyadelivery.core.designsystem.components.riseIn
@@ -393,10 +390,7 @@ fun OrderDetailContent(
                     }
 
                     beforeCourier -> Column(Modifier.riseIn(1), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16)) {
-                        OrderSteps(
-                            current = if (order.state == OrderState.APPROVED || order.state == OrderState.OFFERED) 2 else 1,
-                            receivedAt = OrderCopy.formatTime(order.createdAt),
-                        )
+                        OrderSteps(current = if (order.state == OrderState.APPROVED || order.state == OrderState.OFFERED) 2 else 1)
                         ReviewOrderCard(order)
                     }
 
@@ -459,6 +453,7 @@ fun OrderDetailContent(
         }
 
         // One action at the bottom, driven strictly by the server's allowed actions.
+        HorizontalDivider(color = colors.divider)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -504,14 +499,19 @@ fun OrderDetailContent(
                 )
             }
             if (canCancel && !isPriceDecision) {
-                TextLinkButton(
-                    stringResource(
-                        if (beforeCourier && !order.paymentState.hasMoneyMoved) R.string.order_detail_cancel_free else R.string.order_detail_cancel,
-                    ),
-                    onRequestCancel,
-                    Modifier.fillMaxWidth().testTag("order_cancel_button"),
-                    destructive = true,
-                )
+                // Quiet: the red is kept for the confirmation.
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = MinyaSpacing.minTouchTarget).clickable(role = Role.Button, onClick = onRequestCancel).testTag("order_cancel_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(
+                            if (beforeCourier && !order.paymentState.hasMoneyMoved) R.string.order_detail_cancel_free else R.string.order_detail_cancel,
+                        ),
+                        style = MinyaTheme.typography.body,
+                        color = colors.ink2,
+                    )
+                }
             }
         }
     }
@@ -818,8 +818,8 @@ private fun SentSince(createdAt: String) {
     val minutes = OrderCopy.minutesSince(createdAt, now)
     val text = when {
         minutes == null || minutes < 1L -> stringResource(R.string.order_detail_since_now)
-        minutes < 60L -> pluralStringResource(R.plurals.order_detail_since_minutes, minutes.toInt(), minutes.toInt())
-        else -> stringResource(R.string.order_detail_since_time, OrderCopy.formatTime(createdAt))
+        minutes < 60L -> stringResource(R.string.order_detail_since_ago, ArabicTime.minutes(minutes))
+        else -> stringResource(R.string.order_detail_since_time, ArabicTime.parseIso(createdAt)?.let(ArabicTime::clock).orEmpty())
     }
     val still = MinyaTheme.reducedMotion
     val pulse = rememberInfiniteTransition(label = "since")
@@ -844,11 +844,11 @@ private fun SentSince(createdAt: String) {
 }
 
 /**
- * The four steps of an order with the one we are at: done ones teal with a tick, the current one yellow and marked
- * as now, the rest grey. [current] is 0-based.
+ * The four steps of an order as a thin bar: the ones done and the current one in teal, the rest grey, and the current
+ * step in words under it. [current] is 0-based.
  */
 @Composable
-private fun OrderSteps(current: Int, receivedAt: String) {
+private fun OrderSteps(current: Int) {
     val colors = MinyaTheme.colors
     val steps = listOf(
         stringResource(R.string.order_step_received),
@@ -856,55 +856,17 @@ private fun OrderSteps(current: Int, receivedAt: String) {
         stringResource(R.string.order_step_courier),
         stringResource(R.string.order_step_deliver),
     )
-    val now = stringResource(R.string.order_step_now)
     val cd = stringResource(R.string.order_steps_cd, current + 1, steps.size, steps[current])
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = cd }.testTag("order_steps")) {
-        steps.forEachIndexed { i, label ->
-            val done = i < current
-            val here = i == current
-            val line = if (i < current) colors.teal else colors.paperPress
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                when {
-                                    done -> colors.teal
-                                    here -> colors.yellow
-                                    else -> colors.paper
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            if (done) "✓" else "${i + 1}",
-                            style = MinyaTheme.typography.secondaryTabular.copy(fontWeight = FontWeight.Bold),
-                            color = when {
-                                done -> colors.onTeal
-                                here -> colors.onYellow
-                                else -> colors.ink2
-                            },
-                        )
-                    }
-                    if (i < steps.lastIndex) Box(Modifier.width(2.dp).weight(1f).background(line))
-                }
-                Column(Modifier.padding(bottom = if (i < steps.lastIndex) 14.dp else 0.dp)) {
-                    Text(
-                        label,
-                        style = if (done || here) MinyaTheme.typography.bodyBold else MinyaTheme.typography.body,
-                        color = if (done || here) colors.ink else colors.ink2,
-                    )
-                    val sub = when {
-                        i == 0 && receivedAt.isNotEmpty() -> receivedAt
-                        here -> now
-                        else -> null
-                    }
-                    if (sub != null) Text(sub, style = MinyaTheme.typography.secondaryTabular, color = colors.ink2)
-                }
+    Column(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = cd }.testTag("order_steps"),
+        verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s8),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s4)) {
+            steps.indices.forEach { i ->
+                Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (i <= current) colors.teal else colors.paperPress))
             }
         }
+        Text(steps[current], style = MinyaTheme.typography.bodyBold, color = colors.ink)
     }
 }
 

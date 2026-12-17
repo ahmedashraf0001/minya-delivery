@@ -39,7 +39,6 @@
     <string name="order_home_continue_draft">كمّل طلبك</string>
     <string name="order_home_write_other">حاجة تانية؟ اكتبها</string>
     <string name="order_home_live_on_the_way">%1$s في الطريق ليك</string>
-    <string name="order_home_live_line">%1$s · %2$s %3$s</string>
     <string name="order_home_live_track">تابع على الخريطة</string>
     <string name="order_home_live_open">شوف طلبك</string>
     <string name="order_home_new_order">طلب جديد</string>
@@ -151,20 +150,12 @@
     <string name="order_detail_price_wait">%1$s مستني ردك. لو رفضت، الطلب بيتلغي من غير ما تدفع حاجة.</string>
     <string name="order_detail_details">تفاصيل الطلب</string>
     <string name="order_detail_since_now">اتبعت دلوقتي</string>
-    <plurals name="order_detail_since_minutes">
-        <item quantity="zero">اتبعت دلوقتي</item>
-        <item quantity="one">اتبعت من دقيقة</item>
-        <item quantity="two">اتبعت من دقيقتين</item>
-        <item quantity="few">اتبعت من %1$d دقايق</item>
-        <item quantity="many">اتبعت من %1$d دقيقة</item>
-        <item quantity="other">اتبعت من %1$d دقيقة</item>
-    </plurals>
+    <string name="order_detail_since_ago">اتبعت من %1$s</string>
     <string name="order_detail_since_time">اتبعت الساعة %1$s</string>
     <string name="order_step_received">طلبك وصلنا</string>
     <string name="order_step_review">بنراجعه</string>
     <string name="order_step_courier">مندوب ياخده ويشتري</string>
     <string name="order_step_deliver">يوصل لحد عندك</string>
-    <string name="order_step_now">دلوقتي</string>
     <string name="order_steps_cd">الخطوة %1$d من %2$d: %3$s</string>
     <string name="order_detail_your_order">طلبك</string>
     <string name="order_detail_to">لـ</string>
@@ -206,9 +197,12 @@
     <string name="order_request_any_nearby_sub">المندوب يختار أقرب محل فيه الحاجة</string>
     <string name="order_request_specific_shop">محل معيّن</string>
     <string name="order_request_specific_shop_sub">اكتب اسمه أو حدده على الخريطة</string>
+    <string name="order_request_map_title">حدد المحل</string>
     <string name="order_request_map_hint">حرّك الخريطة تحت الدبوس لتحديد المحل</string>
+    <string name="order_request_map_pick">حدد</string>
     <string name="order_request_clear_point">إلغاء النقطة</string>
     <string name="order_request_step3_title">معاك كام للطلب؟</string>
+    <string name="order_request_fee">التوصيل %1$s</string>
     <string name="order_request_totals">التوصيل %1$s · الإجمالي حوالي %2$s</string>
     <string name="order_request_back">رجوع</string>
     <string name="order_request_step_of">%1$d من %2$d</string>
@@ -318,7 +312,6 @@
     <string name="account_photo_remove">شيل الصورة</string>
     <string name="account_photo_uploaded">المندوب بيشوف الصورة دي لما يجيله طلبك، عشان يعرفك.</string>
     <string name="account_photo_google">دي صورة حساب جوجل بتاعك، والمندوب بيشوفها لما يجيله طلبك. تقدر تغيّرها أو تشيلها.</string>
-    <string name="account_photo_none">ضيف صورة عشان المندوب يعرفك لما يوصل.</string>
     <string name="account_photo_bad">الصورة دي ماتفتحتش. جرّب صورة تانية.</string>
     <string name="account_photo_offline">مفيش نت. جرّب تاني لما النت يرجع.</string>
     <string name="account_photo_failed">ماقدرناش نحفظ الصورة. جرّب تاني.</string>

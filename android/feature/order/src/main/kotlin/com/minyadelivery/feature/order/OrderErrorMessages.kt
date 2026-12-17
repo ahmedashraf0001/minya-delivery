@@ -304,25 +304,6 @@ object OrderCopy {
         paymentState = order.paymentState,
     )
 
-    private val dateFormatter = DateTimeFormatter
-        .ofPattern("yyyy/MM/dd · HH:mm", Locale.US)
-        .withZone(ZoneId.systemDefault())
-
-    fun formatDateTime(iso: String): String {
-        if (iso.isBlank()) return ""
-        return runCatching {
-            dateFormatter.format(Instant.parse(iso))
-        }.getOrElse {
-            iso.take(16).replace('T', ' ')
-        }
-    }
-
-    private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US).withZone(ZoneId.systemDefault())
-
-    /** "11:20" for a server time; empty when it cannot be read. */
-    fun formatTime(iso: String): String =
-        runCatching { timeFormatter.format(Instant.parse(iso)) }.getOrDefault("")
-
     /** Whole minutes from [iso] to [nowMs]; null when the time cannot be read or lies ahead. */
     fun minutesSince(iso: String, nowMs: Long): Long? =
         runCatching { (nowMs - Instant.parse(iso).toEpochMilli()) / 60_000L }.getOrNull()?.takeIf { it >= 0L }

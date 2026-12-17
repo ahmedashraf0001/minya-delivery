@@ -14,7 +14,7 @@ export interface FollowSample {
 
 export type CameraMode = 'idle' | 'flying' | 'following' | 'detached' | 'returning';
 
-export const FOLLOW_ZOOM_DESKTOP = 16.9;
+export const FOLLOW_ZOOM_DESKTOP = 17.2;
 export const LOOK_AHEAD_M = 46;
 export const FLIGHT_TO_MS = 1_250;
 export const FLIGHT_BACK_MS = 1_000;

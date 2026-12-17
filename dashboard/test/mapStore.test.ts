@@ -67,13 +67,14 @@ describe('MapStore', () => {
     const third = store.sampleAll(21_000)[0]!;
     expect(third.lat).toBeCloseTo(30.511, 6);
     expect(third.lng).toBeCloseTo(31.342, 6);
-    expect(third.bearing).toBeCloseTo(20, 4);
+    // Faces the way it rides, whatever the phone's compass says
+    expect(third.bearing).toBeCloseTo(59.9, 1);
 
     // After 15 seconds (100% of gap)
     const end = store.sampleAll(31_000)[0]!;
     expect(end.lat).toBeCloseTo(30.513, 6);
     expect(end.lng).toBeCloseTo(31.346, 6);
-    expect(end.bearing).toBeCloseTo(60, 4);
+    expect(end.bearing).toBeCloseTo(59.9, 1);
 
     // Well after gap -> never extrapolates past target
     const after = store.sampleAll(90_000)[0]!;

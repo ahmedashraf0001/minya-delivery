@@ -131,6 +131,7 @@ export function App({
   );
 
   const router = useStreetRouter();
+  useEffect(() => activeStore.setStreets(router), [activeStore, router]);
   const orderTrip = useMemo(() => {
     if (!selectedOrder) return null;
     const candidates = (isAssignMode ? couriers.slice(0, 3) : [])

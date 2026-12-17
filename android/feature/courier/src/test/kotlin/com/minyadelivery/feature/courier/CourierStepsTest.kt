@@ -7,6 +7,8 @@ import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.PaymentMethod
 import com.minyadelivery.core.domain.PaymentState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CourierStepsTest {
@@ -50,5 +52,29 @@ class CourierStepsTest {
     fun theWayGoesToTheShopBeforeThePurchaseAndToTheCustomerAfter() {
         assertEquals(GeoPoint(3.0, 4.0), nextStopOf(order(OrderState.AT_SOURCE, emptyList())))
         assertEquals(GeoPoint(1.0, 2.0), nextStopOf(order(OrderState.ON_THE_WAY, emptyList())))
+    }
+
+    private val stop = GeoPoint(30.7000, 31.2500)
+
+    @Test
+    fun nearTheStopNothingIsAsked() {
+        // About 110 m north.
+        assertNull(farFromStop(GeoPoint(30.7010, 31.2500), stop))
+    }
+
+    @Test
+    fun farFromTheStopTheDistanceIsGivenRoundedTo50() {
+        // 0.009 degrees of latitude is about 1000 m.
+        val far = farFromStop(GeoPoint(30.7090, 31.2500), stop)
+        assertNotNull(far)
+        assertEquals(0, far!! % 50)
+        assertEquals(1000.0, far.toDouble(), 60.0)
+    }
+
+    @Test
+    fun withoutAPositionOrAStopNothingIsAsked() {
+        assertNull(farFromStop(null, stop))
+        assertNull(farFromStop(GeoPoint(30.7090, 31.2500), null))
+        assertNull(farFromStop(null, null))
     }
 }

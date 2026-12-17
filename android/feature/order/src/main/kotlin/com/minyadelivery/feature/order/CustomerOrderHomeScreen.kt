@@ -308,7 +308,7 @@ private fun WriteOtherCard(text: String, onClick: () -> Unit, modifier: Modifier
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = MinyaTheme.typography.bodyBold, color = colors.ink, modifier = Modifier.weight(1f))
-        Text("‹", style = MinyaTheme.typography.titleButton, color = colors.ink2)
+        ChevronEnd(colors.ink2)
     }
 }
 
@@ -336,12 +336,8 @@ private fun RunningOrderHome(
     val pres = OrderCopy.statePresentation(resources, order)
     val courier = order.courierName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.order_courier_default_name)
     val title = if (order.state == OrderState.ON_THE_WAY) stringResource(R.string.order_home_live_on_the_way, courier) else pres.title
-    val line = stringResource(
-        R.string.order_home_live_line,
-        order.requestText.lineSequence().first().let { if (it.length > 40) it.take(40).trimEnd() + "…" else it },
-        OrderCopy.paymentMethodLabel(resources, order.paymentMethod),
-        MoneyFormatter.formatEgp(order.displayTotalPiastres),
-    )
+    val summary = order.requestText.lineSequence().first()
+    val amount = MoneyFormatter.formatEgp(order.displayTotalPiastres)
     val decide = order.state == OrderState.PRICE_PENDING && OrderAction.APPROVE_PRICE in order.allowedActions
     val onMap = order.state in ON_MAP && !decide
     val open = { onOpen(order.id) }
@@ -355,29 +351,28 @@ private fun RunningOrderHome(
                 leading = address,
                 trailing = bell,
                 title = title,
-                subtitle = line,
                 titleStyle = MinyaTheme.typography.homeQuestion,
                 sceneHeight = 170.dp,
             ) {
                 RunningScene(order, decide)
             }
-            Text(
-                pres.subtitle,
-                style = MinyaTheme.typography.body,
-                color = colors.ink2,
-                modifier = Modifier.padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s20).riseIn(2),
-            )
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s12).riseIn(3),
-            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s4),
-        ) {
-            PrimaryButton(
-                text = stringResource(if (onMap) R.string.order_home_live_track else R.string.order_home_live_open),
-                onClick = open,
-                modifier = Modifier.fillMaxWidth().testTag("home_open_running_order"),
-            )
-            TextLinkButton(stringResource(R.string.order_home_new_order), onNewOrder, Modifier.fillMaxWidth().testTag("home_new_order"))
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s20).riseIn(2),
+                verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+            ) {
+                Text(pres.subtitle, style = MinyaTheme.typography.body, color = colors.ink2)
+                // What was asked and what it costs; the amount never wraps, so «ج.م» stays with its number.
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12), verticalAlignment = Alignment.CenterVertically) {
+                    Text(summary, style = MinyaTheme.typography.bodyBold, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(amount.replace(' ', '\u00A0'), style = MinyaTheme.typography.tabularBody, color = colors.ink, maxLines = 1, softWrap = false)
+                }
+                PrimaryButton(
+                    text = stringResource(if (onMap) R.string.order_home_live_track else R.string.order_home_live_open),
+                    onClick = open,
+                    modifier = Modifier.fillMaxWidth().testTag("home_open_running_order"),
+                )
+                TextLinkButton(stringResource(R.string.order_home_new_order), onNewOrder, Modifier.fillMaxWidth().testTag("home_new_order"))
+            }
         }
     }
 }

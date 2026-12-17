@@ -149,10 +149,12 @@ const DEFAULT_CENTER: [number, number] = [31.34654, 30.51193];
 const DEFAULT_ZOOM = 14.9;
 const DEFAULT_STYLE_URL = '/map/style.json';
 const MARK_TRANSITION_MS = 200;
-/** Rider size at the far zoom, for the few couriers that matter; close up it grows to 100 or 124. */
-const RIDER_FAR_PX = 56;
-const RIDER_NEAR_PX = 100;
-const RIDER_FOLLOWED_NEAR_PX = 124;
+/** Rider size at the zoom of following. It grows with the streets, so it fits a side street at every zoom. */
+const RIDER_PX = 54;
+const RIDER_FOLLOWED_PX = 66;
+const RIDER_MIN_PX = 40;
+const RIDER_MAX_PX = 110;
+const RIDER_GROWTH_PER_ZOOM = 1.5;
 const TAP_RIPPLE_MS = 500;
 const TRIP_REVEAL_DELAY_S = 0.45;
 const TRIP_REVEAL_S = 1.1;
@@ -164,6 +166,12 @@ const FOLLOW_SETTLE_MS = 2_500;
 const CARD_BOTTOM_GAP_PX = 20;
 const DRAG_START_PX = 4;
 const MAX_DRAW_TIMES = 2_000;
+
+function riderSizePx(zoom: number, followed: boolean): number {
+  const base = followed ? RIDER_FOLLOWED_PX : RIDER_PX;
+  const grown = base * Math.pow(RIDER_GROWTH_PER_ZOOM, zoom - FOLLOW_ZOOM_DESKTOP);
+  return Math.max(RIDER_MIN_PX, Math.min(RIDER_MAX_PX, grown));
+}
 
 /**
  * Standard easing curve cubic-bezier(0.2, 0, 0, 1) matching VISUAL_RULES.
@@ -801,7 +809,7 @@ export function LiveMap({
         if (m.mix <= 0.001 || !sprites) continue;
         const c = m.courier;
         const isMe = c.id === selId || c.id === followedId;
-        const size = mix(RIDER_FAR_PX, isMe ? RIDER_FOLLOWED_NEAR_PX : RIDER_NEAR_PX, near);
+        const size = riderSizePx(zoom, isMe);
         if (isMe) drawRing(ctx, m.x, m.y, size, pulse01, !c.online, m.mix, pal);
         const frame = pickRiderFrame(sprites.manifest, c.bearing, c.leanDeg);
         const sheet = sprites.sheet(c.visualState, frame.lean) ?? sprites.sheet(c.visualState, 0);
