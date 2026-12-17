@@ -33,6 +33,7 @@ import com.minyadelivery.core.domain.GeoPoint
 import com.minyadelivery.core.domain.tracking.CameraPose
 import com.minyadelivery.core.domain.tracking.CourierPose
 import com.minyadelivery.core.domain.tracking.CourierTrip
+import com.minyadelivery.core.domain.tracking.FollowCamera
 import com.minyadelivery.core.domain.tracking.MapFrame
 import kotlin.math.PI
 import kotlin.math.ln
@@ -84,6 +85,10 @@ internal class ScreenProjection(camera: CameraPose, private val size: Size, dens
     )
 }
 
+/** Rider size at the zoom of following. */
+private const val RIDER_DP = 66.0
+private const val RIDER_GROWTH_PER_ZOOM = 1.5
+
 private enum class TagLook { PLACE, COURIER, LOST_COURIER, PICK }
 
 /** Draws the moving things over the map. Values follow design/live-map and the dashboard's overlay. */
@@ -121,7 +126,7 @@ internal class LiveTripPainter(
             if (picture.reveal > 0.95) trip.endDoor?.let { (a, b) -> drawDoor(project.at(a), project.at(b)) }
         }
 
-        val riderSize = mix(52f, 124f, near).dp.toPx()
+        val riderSize = riderSizeDp(picture.camera.zoom).dp.toPx()
         val taken = mutableListOf<Rect>()
         val courierAt = courier?.let { project.at(it.point) }
         val nameTag = courierAt?.let {
@@ -389,6 +394,10 @@ internal class LiveTripPainter(
 
     private fun roundStroke(width: Float, effect: PathEffect? = null) =
         Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = effect)
+
+    /** Grows with the streets, so the rider fits a side street at every zoom. The same as on the dashboard. */
+    private fun riderSizeDp(zoom: Double): Float =
+        (RIDER_DP * RIDER_GROWTH_PER_ZOOM.pow(zoom - FollowCamera.FOLLOW_ZOOM)).coerceIn(40.0, 110.0).toFloat()
 
     private fun mix(a: Float, b: Float, f: Float) = a + (b - a) * f
 

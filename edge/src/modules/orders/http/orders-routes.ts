@@ -1,9 +1,4 @@
-import {
-  jsonError,
-  jsonOk,
-  logServerError,
-  readBoundedBody,
-} from "../../../shared/http.js";
+import { jsonError, jsonOk, logServerError, readBoundedBody, unexpectedError } from "../../../shared/http.js";
 import {
   AttachmentMissingError,
   InvalidAttachmentPathError,
@@ -67,8 +62,7 @@ function handleError(err: unknown, correlationId: string): Response {
     }
     return jsonError(mapped.status, mapped.code, mapped.detail);
   }
-  logServerError(correlationId, null, null);
-  return jsonError(500, "internal", { correlation_id: correlationId });
+  return unexpectedError(err, correlationId);
 }
 
 function readIdempotencyKey(headers: Headers): string | null {

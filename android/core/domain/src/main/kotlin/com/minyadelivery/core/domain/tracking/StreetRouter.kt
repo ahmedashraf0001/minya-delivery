@@ -126,6 +126,14 @@ class StreetRouter(private val graph: StreetGraph) {
         return best
     }
 
+    /** The closest street to a place, with its two ends. */
+    class Nearest(val point: GeoPoint, val from: GeoPoint, val to: GeoPoint, val offM: Double)
+
+    fun nearest(at: GeoPoint): Nearest? = snap(at)?.let {
+        val edge = graph.edges[it.edge]
+        Nearest(it.point, graph.nodes[edge.from], graph.nodes[edge.to], it.distanceM)
+    }
+
     /** Null when either place is further than 250 m from any street of the town. */
     fun route(from: GeoPoint, to: GeoPoint): StreetRoute? {
         val start = snap(from) ?: return null

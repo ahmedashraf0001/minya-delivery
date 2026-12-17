@@ -138,6 +138,7 @@ class LiveOrderClient internal constructor(
         atMs = ts + point[0].jsonPrimitive.long,
         point = GeoPoint(lat = point[1].jsonPrimitive.double / 1e6, lng = point[2].jsonPrimitive.double / 1e6),
         headingDeg = point[3].jsonPrimitive.double,
+        speedMs = point[4].jsonPrimitive.double / 10,
     )
 
     private companion object {

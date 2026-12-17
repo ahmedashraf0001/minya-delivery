@@ -8,6 +8,7 @@
   "headings": 72,
   "canonicalHeadings": 37,
   "headingStepDeg": 5,
+  "cameraElevationDeg": 50,
   "leans": [
     -16,
     -8,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { jsonError, jsonOk, logServerError, readBoundedBody } from "../../../shared/http.js";
+import { jsonError, jsonOk, logServerError, readBoundedBody, unexpectedError } from "../../../shared/http.js";
 import { DatabaseRpcError, mapPgError } from "../../orders/index.js";
 import {
   InvalidAvatarError,
@@ -40,8 +40,7 @@ function handleError(err: unknown, correlationId: string): Response {
     if (mapped.status >= 500) logServerError(correlationId, err.pgError.code ?? null, err.httpStatus);
     return jsonError(mapped.status, mapped.code, mapped.detail);
   }
-  logServerError(correlationId, null, null);
-  return jsonError(500, "internal", { correlation_id: correlationId });
+  return unexpectedError(err, correlationId);
 }
 
 async function readBody(request: Request): Promise<{ ok: true; value: unknown } | { ok: false; response: Response }> {

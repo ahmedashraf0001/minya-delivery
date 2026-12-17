@@ -115,12 +115,13 @@ class CourierWorkViewModel(
     private val faceTried = mutableSetOf<String>()
 
     init {
+        viewModelScope.launch { motion.streets = streets() }
         viewModelScope.launch { session.orderChanges.collect { wake.trySend(Unit) } }
         viewModelScope.launch { session.connected.collect { up -> if (up) wake.trySend(Unit) } }
         viewModelScope.launch {
             session.position.collect { fix ->
                 if (fix == null) return@collect
-                motion.add(listOf(CourierSample(fix.atMs, fix.point, fix.bearingDeg)), steadyClockMs())
+                motion.add(listOf(CourierSample(fix.atMs, fix.point, fix.bearingDeg, fix.speedMs)), steadyClockMs())
                 _uiState.update { it.copy(revision = it.revision + 1) }
                 replanIfNeeded(fix.point)
             }

@@ -10,7 +10,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.minyadelivery.core.domain.tracking.normalizeDeg
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,6 +31,8 @@ internal data class RiderManifest(
     val headings: Int,
     val canonicalHeadings: Int,
     val headingStepDeg: Int,
+    /** How high the camera stood when the rider was drawn; 90 would be straight from above. */
+    val cameraElevationDeg: Double,
     val leans: List<Int>,
     val anchor: List<Float>,
     val shadow: Shadow,
@@ -45,8 +50,17 @@ internal data class RiderManifest(
     /** [flip]: headings past 180 degrees are drawn as the mirror image. */
     data class Frame(val lean: Int, val index: Int, val flip: Boolean)
 
+    /**
+     * The map is seen from straight above, the rider from a slope, which squeezes north-south. This is the pose
+     * whose picture points along a street that runs at [headingDeg] on the map.
+     */
+    private fun poseFor(headingDeg: Double): Double {
+        val rad = Math.toRadians(headingDeg)
+        return Math.toDegrees(atan2(sin(rad) * sin(Math.toRadians(cameraElevationDeg)), cos(rad)))
+    }
+
     fun frameFor(headingDeg: Double, leanDeg: Double): Frame {
-        val heading = (normalizeDeg(headingDeg) / headingStepDeg).roundToInt() % headings
+        val heading = (normalizeDeg(poseFor(headingDeg)) / headingStepDeg).roundToInt() % headings
         val flip = heading >= canonicalHeadings
         val lean = if (flip) -leanDeg else leanDeg
         return Frame(leans.minBy { abs(it - lean) }, if (flip) headings - heading else heading, flip)

@@ -1,4 +1,7 @@
+import { distM, facingOnWay, normalizeDeg, placeOnWay, standingAt, turnDeg, wayBetween, type CourierWay } from './courierWay';
 import type { AdminMapFrame, CourierAvailability, CourierStateTuple } from './protocol';
+import type { StreetRouter } from './streetRouter';
+import { sliceLine, type LngLat } from './tripGeometry';
 
 export type CourierVisualState = 'free' | 'busy' | 'lost';
 
@@ -14,27 +17,20 @@ export interface SampledCourier {
   readonly lastSeenTs: number;
 }
 
-interface TrailPoint {
-  readonly lng: number;
-  readonly lat: number;
-}
-
+/** A courier rides along `way` for `durationMs`; without a way they stand at `at`. */
 interface CourierTrack {
   id: string;
   status: CourierAvailability;
   online: boolean;
-  fromLat: number;
-  fromLng: number;
-  fromBearing: number;
-  fromLean: number;
-  toLat: number;
-  toLng: number;
-  toBearing: number;
-  toLean: number;
-  animStartMs: number;
-  animDurationMs: number;
+  way: CourierWay | null;
+  startMs: number;
+  durationMs: number;
+  at: LngLat;
+  facingDeg: number;
+  leanDeg: number;
   lastSampleTs: number;
-  history: TrailPoint[];
+  /** Places really passed, oldest first. */
+  history: LngLat[];
 }
 
 export interface MapStore {
@@ -42,6 +38,8 @@ export interface MapStore {
   sampleAll(renderNowMs?: number): SampledCourier[];
   getTrail(courierId: string, renderNowMs?: number): [number, number][];
   hasActiveMotion(renderNowMs?: number): boolean;
+  /** The town's streets, once loaded: from then on couriers ride along them. */
+  setStreets(router: StreetRouter | null): void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -51,160 +49,118 @@ const COORD_SCALE = 1e6;
 const TRAIL_MAX_M = 300;
 const TRAIL_KEEP_M = 360;
 const MAX_LEAN_DEG = 16;
-const LEAN_GAIN = 0.75;
-const LEAN_RESPONSE_RATE = 5.0;
-const M_LON_AT_MINYA = 95_900;
-const M_LAT = 111_200;
-
-function normalizeAngleDeg(deg: number): number {
-  return ((deg % 360) + 360) % 360;
-}
-
-function shortestAngleDiffDeg(fromDeg: number, toDeg: number): number {
-  return ((toDeg - fromDeg + 540) % 360) - 180;
-}
-
-function lerpAngleDeg(fromDeg: number, toDeg: number, t: number): number {
-  return normalizeAngleDeg(fromDeg + shortestAngleDiffDeg(fromDeg, toDeg) * t);
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  if (v <= lo) return lo;
-  if (v >= hi) return hi;
-  return v;
-}
-
-function clamp01(v: number): number {
-  return clamp(v, 0, 1);
-}
-
-function approxDistM(aLng: number, aLat: number, bLng: number, bLat: number): number {
-  return Math.hypot((bLng - aLng) * M_LON_AT_MINYA, (bLat - aLat) * M_LAT);
-}
+const LEAN_GAIN = 0.55;
+/** The lean is the turn over this long before and after now. */
+const LEAN_WINDOW_MS = 300;
+/** A phone lying still reports small moves: less than this is standing. */
+const STILL_M = 4;
+const STILL_NO_SPEED_M = 15;
 
 function visualStateFor(status: CourierAvailability, online: boolean): CourierVisualState {
   if (!online) return 'lost';
   return status === 'busy' ? 'busy' : 'free';
 }
 
+function alongAt(track: CourierTrack, way: CourierWay, renderNowMs: number): number {
+  const u = track.durationMs > 0 ? (renderNowMs - track.startMs) / track.durationMs : 1;
+  return Math.max(0, Math.min(1, u)) * way.line.lengthM;
+}
+
+function isRiding(track: CourierTrack, renderNowMs: number): boolean {
+  return track.way !== null && renderNowMs < track.startMs + track.durationMs;
+}
+
 function evaluateTrack(track: CourierTrack, renderNowMs: number): SampledCourier {
-  const u =
-    track.animDurationMs > 0
-      ? clamp01((renderNowMs - track.animStartMs) / track.animDurationMs)
-      : 1;
-
-  const lat = track.fromLat + (track.toLat - track.fromLat) * u;
-  const lng = track.fromLng + (track.toLng - track.fromLng) * u;
-  const bearing = u >= 1 ? track.toBearing : lerpAngleDeg(track.fromBearing, track.toBearing, u);
-  const elapsedSec = Math.max(0, (renderNowMs - track.animStartMs) / 1000);
-  const leanFactor =
-    track.animDurationMs > 0 ? 1 - Math.exp(-elapsedSec * LEAN_RESPONSE_RATE) : 1;
-  const leanDeg = track.fromLean + (track.toLean - track.fromLean) * leanFactor;
-
+  const { way } = track;
+  let { at, facingDeg, leanDeg } = track;
+  if (way) {
+    const along = alongAt(track, way, renderNowMs);
+    at = placeOnWay(way, along);
+    facingDeg = facingOnWay(way, along);
+    if (isRiding(track, renderNowMs)) {
+      const before = facingOnWay(way, alongAt(track, way, renderNowMs - LEAN_WINDOW_MS));
+      const after = facingOnWay(way, alongAt(track, way, renderNowMs + LEAN_WINDOW_MS));
+      const turnPerSec = (turnDeg(before, after) * 1000) / (2 * LEAN_WINDOW_MS);
+      leanDeg = Math.max(-MAX_LEAN_DEG, Math.min(MAX_LEAN_DEG, turnPerSec * LEAN_GAIN));
+    } else {
+      leanDeg = 0;
+    }
+  }
   return {
     id: track.id,
     status: track.status,
     online: track.online,
     visualState: visualStateFor(track.status, track.online),
-    lat,
-    lng,
-    bearing,
+    lat: at[1],
+    lng: at[0],
+    bearing: facingDeg,
     leanDeg,
     lastSeenTs: track.lastSampleTs,
   };
 }
 
-function pushTrailPoint(history: TrailPoint[], lng: number, lat: number): void {
-  const last = history[history.length - 1];
-  if (last && approxDistM(last.lng, last.lat, lng, lat) < 0.8) {
-    return;
-  }
-  history.push({ lng, lat });
-  // Prune old points beyond TRAIL_KEEP_M
-  let acc = 0;
-  let cutIdx = 0;
-  for (let i = history.length - 1; i > 0; i--) {
-    const a = history[i]!;
-    const b = history[i - 1]!;
-    acc += approxDistM(a.lng, a.lat, b.lng, b.lat);
-    if (acc > TRAIL_KEEP_M) {
-      cutIdx = i - 1;
-      break;
-    }
-  }
-  if (cutIdx > 0) {
-    history.splice(0, cutIdx);
-  }
+/** History plus the part of the present way already ridden. */
+function passedPlaces(track: CourierTrack, renderNowMs: number): LngLat[] {
+  const { way } = track;
+  if (!way) return [...track.history, track.at];
+  const ridden = sliceLine(way.line, 0, alongAt(track, way, renderNowMs));
+  const here = evaluateTrack(track, renderNowMs);
+  return [...track.history, ...ridden.slice(1, -1), [here.lng, here.lat]];
 }
 
-function buildTrimmedTrail(track: CourierTrack, renderNowMs: number): [number, number][] {
-  const cur = evaluateTrack(track, renderNowMs);
-  const pts: TrailPoint[] = track.history.slice();
-  const last = pts[pts.length - 1];
-  if (!last || approxDistM(last.lng, last.lat, cur.lng, cur.lat) > 0.2) {
-    pts.push({ lng: cur.lng, lat: cur.lat });
-  }
-  if (pts.length < 2) {
-    return pts.map((p) => [p.lng, p.lat]);
-  }
-
-  // Walk backwards from current pose collecting up to TRAIL_MAX_M
-  const rev: [number, number][] = [[pts[pts.length - 1]!.lng, pts[pts.length - 1]!.lat]];
+/** The last `maxM` metres of a way, oldest first, with the cut end. */
+function lastMetres(places: readonly LngLat[], maxM: number): [number, number][] {
+  const end = places[places.length - 1];
+  if (!end) return [];
+  const rev: [number, number][] = [[end[0], end[1]]];
   let acc = 0;
-  for (let i = pts.length - 2; i >= 0; i--) {
-    const nxt = pts[i + 1]!;
-    const prv = pts[i]!;
-    const seg = approxDistM(nxt.lng, nxt.lat, prv.lng, prv.lat);
+  for (let i = places.length - 2; i >= 0; i--) {
+    const newer = rev[rev.length - 1]!;
+    const older = places[i]!;
+    const seg = distM(newer, older);
     if (seg < 0.05) continue;
-    if (acc + seg >= TRAIL_MAX_M) {
-      const rem = TRAIL_MAX_M - acc;
-      const frac = rem / seg;
-      rev.push([nxt.lng + (prv.lng - nxt.lng) * frac, nxt.lat + (prv.lat - nxt.lat) * frac]);
+    if (acc + seg >= maxM) {
+      const f = (maxM - acc) / seg;
+      rev.push([newer[0] + (older[0] - newer[0]) * f, newer[1] + (older[1] - newer[1]) * f]);
       break;
     }
     acc += seg;
-    rev.push([prv.lng, prv.lat]);
+    rev.push([older[0], older[1]]);
   }
-  rev.reverse();
-  return rev;
+  return rev.reverse();
 }
 
-function freezeTrackAt(track: CourierTrack, cur: SampledCourier, renderNowMs: number): void {
-  pushTrailPoint(track.history, cur.lng, cur.lat);
-  track.fromLat = cur.lat;
-  track.fromLng = cur.lng;
-  track.fromBearing = cur.bearing;
-  track.fromLean = cur.leanDeg;
-  track.toLat = cur.lat;
-  track.toLng = cur.lng;
-  track.toBearing = cur.bearing;
-  track.toLean = cur.leanDeg;
-  track.animStartMs = renderNowMs;
-  track.animDurationMs = 0;
+/** Stops the courier exactly where they are drawn now. */
+function holdStill(track: CourierTrack, renderNowMs: number, keepLean: boolean): void {
+  const cur = evaluateTrack(track, renderNowMs);
+  track.history = lastMetres(passedPlaces(track, renderNowMs), TRAIL_KEEP_M);
+  track.way = null;
+  track.at = [cur.lng, cur.lat];
+  track.facingDeg = cur.bearing;
+  track.leanDeg = keepLean ? cur.leanDeg : 0;
+  track.startMs = renderNowMs;
+  track.durationMs = 0;
 }
 
-function makeStationaryTrack(tuple: CourierStateTuple, renderNowMs: number): CourierTrack {
+function makeStandingTrack(
+  tuple: CourierStateTuple,
+  renderNowMs: number,
+  streets: StreetRouter | null
+): CourierTrack {
   const [id, st, ts, latInt, lngInt, bearing, , , onlineNum] = tuple;
-  const lat = latInt / COORD_SCALE;
-  const lng = lngInt / COORD_SCALE;
-  const normBearing = normalizeAngleDeg(bearing);
-
+  const { at, facingDeg } = standingAt(streets, [lngInt / COORD_SCALE, latInt / COORD_SCALE], bearing);
   return {
     id,
     status: st,
     online: onlineNum === 1,
-    fromLat: lat,
-    fromLng: lng,
-    fromBearing: normBearing,
-    fromLean: 0,
-    toLat: lat,
-    toLng: lng,
-    toBearing: normBearing,
-    toLean: 0,
-    animStartMs: renderNowMs,
-    animDurationMs: 0,
+    way: null,
+    startMs: renderNowMs,
+    durationMs: 0,
+    at,
+    facingDeg: normalizeDeg(facingDeg),
+    leanDeg: 0,
     lastSampleTs: ts,
-    history: [{ lng, lat }],
+    history: [at],
   };
 }
 
@@ -216,6 +172,7 @@ export function createMapStore(): MapStore {
   const tracks = new Map<string, CourierTrack>();
   const listeners = new Set<() => void>();
   let lastFrameNow = -Infinity;
+  let streets: StreetRouter | null = null;
 
   function notify(): void {
     for (const fn of listeners) {
@@ -224,88 +181,46 @@ export function createMapStore(): MapStore {
   }
 
   function applyCourierDelta(tuple: CourierStateTuple, renderNowMs: number): void {
-    const [id, st, ts, latInt, lngInt, bearing, , , onlineNum] = tuple;
+    const [id, st, ts, latInt, lngInt, , speed, , onlineNum] = tuple;
     const online = onlineNum === 1;
-    const existing = tracks.get(id);
+    const track = tracks.get(id);
 
-    if (!existing) {
-      tracks.set(id, makeStationaryTrack(tuple, renderNowMs));
+    if (!track) {
+      tracks.set(id, makeStandingTrack(tuple, renderNowMs, streets));
       return;
     }
 
     // Drop stale per-courier samples
-    if (ts < existing.lastSampleTs) {
+    if (ts < track.lastSampleTs) return;
+
+    const gapMs = ts - track.lastSampleTs;
+
+    // Signal lost, or the same position again: no new place to go to, so never move.
+    if (!online || gapMs === 0) {
+      track.status = st;
+      track.online = online;
+      holdStill(track, renderNowMs, true);
+      track.lastSampleTs = ts;
       return;
     }
 
-    const cur = evaluateTrack(existing, renderNowMs);
-
-    // Offline transition or offline heartbeat: freeze pose, lean, and trail immediately
-    if (!online) {
-      existing.status = st;
-      existing.online = false;
-      freezeTrackAt(existing, cur, renderNowMs);
-      existing.lastSampleTs = ts;
+    // Back after a silence: appear at the new place and restart the trail.
+    if (!track.online || gapMs > MAX_INTERPOLATION_GAP_MS) {
+      tracks.set(id, makeStandingTrack(tuple, renderNowMs, streets));
       return;
     }
 
-    // Same sample timestamp (no new GPS fix): freeze pose immediately, never move
-    if (ts === existing.lastSampleTs) {
-      existing.status = st;
-      existing.online = true;
-      freezeTrackAt(existing, cur, renderNowMs);
-      return;
-    }
+    holdStill(track, renderNowMs, false);
+    track.status = st;
+    track.lastSampleTs = ts;
+    const next: LngLat = [lngInt / COORD_SCALE, latInt / COORD_SCALE];
+    const movedM = distM(track.at, next);
+    if (movedM < STILL_M || (speed === 0 && movedM < STILL_NO_SPEED_M)) return;
 
-    const nextLat = latInt / COORD_SCALE;
-    const nextLng = lngInt / COORD_SCALE;
-    const nextBearing = normalizeAngleDeg(bearing);
-    const gapMs = ts - existing.lastSampleTs;
-
-    // Returning from offline or after a stale silence gap: snap cleanly and restart trail
-    if (!existing.online || gapMs > MAX_INTERPOLATION_GAP_MS) {
-      existing.status = st;
-      existing.online = true;
-      existing.fromLat = nextLat;
-      existing.fromLng = nextLng;
-      existing.fromBearing = nextBearing;
-      existing.fromLean = 0;
-      existing.toLat = nextLat;
-      existing.toLng = nextLng;
-      existing.toBearing = nextBearing;
-      existing.toLean = 0;
-      existing.animStartMs = renderNowMs;
-      existing.animDurationMs = 0;
-      existing.lastSampleTs = ts;
-      existing.history = [{ lng: nextLng, lat: nextLat }];
-      return;
-    }
-
-    // Record real reached point in history before interpolating to the new fix
-    pushTrailPoint(existing.history, cur.lng, cur.lat);
-
-    const movedM = approxDistM(cur.lng, cur.lat, nextLng, nextLat);
-    const turnDeg = shortestAngleDiffDeg(cur.bearing, nextBearing);
-    const gapSec = Math.max(0.25, gapMs / 1000);
-    const targetLean =
-      movedM > 1 && Math.abs(turnDeg) > 1
-        ? clamp((turnDeg / gapSec) * LEAN_GAIN, -MAX_LEAN_DEG, MAX_LEAN_DEG)
-        : 0;
-
-    // Interpolate from current rendered pose to new fix over the real gap between samples
-    existing.status = st;
-    existing.online = true;
-    existing.fromLat = cur.lat;
-    existing.fromLng = cur.lng;
-    existing.fromBearing = cur.bearing;
-    existing.fromLean = cur.leanDeg;
-    existing.toLat = nextLat;
-    existing.toLng = nextLng;
-    existing.toBearing = nextBearing;
-    existing.toLean = targetLean;
-    existing.animStartMs = renderNowMs;
-    existing.animDurationMs = gapMs;
-    existing.lastSampleTs = ts;
+    // Ride from where they are drawn to the new position over the real time between the two.
+    track.way = wayBetween(streets, track.at, track.facingDeg, next);
+    track.startMs = renderNowMs;
+    track.durationMs = gapMs;
   }
 
   return {
@@ -314,7 +229,7 @@ export function createMapStore(): MapStore {
         tracks.clear();
         lastFrameNow = frame.now;
         for (const tuple of frame.c) {
-          tracks.set(tuple[0], makeStationaryTrack(tuple, renderNowMs));
+          tracks.set(tuple[0], makeStandingTrack(tuple, renderNowMs, streets));
         }
         notify();
         return;
@@ -348,16 +263,28 @@ export function createMapStore(): MapStore {
     getTrail(courierId: string, renderNowMs = performance.now()): [number, number][] {
       const track = tracks.get(courierId);
       if (!track) return [];
-      return buildTrimmedTrail(track, renderNowMs);
+      return lastMetres(passedPlaces(track, renderNowMs), TRAIL_MAX_M);
     },
 
     hasActiveMotion(renderNowMs = performance.now()): boolean {
       for (const track of tracks.values()) {
-        if (track.animDurationMs > 0 && renderNowMs < track.animStartMs + track.animDurationMs) {
+        if (isRiding(track, renderNowMs)) {
           return true;
         }
       }
       return false;
+    },
+
+    setStreets(router: StreetRouter | null): void {
+      if (router === streets) return;
+      streets = router;
+      for (const track of tracks.values()) {
+        if (track.way) continue;
+        const standing = standingAt(streets, track.at, track.facingDeg);
+        track.at = standing.at;
+        track.facingDeg = standing.facingDeg;
+      }
+      notify();
     },
 
     subscribe(listener: () => void): () => void {

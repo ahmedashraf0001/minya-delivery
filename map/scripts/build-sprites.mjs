@@ -23,6 +23,7 @@ const OUT_SPRITES_DIR = path.join(MAP_DIR, 'sprites');
 
 const HEADINGS = 72;
 const HEADING_STEP_DEG = 5;
+const CAMERA_ELEVATION_DEG = 50;
 const CANONICAL_HEADINGS = 37; // 0..180 deg inclusive
 const LEANS = [-16, -8, 0, 8, 16];
 const STATES = ['free', 'busy', 'lost'];
@@ -319,7 +320,7 @@ async function bundleRiderRenderer() {
       visor.scale.set(1.05, 1, 0.72);
       add(new RoundedBoxGeometry(0.07, 0.03, 0.42, 3, 0.015), mats.stripe, 0, 1.985, -0.04);
 
-      const el = (50 * Math.PI) / 180;
+      const el = (${CAMERA_ELEVATION_DEG} * Math.PI) / 180;
       const cam = new T.OrthographicCamera(-1.32, 1.32, 1.32, -1.32, 0.1, 20);
       const at = new T.Vector3(0, 0.82, 0);
       cam.position.set(0, at.y + 8 * Math.sin(el), 8 * Math.cos(el));
@@ -638,6 +639,7 @@ async function buildRiderSheets() {
       headings: HEADINGS,
       canonicalHeadings: CANONICAL_HEADINGS,
       headingStepDeg: HEADING_STEP_DEG,
+    cameraElevationDeg: CAMERA_ELEVATION_DEG,
       leans: LEANS,
       mirrorSecondHalf: true,
       anchor: [anchorX, anchorY],

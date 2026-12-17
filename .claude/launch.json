@@ -7,6 +7,13 @@
       "runtimeArgs": ["--prefix", "dashboard", "run", "dev", "--", "--host", "127.0.0.1", "--port", "5173", "--strictPort"],
       "port": 5173,
       "url": "http://127.0.0.1:5173"
+    },
+    {
+      "name": "dashboard-sim",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "dashboard", "run", "dev", "--", "--mode", "sim", "--host", "127.0.0.1", "--port", "5173", "--strictPort"],
+      "port": 5173,
+      "url": "http://127.0.0.1:5173"
     }
   ]
 }

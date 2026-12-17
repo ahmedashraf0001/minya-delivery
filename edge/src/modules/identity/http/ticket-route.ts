@@ -1,11 +1,6 @@
 import { z } from "zod";
 import type { Env } from "../../../env.js";
-import {
-  jsonError,
-  jsonOk,
-  logServerError,
-  readBoundedBody,
-} from "../../../shared/http.js";
+import { jsonError, jsonOk, logServerError, readBoundedBody, unexpectedError } from "../../../shared/http.js";
 import { DatabaseRpcError, mapPgError } from "../../orders/index.js";
 import { signTicket, type TicketPayload } from "../../tracking/index.js";
 import { PostgrestRealtimeAccessReader } from "../adapters/supabase-realtime-access.js";
@@ -77,7 +72,6 @@ export async function handleRealtimeTicketRoute(
     if (err instanceof Error && err.message === "not_found") {
       return jsonError(404, "not_found");
     }
-    logServerError(correlationId, null, null);
-    return jsonError(500, "internal", { correlation_id: correlationId });
+    return unexpectedError(err, correlationId);
   }
 }

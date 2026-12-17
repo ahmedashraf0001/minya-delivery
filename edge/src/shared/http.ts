@@ -160,3 +160,22 @@ export function logServerError(
     }),
   );
 }
+
+/** The database or storage did not answer in time, or could not be reached. */
+export function isUpstreamUnreachable(err: unknown): boolean {
+  if (err instanceof DOMException) return err.name === "TimeoutError" || err.name === "AbortError";
+  return err instanceof TypeError && /fetch|network|connect/i.test(err.message);
+}
+
+/**
+ * The answer for an error nobody planned for: a busy or unreachable database is 503 with a short Retry-After, so the
+ * apps try again; anything else is 500.
+ */
+export function unexpectedError(err: unknown, correlationId: string): Response {
+  if (isUpstreamUnreachable(err)) {
+    console.warn(JSON.stringify({ level: "warn", event: "upstream_unreachable", correlation_id: correlationId }));
+    return jsonError(503, "upstream_unavailable", { retry_after_seconds: 2 }, { "Retry-After": "2" });
+  }
+  logServerError(correlationId, null, null);
+  return jsonError(500, "internal", { correlation_id: correlationId });
+}

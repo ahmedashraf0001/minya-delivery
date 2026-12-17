@@ -64,9 +64,12 @@ class CourierMotionTest {
     @Test
     fun turnsTheShortWay() {
         val motion = CourierMotion()
-        motion.add(listOf(at(0, 0.0, heading = 350.0), at(1_000, 10.0, heading = 10.0)), 0)
-        val half = motion.pose(500)!!.headingDeg
-        assertTrue("$half", half < 1 || half > 359)
+        motion.add(listOf(at(0, 0.0, heading = 350.0), at(2_000, 40.0, heading = 10.0)), 0)
+        for (ms in 0L..2_000L step 50) {
+            val heading = motion.pose(ms)!!.headingDeg
+            assertTrue("$heading", heading >= 349.9 || heading <= 90.1)
+        }
+        assertEquals("faces the way it rode, not the phone's compass", 90.0, motion.pose(2_000)!!.headingDeg, 0.5)
     }
 
     @Test
@@ -160,22 +163,64 @@ class StreetRouterTest {
         }
     }
 
-    private fun realStreets(): StreetGraph {
-        val file = generateSequence(File("").absoluteFile) { it.parentFile }
-            .map { File(it, "map/data/street-graph.json") }.first { it.isFile }
-        val json = Json.parseToJsonElement(file.readText()).jsonObject
-        val kinds = json.getValue("classes").jsonArray.map { it.jsonPrimitive.content }
-        return StreetGraph(
-            nodes = json.getValue("nodes").jsonArray.map { n ->
-                GeoPoint(lat = n.jsonArray[1].jsonPrimitive.double, lng = n.jsonArray[0].jsonPrimitive.double)
-            },
-            edges = json.getValue("edges").jsonArray.map { e ->
-                val v = e.jsonArray.map { it.jsonPrimitive }
-                StreetGraph.Street(
-                    v[0].int, v[1].int, v[2].double, StreetGraph.costOf(kinds[v[3].int], v[2].double), v[4].int == 1,
-                )
-            },
-        )
+    private fun realStreets() = townStreets()
+}
+
+internal fun townStreets(): StreetGraph {
+    val file = generateSequence(File("").absoluteFile) { it.parentFile }
+        .map { File(it, "map/data/street-graph.json") }.first { it.isFile }
+    val json = Json.parseToJsonElement(file.readText()).jsonObject
+    val kinds = json.getValue("classes").jsonArray.map { it.jsonPrimitive.content }
+    return StreetGraph(
+        nodes = json.getValue("nodes").jsonArray.map { n ->
+            GeoPoint(lat = n.jsonArray[1].jsonPrimitive.double, lng = n.jsonArray[0].jsonPrimitive.double)
+        },
+        edges = json.getValue("edges").jsonArray.map { e ->
+            val v = e.jsonArray.map { it.jsonPrimitive }
+            StreetGraph.Street(
+                v[0].int, v[1].int, v[2].double, StreetGraph.costOf(kinds[v[3].int], v[2].double), v[4].int == 1,
+            )
+        },
+    )
+}
+
+class CourierOnStreetsTest {
+    private val streets = StreetRouter(townStreets())
+    private val places = listOf(TOWN, GeoPoint(30.5125, 31.3465), GeoPoint(30.5050, 31.3420), GeoPoint(30.5180, 31.3550))
+
+    @Test
+    fun ridesAlongTheStreetsFacingTheWayItMoves() {
+        for (to in places.drop(1)) {
+            val path = TripLine(streets.route(places.first(), to)!!.path)
+            val motion = CourierMotion().apply { streets = this@CourierOnStreetsTest.streets }
+            // A position every 60 m, as a phone sends them, with a compass that always says north.
+            val seen = (0..(path.lengthM / 60).toInt()).map { CourierSample(it * 10_000L, path.pointAt(it * 60.0), 0.0, 6.0) }
+            motion.add(seen, 0)
+            var before = motion.pose(0)!!
+            var sideways = 0
+            var moves = 0
+            for (ms in 200L..seen.last().atMs step 200) {
+                val now = motion.pose(ms)!!
+                assertTrue(streets.nearest(now.point)!!.offM < 8)
+                if (ms > 4_000 && distanceM(before.point, now.point) > 0.3) {
+                    moves++
+                    val moved = bearingDeg(before.point, now.point)
+                    if (kotlin.math.abs(shortestTurnDeg(moved, now.headingDeg)) > 45) sideways++
+                }
+                before = now
+            }
+            assertTrue("$sideways of $moves", moves > 20 && sideways < moves * 0.05)
+        }
+    }
+
+    @Test
+    fun doesNotShakeWithSmallErrorsWhileStanding() {
+        val motion = CourierMotion().apply { streets = this@CourierOnStreetsTest.streets }
+        motion.add(listOf(CourierSample(0, TOWN, 0.0, 0.0)), 0)
+        val parked = motion.pose(0)!!
+        motion.add(listOf(CourierSample(5_000, parked.point.movedBy(9.0, -6.0), 200.0, 0.0)), 5_000)
+        for (ms in 5_000L..10_000L step 500) assertEquals(parked, motion.pose(ms))
+        assertFalse(motion.pose(10_000)!!.moving)
     }
 }
 

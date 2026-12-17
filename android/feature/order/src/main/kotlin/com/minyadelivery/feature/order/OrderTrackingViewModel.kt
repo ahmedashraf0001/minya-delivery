@@ -109,6 +109,7 @@ class OrderTrackingViewModel(
                 delay(REFRESH_MS)
             }
         }
+        if (motion.streets == null) viewModelScope.launch { motion.streets = streets() }
         if (speedKmh == null) {
             viewModelScope.launch {
                 speedKmh = courierSpeedKmh() ?: return@launch

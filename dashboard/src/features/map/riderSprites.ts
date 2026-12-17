@@ -12,6 +12,8 @@ export interface RiderManifest {
   readonly headings: number;
   readonly canonicalHeadings: number;
   readonly headingStepDeg: number;
+  /** How high the camera stood when the rider was drawn; 90 would be straight from above. */
+  readonly cameraElevationDeg: number;
   readonly leans: readonly number[];
   readonly anchor: readonly [number, number];
   readonly shadow: {
@@ -40,8 +42,19 @@ function nearestLean(leans: readonly number[], leanDeg: number): number {
   return best;
 }
 
+/**
+ * The map is seen from straight above, the rider from a slope, which squeezes north-south. This is the pose whose
+ * picture points along a street that runs at `headingDeg` on the map.
+ */
+export function poseForMapHeading(headingDeg: number, cameraElevationDeg: number): number {
+  const rad = (headingDeg * Math.PI) / 180;
+  const squeeze = Math.sin((cameraElevationDeg * Math.PI) / 180);
+  return (Math.atan2(Math.sin(rad) * squeeze, Math.cos(rad)) * 180) / Math.PI;
+}
+
 export function pickRiderFrame(m: RiderManifest, headingDeg: number, leanDeg: number): RiderFrame {
-  const norm = ((headingDeg % 360) + 360) % 360;
+  const pose = poseForMapHeading(headingDeg, m.cameraElevationDeg);
+  const norm = ((pose % 360) + 360) % 360;
   const idx = Math.round(norm / m.headingStepDeg) % m.headings;
   const flip = idx >= m.canonicalHeadings;
   const canonical = flip ? m.headings - idx : idx;

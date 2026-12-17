@@ -687,7 +687,7 @@ describe("Worker HTTP integration: W3, W4, W7 DO, W8 rate limit, W9 JSON logs", 
     expect(reqLogRaw).not.toContain("+201099998888");
   });
 
-  it("enforces W8 30/min command rate limit with 429 + Retry-After", async () => {
+  it("enforces W8 120/min command rate limit with 429 + Retry-After", async () => {
     const userId = crypto.randomUUID();
     const { jwk, token } = await makeEs256Identity(userId, `kid-rl-${Date.now()}`);
 
@@ -705,7 +705,7 @@ describe("Worker HTTP integration: W3, W4, W7 DO, W8 rate limit, W9 JSON logs", 
       );
     });
 
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 120; i++) {
       const r = await SELF.fetch("https://example.com/v1/shifts/start", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },

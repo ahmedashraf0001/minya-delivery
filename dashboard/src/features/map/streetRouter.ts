@@ -16,9 +16,18 @@ export interface StreetRouteResult {
   readonly distanceM: number;
 }
 
+/** The closest street to a place, with its two ends. */
+export interface NearestStreet {
+  readonly point: readonly [number, number];
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
+  readonly offM: number;
+}
+
 export interface StreetRouter {
   readonly nodeCount: number;
   readonly edgeCount: number;
+  nearest(at: readonly [number, number]): NearestStreet | null;
   route(
     from: readonly [number, number],
     to: readonly [number, number]
@@ -415,6 +424,10 @@ export function createStreetRouter(data: StreetGraphData): StreetRouter {
   return {
     nodeCount: nCount,
     edgeCount: edges.length,
+    nearest(at) {
+      const snap = snapToStreet(at);
+      return snap && { point: snap.point, from: nodes[snap.u]!, to: nodes[snap.v]!, offM: snap.snapDistM };
+    },
     route,
   };
 }

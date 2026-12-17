@@ -104,7 +104,7 @@ class FollowCamera(start: CameraPose) {
     }
 
     companion object {
-        const val FOLLOW_ZOOM = 16.75
+        const val FOLLOW_ZOOM = 17.1
         private const val FLIGHT_MS = 1_250.0
         private const val PULL_BACK = 0.22
         private const val LOOK_AHEAD_M = 46.0

@@ -38,6 +38,8 @@ class ShiftLocationService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val listener = LocationListener { location -> onLocation(location) }
     private var manager: LocationManager? = null
+    private var turnedAt: Location? = null
+    private var lastBearing = 0f
 
     private val session get() = (application as CourierApplication).container.session
 
@@ -83,12 +85,26 @@ class ShiftLocationService : Service() {
         }
     }
 
+    /** A phone without a direction gives the one from its last place, not north. */
+    private fun bearingOf(location: Location): Float {
+        val from = turnedAt
+        if (location.hasBearing()) {
+            lastBearing = location.bearing
+        } else if (from != null && from.distanceTo(location) > TURN_AFTER_M) {
+            lastBearing = from.bearingTo(location)
+        } else if (from != null) {
+            return lastBearing
+        }
+        turnedAt = location
+        return lastBearing
+    }
+
     private fun onLocation(location: Location) {
         session.onFix(
             LocationFix(
                 atMs = location.time,
                 point = GeoPoint(lat = location.latitude, lng = location.longitude),
-                bearingDeg = if (location.hasBearing()) location.bearing.toDouble() else 0.0,
+                bearingDeg = bearingOf(location).toDouble(),
                 speedMs = if (location.hasSpeed()) location.speed.toDouble() else 0.0,
                 accuracyM = if (location.hasAccuracy()) location.accuracy.toDouble() else 0.0,
             ),
@@ -126,6 +142,7 @@ class ShiftLocationService : Service() {
     }
 
     companion object {
+        private const val TURN_AFTER_M = 10f
         private const val CHANNEL = "shift"
         private const val NOTIFICATION_ID = 7
 

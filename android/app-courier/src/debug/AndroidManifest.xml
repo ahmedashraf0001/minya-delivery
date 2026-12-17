@@ -7,5 +7,9 @@
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <!-- Debug builds only: android/scripts/sim.sh signs a made-up person of the local stack in. -->
+        <activity
+            android:name=".look.SimSignInActivity"
+            android:exported="true" />
     </application>
 </manifest>

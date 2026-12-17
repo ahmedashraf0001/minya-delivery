@@ -67,6 +67,7 @@ import {
   isOriginAllowed,
   jsonError,
   logServerError,
+  unexpectedError,
   parseAllowedOrigins,
   resolveCorrelationId,
   safeDecodePathParam,
@@ -807,11 +808,11 @@ export default {
         requestOrigin,
         allowedOrigins,
       );
-    } catch {
-      status = 500;
-      logServerError(correlationId, null, null);
+    } catch (err) {
+      const failed = unexpectedError(err, correlationId);
+      status = failed.status;
       return finalizeResponse(
-        jsonError(500, "internal", { correlation_id: correlationId }),
+        failed,
         correlationId,
         requestOrigin,
         allowedOrigins,

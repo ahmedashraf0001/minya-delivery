@@ -1,5 +1,5 @@
 import type { Env } from "../../../env.js";
-import { jsonError, jsonOk, logServerError } from "../../../shared/http.js";
+import { jsonError, jsonOk, logServerError, unexpectedError } from "../../../shared/http.js";
 import { DatabaseRpcError, mapPgError } from "../../orders/index.js";
 import { PostgrestMeReader } from "../adapters/supabase-me.js";
 
@@ -28,7 +28,6 @@ export async function handleGetMeRoute(
       }
       return jsonError(mapped.status, mapped.code, mapped.detail);
     }
-    logServerError(correlationId, null, null);
-    return jsonError(500, "internal", { correlation_id: correlationId });
+    return unexpectedError(err, correlationId);
   }
 }
