@@ -28,12 +28,13 @@
 - UI-v7 (design/v7 approved): launcher icon is the rider (`ic_minya_launcher`, `_courier`, `ic_minya_notify` for notifications); review page rebuilt; each home category opens its own step 1 (food: restaurant field feeds the purchase place; grocery: lines + what to do when missing; parts: photo first + vehicle; papers: where the errand goes). The server still stores only the request text, so `composeRequestText` (feature/order `RequestText.kt`) writes the category's parts into it as lines. Queued: P-category-server.
 - Known: 2 older sign-in UI tests fail since the setup redesign (`whatsappConfirmationOpensHome` looks for "الكود 482915", `b2CustomerUnchecked…` for the wrong-role title); not touched yet. On Windows run look.sh with Git Bash (`"C:\Program Files\Git\bin\bash.exe"`), plain `bash` is WSL.
 
-## 2026-12-16: courier map, shops, profile photos (branch `claude/pensive-feynman-lslxjl`)
+## 2026-12-16: courier map, shops, profile photos (merged into `main` 2026-12-17)
 - Migration `20261216000001_shops_avatars.sql` (applied to production 2026-12-16 as version 20261216000001): `app.shops` + `api.courier_shops/add_shop/set_shop_active`, `profiles.avatar_path/photo_hidden`, private bucket `avatars`, `api.set_my_avatar`, `api.my_face`, the offer gains `rough_point`, `purchase_point`, `customer_face`, and `api.courier_order_brief`.
 - Edge module `places` (routes in `docs/COURIER_API.md`): shop suggestions per order through OpenRouter (`OPENROUTER_API_KEY`, optional `OPENROUTER_MODEL`, default `openrouter/free`) with a keyword fallback, cached in the Workers cache. Without the key the keyword reading answers.
 - Courier app: the map is always on during a shift. The offer is a sheet on the map (same test tags), the request is a bubble with the customer's face at the rough spot, the town's shops are dots and the suggested ones numbered yellow diamonds, and «+ محل» adds the shop the courier stands at.
 - Customer app: photo in حسابي (pick, 512 px square, upload, remove). Order photos now keep JPEG quality ≥ 74 and shrink the picture a little instead (target 1.2 MB, `CompressionLadder`).
 - The shop list starts empty: couriers (or the office) add shops as they go.
+- Migration `20261217000001_shops_security_fixes.sql` (closes `app.is_shop_category` to anon, full index on `shops.city_id`) is NOT applied to production yet. The Worker with the `places` module is not deployed yet either, so shops and photos do not work in the apps until it is.
 - Production test setup: the owner's second Google account is a courier in منيا القمح under partner «شريك تجريبي»; the main account stays the customer.
 
 ## Next
