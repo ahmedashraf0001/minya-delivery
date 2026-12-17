@@ -37,11 +37,11 @@
 - Migration `20261217000001_shops_security_fixes.sql` (closes `app.is_shop_category` to anon, full index on `shops.city_id`) is applied to production, and the Worker with the `places` module is deployed (2026-12-17, version `976d673c`; the one before it is `68449f5b`, go back with `npx wrangler rollback`). `OPENROUTER_API_KEY` is not set, so suggestions use the keywords.
 - Production test setup: the owner's second Google account is a courier in منيا القمح under partner «شريك تجريبي»; the main account stays the customer.
 
-## 2026-12-17: dashboard Google sign-in
-- The dashboard signs in with Google (Supabase PKCE, `features/auth`); the phone code stays behind «ادخل برقم الموبايل» and needs an SMS provider. Run it against production with `.claude/launch.json` → `dashboard` (http://127.0.0.1:5173, settings in the ignored `dashboard/.env.local`).
-- Production: Supabase allows the return address `http://127.0.0.1:5173/`, and the Worker secret `CORS_ALLOWED_ORIGINS` holds `http://127.0.0.1:5173`. Replace both when the dashboard is hosted. `make-config.mjs` now takes the dashboard address as its second argument.
-- OPEN (security review): email sign-up is on in production without confirmation, so someone could register an admin's email with a password first and keep access after Google links to it. Turn the email provider off, and before making anyone admin check that the account's only identity is google and it has no password.
-- No admin exists in production yet, and the owner's customer account has no verified phone, which `create_order` requires.
+## 2026-12-17: dashboard sign-in by email and password
+- The owner chose email and password over Google for the dashboard (`features/auth`). The phone code stays behind «ادخل برقم الموبايل» and needs an SMS provider. `npm run test:live` signs the admin in this way; stop a running dashboard first, Vite allows one per project.
+- Run it against production with `.claude/launch.json` → `dashboard` (http://127.0.0.1:5173, settings in the ignored `dashboard/.env.local`). The Worker secret `CORS_ALLOWED_ORIGINS` holds that address; replace it when the dashboard is hosted.
+- Production auth: a new email must be confirmed by its owner, and passwords need 12 characters (`make-config.mjs`). Sign-up is open and makes customers only.
+- Making an admin: the owner adds the user in Supabase (Authentication, Users, Add user, auto confirm) with an email no customer or courier uses, then `app.profiles` gets role `admin` and the city. No admin exists yet. The owner's customer account has no verified phone, which `create_order` requires.
 
 ## Next
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.

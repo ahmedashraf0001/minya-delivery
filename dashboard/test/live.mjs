@@ -199,6 +199,25 @@ async function signInOnPage(page, mobile, { wrongFirst = false } = {}) {
   await page.getByTestId('sign-in-confirm').click();
 }
 
+/** Gives the seeded admin a fresh password, tries a wrong one first, then signs in with it. */
+async function signInAsAdmin(page, sb) {
+  const id = psql("SELECT id FROM app.profiles WHERE phone = '+201000000001' AND role = 'admin'");
+  const email = psql(`SELECT email FROM auth.users WHERE id = '${id}'`);
+  const password = randomBytes(18).toString('base64url');
+  const res = await fetch(`${sb.API_URL}/auth/v1/admin/users/${id}`, {
+    method: 'PUT',
+    headers: { apikey: sb.SERVICE_ROLE_KEY, Authorization: `Bearer ${sb.SERVICE_ROLE_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password, email_confirm: true }),
+  });
+  assert.equal(res.status, 200, `setting the admin password answered ${res.status}`);
+  await page.getByTestId('sign-in-email').fill(email);
+  await page.getByTestId('sign-in-password').fill('not-the-password');
+  await page.getByTestId('sign-in-submit').click();
+  await until(async () => (await page.getByTestId('sign-in-problem').textContent())?.includes('الباسورد غلط'), 'the wrong password text');
+  await page.getByTestId('sign-in-password').fill(password);
+  await page.getByTestId('sign-in-submit').click();
+}
+
 async function scenario(page, sb) {
   const shot = async (name) => {
     await sleep(900); // entrances and the camera come to rest
@@ -208,14 +227,14 @@ async function scenario(page, sb) {
   const step = (name) => console.log(`ok  ${name}`);
 
   await page.goto(PAGE);
-  await page.getByTestId('sign-in-google').waitFor();
+  await page.getByTestId('sign-in-email').waitFor();
   await shot('1-sign-in');
-  await signInOnPage(page, '01000000021');
+  await signInOnPage(page, '01000000021', { wrongFirst: true });
   await page.getByTestId('gate-message').waitFor();
   await page.getByRole('button', { name: 'ادخل بحساب تاني' }).click();
   step('a courier account is turned away and signed out');
 
-  await signInOnPage(page, '01000000001', { wrongFirst: true });
+  await signInAsAdmin(page, sb);
   await page.getByTestId('orders-count').waitFor();
   step('wrong code is explained, the right one opens the dashboard');
 
@@ -329,7 +348,7 @@ async function scenario(page, sb) {
   step('refusing needs a reason and removes the order');
 
   await page.getByTestId('sign-out').click();
-  await page.getByTestId('sign-in-google').waitFor();
+  await page.getByTestId('sign-in-email').waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem('mishwar.session')), null);
   step('signing out leaves no session');
   stopRiding();
