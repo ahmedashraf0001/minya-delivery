@@ -34,14 +34,14 @@
 - Courier app: the map is always on during a shift. The offer is a sheet on the map (same test tags), the request is a bubble with the customer's face at the rough spot, the town's shops are dots and the suggested ones numbered yellow diamonds, and «+ محل» adds the shop the courier stands at.
 - Customer app: photo in حسابي (pick, 512 px square, upload, remove). Order photos now keep JPEG quality ≥ 74 and shrink the picture a little instead (target 1.2 MB, `CompressionLadder`).
 - The shop list starts empty: couriers (or the office) add shops as they go.
-- Migration `20261217000001_shops_security_fixes.sql` (closes `app.is_shop_category` to anon, full index on `shops.city_id`) is applied to production, and the Worker with the `places` module is deployed (2026-12-17, version `976d673c`; the one before it is `68449f5b`, go back with `npx wrangler rollback`). `OPENROUTER_API_KEY` is not set, so suggestions use the keywords.
+- Migration `20261217000001_shops_security_fixes.sql` (closes `app.is_shop_category` to anon, full index on `shops.city_id`) is applied to production, and the Worker with the `places` module is deployed (2026-12-17, version `976d673c`; the one before it is `68449f5b`, go back with `npx wrangler rollback`). `OPENROUTER_API_KEY` was set by the owner on 2026-12-17; no suggestion has gone through it yet (the shop list is empty).
 - Production test setup: the owner's second Google account is a courier in منيا القمح under partner «شريك تجريبي»; the main account stays the customer.
 
 ## 2026-12-17: dashboard sign-in by email and password
 - The owner chose email and password over Google for the dashboard (`features/auth`). The phone code stays behind «ادخل برقم الموبايل» and needs an SMS provider. `npm run test:live` signs the admin in this way; stop a running dashboard first, Vite allows one per project.
 - Run it against production with `.claude/launch.json` → `dashboard` (http://127.0.0.1:5173, settings in the ignored `dashboard/.env.local`). The Worker secret `CORS_ALLOWED_ORIGINS` holds that address; replace it when the dashboard is hosted.
 - Production auth: a new email must be confirmed by its owner, and passwords need 12 characters (`make-config.mjs`). Sign-up is open and makes customers only.
-- Making an admin: the owner adds the user in Supabase (Authentication, Users, Add user, auto confirm) with an email no customer or courier uses, then `app.profiles` gets role `admin` and the city. No admin exists yet. The owner's customer account has no verified phone, which `create_order` requires.
+- Making an admin: the owner adds the user in Supabase (Authentication, Users, Add user, auto confirm) with an email no customer or courier uses, then `app.profiles` gets role `admin` and the city. The first admin was made and signed in on 2026-12-17. The owner's customer account has no verified phone, which `create_order` requires.
 
 ## Next
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.
