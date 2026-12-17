@@ -55,6 +55,8 @@ object ServerErrorMapper {
                 )
 
                 code == "internal" -> ApiError.ServerInternal(resolvedCorrelationId)
+                // The database did not answer in time: like a timeout, the press keeps its key and is sent again.
+                code == "upstream_unavailable" -> ApiError.Timeout
                 else -> ApiError.Unexpected(statusCode, code, resolvedCorrelationId)
             }
         }

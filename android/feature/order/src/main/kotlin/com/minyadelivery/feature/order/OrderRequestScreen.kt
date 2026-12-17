@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -422,9 +423,13 @@ fun OrderRequestContent(
             // The fee and the total once, above the send button (only the number lives in the budget card).
             val fee = state.selectedAddress?.deliveryFeePiastres
             val budget = state.draft.budgetPiastres
-            if (step == 3 && fee != null && budget > 0L) {
+            if (step == 3 && fee != null) {
                 Text(
-                    stringResource(R.string.order_request_totals, MoneyFormatter.formatEgp(fee), MoneyFormatter.formatEgp(budget + fee)),
+                    if (budget > 0L) {
+                        stringResource(R.string.order_request_totals, MoneyFormatter.formatEgp(fee), MoneyFormatter.formatEgp(budget + fee))
+                    } else {
+                        stringResource(R.string.order_request_fee, MoneyFormatter.formatEgp(fee))
+                    },
                     style = MinyaTheme.typography.secondaryTabular,
                     color = colors.ink2,
                     textAlign = TextAlign.Center,
@@ -810,7 +815,7 @@ private fun Step2WhereSection(
         )
         RowLink(
             text = stringResource(if (state.draft.purchasePoint != null) R.string.order_request_map_set else R.string.order_request_open_map),
-            end = if (state.draft.purchasePoint != null) stringResource(R.string.order_request_change) else null,
+            end = stringResource(if (state.draft.purchasePoint != null) R.string.order_request_change else R.string.order_request_map_pick),
             onClick = { onToggleMapPicker(true) },
             modifier = Modifier.testTag("request_open_map_button"),
         ) { SpotIllustration(Spot.PIN, size = 36.dp) }
@@ -829,7 +834,13 @@ private fun ShopMapPicker(
     val colors = MinyaTheme.colors
     BackHandler(onBack = onDone)
     Column(modifier.fillMaxSize().background(colors.bg).navigationBarsPadding().testTag("request_map_picker")) {
-        MinyaTopBar(title = stringResource(R.string.order_request_map_hint), onBack = onDone)
+        MinyaTopBar(title = stringResource(R.string.order_request_map_title), onBack = onDone)
+        Text(
+            stringResource(R.string.order_request_map_hint),
+            style = MinyaTheme.typography.secondary,
+            color = colors.ink2,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s8),
+        )
         MinyaPointPickerMap(
             initialPoint = point ?: BundledMapStyle.MINYA_CENTER,
             pinKind = MapPinKind.SHOP,
@@ -841,7 +852,9 @@ private fun ShopMapPicker(
             verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s4),
         ) {
             PrimaryButton(stringResource(R.string.order_request_map_done), onDone, Modifier.fillMaxWidth().testTag("request_map_done"))
-            TextLinkButton(stringResource(R.string.order_request_clear_point), onClear, Modifier.fillMaxWidth().testTag("request_clear_map_point"))
+            if (point != null) {
+                TextLinkButton(stringResource(R.string.order_request_clear_point), onClear, Modifier.fillMaxWidth().testTag("request_clear_map_point"))
+            }
         }
     }
 }
@@ -869,7 +882,10 @@ private fun ChoiceCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        picture(Modifier.size(56.dp))
+        // The same light box in both states, so a teal awning never sinks into the teal card.
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(colors.bg), contentAlignment = Alignment.Center) {
+            picture(Modifier.size(48.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(title, style = MinyaTheme.typography.titleButton, color = ink)
             Text(line, style = MinyaTheme.typography.secondary, color = ink.copy(alpha = 0.8f))
@@ -1001,6 +1017,15 @@ private fun Step3BudgetSection(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         BudgetStepButton("−", { onBudgetStep(-1) }, Modifier.testTag("budget_minus_button"))
+        // The number and «ج.م» are one group: the sign's baseline is moved onto the number's baseline.
+        var numberLine by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+        var signLine by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+        val density = LocalDensity.current
+        val signLift = with(density) {
+            val n = numberLine
+            val g = signLine
+            if (n == null || g == null) 0.dp else ((n.first - n.second) - (g.first - g.second)).coerceAtLeast(0f).toDp()
+        }
         Row(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.Center,
@@ -1015,17 +1040,20 @@ private fun Step3BudgetSection(
                     color = if (state.isBudgetAboveLimit) colors.red else colors.ink,
                     textAlign = TextAlign.Center,
                 ),
+                onTextLayout = { numberLine = it.size.height.toFloat() to it.getLineBaseline(0) },
                 cursorBrush = SolidColor(colors.teal),
                 decorationBox = { field -> BudgetField(isEmpty = state.budgetText.isEmpty(), style = numberStyle, field = field) },
                 modifier = Modifier
-                    .widthIn(min = 56.dp, max = 124.dp)
+                    .width(IntrinsicSize.Min)
+                    .widthIn(min = 28.dp, max = 124.dp)
                     .testTag("budget_input"),
             )
             Text(
                 text = stringResource(R.string.order_currency_egp),
                 style = MinyaTheme.typography.titleButton,
                 color = colors.ink,
-                modifier = Modifier.padding(bottom = 6.dp),
+                onTextLayout = { signLine = it.size.height.toFloat() to it.getLineBaseline(0) },
+                modifier = Modifier.padding(bottom = signLift),
             )
         }
         BudgetStepButton("+", { onBudgetStep(+1) }, Modifier.testTag("budget_plus_button"))

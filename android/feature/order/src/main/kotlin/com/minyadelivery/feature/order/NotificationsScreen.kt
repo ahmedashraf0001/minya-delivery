@@ -1,6 +1,5 @@
 package com.minyadelivery.feature.order
 
-import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -86,6 +85,7 @@ fun NotificationsScreen(
     nowEpochMs: () -> Long = System::currentTimeMillis,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val time = rememberArabicTime()
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
     BackHandler(onBack = onBack)
@@ -137,7 +137,7 @@ fun NotificationsScreen(
                 itemsIndexed(state.items, key = { _, n -> n.id }) { index, n ->
                     NotificationRow(
                         n,
-                        whenText = DateUtils.getRelativeTimeSpanString(n.createdAtEpochMs, nowEpochMs(), DateUtils.MINUTE_IN_MILLIS).toString(),
+                        whenText = time.ago(n.createdAtEpochMs, nowEpochMs()),
                         onClick = n.orderId?.let { id -> { onOpenOrder(id) } },
                         modifier = Modifier.riseIn(minOf(index, 6)),
                     )
@@ -159,7 +159,7 @@ private fun NotificationRow(n: AppNotification, whenText: String, onClick: (() -
             .testTag("notification_row"),
         horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
     ) {
-        // Unread: a teal dot and a bold title; read: no dot. The word is said for screen readers too.
+        // Unread: a teal dot and a bold title; read: no dot.
         Box(Modifier.padding(top = 9.dp).size(10.dp).clip(CircleShape).background(if (n.read) colors.bg else colors.teal))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -168,11 +168,7 @@ private fun NotificationRow(n: AppNotification, whenText: String, onClick: (() -
                 color = colors.ink,
             )
             Text(n.body, style = MinyaTheme.typography.secondary, color = colors.ink2)
-            Text(
-                if (n.read) whenText else "${stringResource(R.string.notifications_new)} · $whenText",
-                style = MinyaTheme.typography.secondary,
-                color = if (n.read) colors.ink2 else colors.teal,
-            )
+            Text(whenText, style = MinyaTheme.typography.secondaryTabular, color = colors.ink2)
         }
     }
 }

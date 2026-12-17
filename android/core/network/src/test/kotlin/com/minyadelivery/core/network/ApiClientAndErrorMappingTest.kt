@@ -258,6 +258,10 @@ class ApiClientAndErrorMappingTest {
                 null,
             ),
         )
+        assertEquals(
+            ApiError.Timeout,
+            ServerErrorMapper.mapHttpError(503, """{"error":{"code":"upstream_unavailable","detail":{"retry_after_seconds":2}}}""", "c-12", "2"),
+        )
         assertEquals(ApiError.Timeout, ServerErrorMapper.mapTransportError(SocketTimeoutException("timeout")))
         assertEquals(ApiError.Offline, ServerErrorMapper.mapTransportError(UnknownHostException("offline")))
     }

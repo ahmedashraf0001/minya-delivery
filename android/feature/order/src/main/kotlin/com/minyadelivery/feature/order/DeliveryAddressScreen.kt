@@ -309,8 +309,7 @@ fun DeliveryAddressContent(
                         if (addr.isInsideServiceArea && deliveryFee != null) {
                             Text(
                                 text = stringResource(
-                                    R.string.order_address_zone_fee,
-                                    addr.zoneName.orEmpty(),
+                                    R.string.order_address_fee,
                                     MoneyFormatter.formatEgp(deliveryFee),
                                 ),
                                 style = MinyaTheme.typography.secondaryTabular,

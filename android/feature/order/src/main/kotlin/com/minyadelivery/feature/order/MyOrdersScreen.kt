@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +43,7 @@ import com.minyadelivery.core.designsystem.theme.MinyaRadii
 import com.minyadelivery.core.designsystem.theme.MinyaSpacing
 import com.minyadelivery.core.designsystem.theme.MinyaTheme
 import com.minyadelivery.core.domain.MoneyFormatter
+import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.OrderSummary
 
 @Composable
@@ -71,6 +73,7 @@ fun MyOrdersContent(
     onOpenOrder: (String) -> Unit,
     onStartNewOrder: () -> Unit,
     modifier: Modifier = Modifier,
+    nowEpochMs: () -> Long = System::currentTimeMillis,
 ) {
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
@@ -167,11 +170,19 @@ fun MyOrdersContent(
                     ),
                     verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
                 ) {
-                    items(state.orders, key = { it.id }) { item ->
-                        OrderHistoryCard(
-                            order = item,
-                            onClick = { onOpenOrder(item.id) },
-                        )
+                    val now = nowEpochMs()
+                    val (past, live) = state.orders.partition { it.state.isTerminal }
+                    if (live.isNotEmpty()) {
+                        item(key = "live_header") { GroupTitle(stringResource(R.string.order_my_orders_live)) }
+                        items(live, key = { it.id }) { item ->
+                            LiveOrderCard(order = item, now = now, onClick = { onOpenOrder(item.id) })
+                        }
+                    }
+                    if (past.isNotEmpty()) {
+                        if (live.isNotEmpty()) item(key = "past_header") { GroupTitle(stringResource(R.string.order_my_orders_past)) }
+                        items(past, key = { it.id }) { item ->
+                            PastOrderRow(order = item, now = now, onClick = { onOpenOrder(item.id) })
+                        }
                     }
                 }
             }
@@ -180,20 +191,30 @@ fun MyOrdersContent(
 }
 
 @Composable
-private fun OrderHistoryCard(
+private fun GroupTitle(text: String) {
+    Text(text, style = MinyaTheme.typography.bodyBold, color = MinyaTheme.colors.ink2, modifier = Modifier.padding(top = MinyaSpacing.s4))
+}
+
+private fun dateLabel(time: ArabicTime, createdAt: String, now: Long): String =
+    ArabicTime.parseIso(createdAt)?.let { time.dayAndTime(it, now) }.orEmpty()
+
+/** The running order: a card with its state, what was asked, and when. */
+@Composable
+private fun LiveOrderCard(
     order: OrderSummary,
+    now: Long,
     onClick: () -> Unit,
 ) {
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
     val presentation = OrderCopy.statePresentation(resources, order)
-    val dateLabel = OrderCopy.formatDateTime(order.createdAt)
+    val date = dateLabel(rememberArabicTime(), order.createdAt, now)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(MinyaRadii.card))
-            .background(colors.paper)
+            .background(colors.yellow)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(MinyaSpacing.s16)
             .testTag("order_history_item_${order.id}"),
@@ -208,24 +229,71 @@ private fun OrderHistoryCard(
             Text(
                 text = MoneyFormatter.formatEgp(order.displayTotalPiastres),
                 style = MinyaTheme.typography.tabularBody,
-                color = colors.ink,
+                color = colors.onYellow,
+                maxLines = 1,
+                softWrap = false,
             )
         }
-
         Text(
             text = order.requestText,
             style = MinyaTheme.typography.bodyBold,
-            color = colors.ink,
+            color = colors.onYellow,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        if (date.isNotBlank()) {
+            Text(text = date, style = MinyaTheme.typography.secondaryTabular, color = colors.onYellow)
+        }
+    }
+}
 
-        if (dateLabel.isNotBlank()) {
+/** A finished order on one short row: what, when, and how it ended with the amount. */
+@Composable
+private fun PastOrderRow(
+    order: OrderSummary,
+    now: Long,
+    onClick: () -> Unit,
+) {
+    val colors = MinyaTheme.colors
+    val resources = LocalResources.current
+    val presentation = OrderCopy.statePresentation(resources, order)
+    val date = dateLabel(rememberArabicTime(), order.createdAt, now)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .clip(RoundedCornerShape(MinyaRadii.control))
+            .background(colors.paper)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = MinyaSpacing.s16, vertical = MinyaSpacing.s12)
+            .testTag("order_history_item_${order.id}"),
+        horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = dateLabel,
-                style = MinyaTheme.typography.secondaryTabular,
-                color = colors.ink2,
+                text = order.requestText,
+                style = MinyaTheme.typography.bodyBold,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (date.isNotBlank()) {
+                Text(text = date, style = MinyaTheme.typography.secondaryTabular, color = colors.ink2)
+            }
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s4)) {
+            StateBadge(label = presentation.badge, tone = presentation.tone)
+            if (order.state != OrderState.CANCELLED) {
+                Text(
+                    text = MoneyFormatter.formatEgp(order.displayTotalPiastres),
+                    style = MinyaTheme.typography.secondaryTabular,
+                    color = colors.ink2,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

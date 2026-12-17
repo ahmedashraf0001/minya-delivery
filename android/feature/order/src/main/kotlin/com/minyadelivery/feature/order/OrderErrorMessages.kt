@@ -10,8 +10,6 @@ import com.minyadelivery.core.domain.OrderSummary
 import com.minyadelivery.core.domain.PaymentMethod
 import com.minyadelivery.core.domain.PaymentState
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 data class ArabicErrorMessage(
@@ -303,25 +301,6 @@ object OrderCopy {
         courierName = order.courierName,
         paymentState = order.paymentState,
     )
-
-    private val dateFormatter = DateTimeFormatter
-        .ofPattern("yyyy/MM/dd · HH:mm", Locale.US)
-        .withZone(ZoneId.systemDefault())
-
-    fun formatDateTime(iso: String): String {
-        if (iso.isBlank()) return ""
-        return runCatching {
-            dateFormatter.format(Instant.parse(iso))
-        }.getOrElse {
-            iso.take(16).replace('T', ' ')
-        }
-    }
-
-    private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US).withZone(ZoneId.systemDefault())
-
-    /** "11:20" for a server time; empty when it cannot be read. */
-    fun formatTime(iso: String): String =
-        runCatching { timeFormatter.format(Instant.parse(iso)) }.getOrDefault("")
 
     /** Whole minutes from [iso] to [nowMs]; null when the time cannot be read or lies ahead. */
     fun minutesSince(iso: String, nowMs: Long): Long? =

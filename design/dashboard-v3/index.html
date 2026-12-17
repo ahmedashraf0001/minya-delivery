@@ -1,0 +1,84 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>الداشبورد، أقسام وأرقام (مقترح)</title>
+<!-- Mockup for the owner's approval, 2026-12-17. Sample numbers only. Look follows docs/VISUAL_RULES.md (dashboard v2). -->
+<style>
+@font-face{font-family:Alexandria;src:url(../../dashboard/src/assets/fonts/alexandria-arabic.woff2);font-weight:400 700;unicode-range:U+0600-06FF,U+FB50-FEFF}
+@font-face{font-family:Alexandria;src:url(../../dashboard/src/assets/fonts/alexandria-latin.woff2);font-weight:400 700}
+:root{--bg:#FAF8F2;--surface:#fff;--paper:#F2EDE1;--press:#E6DFCE;--line:#E9E3D5;--teal-soft:#E0EFED;--ink:#14171C;--ink2:#3D464E;--yellow:#FFC629;--teal:#0F5C5C;--teal-dark:#0A4040;--red:#B91C1C;--red-soft:#FDECEC}
+*{box-sizing:border-box;margin:0}html,body{height:100%}
+body{font:400 15px/1.55 Alexandria,system-ui,sans-serif;color:var(--ink);background:var(--bg);display:flex;font-variant-numeric:tabular-nums;min-width:1100px}
+nav{width:92px;flex:none;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:18px 10px;box-shadow:-1px 0 0 var(--press);background:var(--bg)}
+nav .brand{font-weight:700;font-size:17px;text-align:center;padding:4px 0 14px}
+nav a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:16px;color:var(--ink2);text-decoration:none;font-size:13px;font-weight:600;position:relative}
+nav a svg{width:24px;height:24px}nav a.on{background:var(--ink);color:#fff}
+nav a .dot{position:absolute;top:4px;left:6px;min-width:20px;height:20px;border-radius:10px;background:var(--red);color:#fff;font-size:11px;display:grid;place-items:center;padding:0 5px}
+main{flex:1;overflow:auto;padding:26px 30px 40px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:20px}
+.head h1{font-size:26px;font-weight:700;line-height:1.4}.head p{color:var(--ink2)}
+.seg{display:flex;background:var(--paper);border-radius:14px;padding:4px;gap:2px}.seg span{padding:7px 14px;border-radius:11px;font-weight:600;font-size:14px;color:var(--ink2)}.seg span.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 0 var(--press)}
+.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(4,1fr)}.g3{grid-template-columns:2fr 1fr}.g2{grid-template-columns:1fr 1fr}
+.card{background:var(--surface);border-radius:22px;padding:18px 20px;box-shadow:0 0 0 1px var(--line)}
+.card h2{font-size:16px;font-weight:600;margin-bottom:12px;display:flex;justify-content:space-between;align-items:baseline}.card h2 i{font-style:normal;font-weight:400;color:var(--ink2);font-size:14px}
+.stat b{display:block;font-size:34px;font-weight:700;line-height:1.3}.stat span{color:var(--ink2)}.stat em{font-style:normal;font-weight:600;font-size:14px}.up{color:var(--teal)}.down{color:var(--red)}
+table{width:100%;border-collapse:collapse}th{text-align:right;font-weight:600;color:var(--ink2);font-size:13px;padding:0 10px 8px}td{padding:11px 10px;border-top:1px solid var(--line)}td.n{text-align:left;font-weight:600}
+tr.on td{background:var(--yellow)}tr.on td:first-child{border-radius:0 12px 12px 0}tr.on td:last-child{border-radius:12px 0 0 12px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;padding:3px 10px;border-radius:99px;background:var(--paper)}.pill.t{background:var(--teal-soft);color:var(--teal-dark)}.pill.r{background:var(--red-soft);color:var(--red)}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.bar{height:8px;border-radius:4px;background:var(--paper);overflow:hidden}.bar i{display:block;height:100%;background:var(--teal)}
+.stages{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.stages div{background:var(--paper);border-radius:16px;padding:12px}.stages b{display:block;font-size:22px}.stages span{font-size:13px;color:var(--ink2)}.stages .slow{background:var(--red-soft)}.stages .slow b{color:var(--red)}
+.heat{display:grid;grid-template-columns:44px repeat(16,1fr);gap:3px;font-size:11px;color:var(--ink2)}.heat i{height:20px;border-radius:5px;display:block}
+.filters{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}.filters span{background:var(--paper);border-radius:14px;padding:8px 14px;font-weight:600;font-size:14px}.filters span.on{background:var(--teal);color:#fff}
+.map{position:relative;height:360px;border-radius:18px;background:#F5F2EA;overflow:hidden}
+.map .road{position:absolute;background:#fff;box-shadow:0 0 0 1px #E4DDCE}.map .canal{position:absolute;background:#A5D0CE}
+.shop{position:absolute;width:14px;height:14px;transform:translate(-50%,-50%) rotate(45deg);border-radius:3px;border:2px solid var(--ink)}
+.shop.c{background:#fff}.shop.u{background:transparent;border-style:dashed;border-color:#7A817E}.shop.l{background:var(--yellow)}
+.legend{display:flex;gap:18px;margin-top:10px;font-size:13px;color:var(--ink2)}.legend span{display:flex;align-items:center;gap:8px}.legend i{width:11px;height:11px;transform:rotate(45deg);border:2px solid var(--ink);border-radius:2px;display:inline-block}
+.osm{position:absolute;left:8px;bottom:8px;font-size:11px;background:rgba(247,245,239,.92);border-radius:4px;padding:1px 6px;direction:ltr}
+.note{margin-top:18px;color:var(--ink2);font-size:13px}
+.live{display:grid;grid-template-columns:1fr 340px;gap:0;height:calc(100vh - 140px);border-radius:22px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+.live .m{background:#F5F2EA;position:relative}.live aside{background:var(--surface);padding:16px 14px;border-right:1px solid var(--line)}
+.live aside .g{font-weight:600;padding:8px 10px}.live aside .o{padding:10px;border-radius:14px}.live aside .o.on{background:var(--yellow)}.live aside .o b{font-weight:600;display:block}.live aside .o span{font-size:13px;color:var(--ink2)}
+svg.chart{width:100%;height:180px;display:block}
+</style>
+<nav id="nav"></nav><main id="page"></main>
+<script>
+const I={
+ live:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/></svg>',
+ orders:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>',
+ couriers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l-3-7h4l2 7M12 10l-2-3H7"/></svg>',
+ shops:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9l1.5-5h13L20 9M4 9h16v11H4zM4 9a3 3 0 0 0 5.3 1.9A3 3 0 0 0 12 12a3 3 0 0 0 2.7-1.1A3 3 0 0 0 20 9"/><path d="M10 20v-5h4v5"/></svg>',
+ numbers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>'};
+const PAGES=[['live','المباشر',6],['orders','الطلبات'],['couriers','المناديب'],['shops','المحلات',14],['numbers','الأرقام']];
+const head=(t,p,seg)=>`<div class="head"><div><h1>${t}</h1><p>${p}</p></div>${seg?`<div class="seg">${seg.map((s,i)=>`<span class="${i===0?'on':''}">${s}</span>`).join('')}</div>`:''}</div>`;
+const stat=(label,val,delta,good)=>`<div class="card stat"><span>${label}</span><b>${val}</b><em class="${good?'up':'down'}">${delta}</em></div>`;
+const town=(shops)=>`<div class="map"><div class="canal" style="left:0;right:0;top:58%;height:10px;transform:rotate(-6deg)"></div>
+<div class="road" style="left:8%;right:5%;top:30%;height:9px"></div><div class="road" style="left:46%;top:0;bottom:0;width:9px"></div><div class="road" style="left:20%;top:10%;bottom:20%;width:6px"></div><div class="road" style="left:10%;right:30%;top:78%;height:6px"></div><div class="road" style="left:70%;top:20%;bottom:0;width:6px"></div>${shops}<div class="osm">© OpenStreetMap contributors</div></div>`;
+function chart(vals,lbls){const w=600,h=170,max=Math.max(...vals),bw=w/vals.length;return `<svg class="chart" viewBox="0 0 ${w} ${h+20}">${vals.map((v,i)=>{const bh=v/max*(h-14);return `<rect x="${i*bw+bw*.18}" y="${h-bh}" width="${bw*.64}" height="${bh}" rx="5" fill="${i===vals.length-1?'#FFC629':'#0F5C5C'}"/>`}).join('')}${lbls.map((l,i)=>`<text x="${i*bw+bw/2}" y="${h+16}" font-size="12" text-anchor="middle" fill="#3D464E" font-family="Alexandria">${l}</text>`).join('')}</svg>`}
+const V={
+live:()=>head('المباشر','الخريطة والطلبات اللي محتاجة حد دلوقتي — زي ما هي النهارده بالظبط')+`<div class="live"><div class="m">${town('')}</div><aside><div class="g">محتاج مندوب 2</div><div class="o on"><b>فلتر زيت + بوجيهين</b><span>سلمى · 14 د · 120 ج.م</span></div><div class="o"><b>كشكول 100 ورقة</b><span>ندى · 8 د · 65 ج.م</span></div><div class="g">محتاج مراجعة 4</div><div class="o"><b>2 كيلو سكر + زيت</b><span>هشام · 11 د · 185 ج.م</span></div></aside></div><p class="note">القسم ده مش هيتغير: هو اللوحة الحالية. التغيير الوحيد: الشريط الجانبي على اليمين.</p>`,
+orders:()=>head('الطلبات','كل الطلبات، تدوّر فيها وتفتح أي واحد',['النهارده','الأسبوع','الشهر'])+`<div class="filters"><span class="on">الكل 148</span><span>اتسلّم 131</span><span>اتلغى 9</span><span>اترفض 5</span><span>شغّال 3</span><span>🔍 رقم أو اسم أو حاجة</span></div>
+<div class="card"><table><tr><th>الطلب</th><th>الزبون</th><th>المندوب</th><th>الحالة</th><th>المدة</th><th style="text-align:left">المبلغ</th></tr>
+<tr><td>فلتر زيت + بوجيهين</td><td>سلمى</td><td>كريم</td><td><span class="pill t">اتسلّم</span></td><td>34 د</td><td class="n">135 ج.م</td></tr>
+<tr class="on"><td>2 كيلو سكر + زيت + شاي</td><td>هشام</td><td>محمود</td><td><span class="pill">في الطريق</span></td><td>21 د</td><td class="n">200 ج.م</td></tr>
+<tr><td>علبة بنادول + كونجستال</td><td>ندى</td><td>مصطفى</td><td><span class="pill t">اتسلّم</span></td><td>18 د</td><td class="n">72 ج.م</td></tr>
+<tr><td>لمبة ليد 12 وات</td><td>تامر</td><td>—</td><td><span class="pill r">اتلغى · الزبون</span></td><td>6 د</td><td class="n">—</td></tr>
+<tr><td>عيش بلدي وجبنة قديمة</td><td>مريم</td><td>كريم</td><td><span class="pill t">اتسلّم</span></td><td>27 د</td><td class="n">70 ج.م</td></tr></table></div>
+<p class="note">بالضغط على أي طلب: صفحته كاملة — الخط الزمني لكل خطوة، الفاتورة، السعر قبل وبعد، والمحل اللي اتشرى منه.</p>`,
+couriers:()=>head('المناديب','مين شغّال، شغله عامل إزاي، ومعاه كام',['النهارده','الأسبوع','الشهر'])+`<div class="grid g4" style="margin-bottom:14px">${stat('شغّالين دلوقتي','7 من 12','2 فاضيين',true)}${stat('متوسط القبول','2.1 د','أسرع 0.4 د',true)}${stat('قبلوا من العروض','86%','−3%',false)}${stat('معاهم كاش','3,240 ج.م','لازم يتسلّم',false)}</div>
+<div class="card"><table><tr><th>المندوب</th><th>الحالة</th><th>طلبات</th><th>متوسط التوصيل</th><th>قبول العروض</th><th>كسب النهارده</th><th style="text-align:left">معاه كاش</th></tr>
+<tr><td>كريم</td><td><span class="pill">في طلب</span></td><td>14</td><td>29 د</td><td><div class="bar"><i style="width:94%"></i></div></td><td>210 ج.م</td><td class="n">640 ج.م</td></tr>
+<tr><td>محمود</td><td><span class="pill t">فاضي</span></td><td>11</td><td>33 د</td><td><div class="bar"><i style="width:88%"></i></div></td><td>165 ج.م</td><td class="n">410 ج.م</td></tr>
+<tr><td>مصطفى</td><td><span class="pill">في طلب</span></td><td>9</td><td>41 د</td><td><div class="bar"><i style="width:71%"></i></div></td><td>135 ج.م</td><td class="n">380 ج.م</td></tr>
+<tr><td>أحمد</td><td><span class="pill r">الإشارة ضاعت · 4 د</span></td><td>6</td><td>37 د</td><td><div class="bar"><i style="width:80%"></i></div></td><td>90 ج.م</td><td class="n">220 ج.م</td></tr></table></div>
+<p class="note">بالضغط على مندوب: يومه على الخريطة (مشاويره)، طلباته، وتسليم الكاش.</p>`,
+shops:()=>head('المحلات','اللي النظام اتعلّمه من المناديب، واللي لسه محتاج تأكيد',['كله','محتاج تأكيد 14','جديد الأسبوع ده 6'])+`<div class="grid g3"><div class="card"><h2>على الخريطة <i>212 محل</i></h2>${town(`<span class="shop c" style="left:30%;top:28%"></span><span class="shop c" style="left:52%;top:35%"></span><span class="shop l" style="left:44%;top:46%"></span><span class="shop u" style="left:63%;top:22%"></span><span class="shop u" style="left:24%;top:70%"></span><span class="shop c" style="left:75%;top:60%"></span><span class="shop l" style="left:18%;top:40%"></span><span class="shop u" style="left:58%;top:82%"></span>`)}<div class="legend"><span><i style="background:#fff"></i>مؤكد</span><span><i style="background:#FFC629"></i>اتعلّمناه من مشوار</span><span><i style="border-style:dashed;border-color:#7A817E"></i>من الداتا المفتوحة، لسه محدش اشترى منه</span></div></div>
+<div class="card"><h2>اتعلّمناه جديد</h2><table><tr><td>فرن الحاج سيد<br><span style="color:var(--ink2);font-size:13px">فرن · ضافه كريم</span></td><td class="n">5 مرات</td></tr><tr><td>بقالة أبو علي<br><span style="color:var(--ink2);font-size:13px">بقالة، وبيبيع عيش كمان</span></td><td class="n">3 مرات</td></tr><tr><td>صيدلية د. منى<br><span style="color:var(--ink2);font-size:13px">صيدلية · ضافها محمود</span></td><td class="n">مرة</td></tr></table>
+<h2 style="margin-top:18px">الأكتر شراء منه</h2><table><tr><td>سوبر ماركت النور</td><td class="n">41</td></tr><tr><td>صيدلية الشفاء</td><td class="n">28</td></tr><tr><td>فرن الأمل</td><td class="n">22</td></tr></table></div></div>
+<p class="note">من هنا تقدر تأكد محل، تصحح مكانه أو اسمه، تدمج اتنين مكررين، أو توقّفه.</p>`,
+numbers:()=>head('الأرقام','الصورة الكبيرة: الشغل ماشي إزاي وفين بيتأخر',['الأسبوع','الشهر','3 شهور'])+`<div class="grid g4" style="margin-bottom:14px">${stat('طلبات','1,042','+18% عن اللي قبله',true)}${stat('اتسلّم','93%','+2%',true)}${stat('متوسط الطلب كله','31 د','أبطأ 2 د',false)}${stat('رسوم التوصيل','15,630 ج.م','+21%',true)}</div>
+<div class="grid g2" style="margin-bottom:14px"><div class="card"><h2>الطلبات كل يوم <i>آخر 14 يوم</i></h2>${chart([52,61,58,70,66,74,90,62,68,71,77,73,86,98],['1','2','3','4','5','6','7','8','9','10','11','12','13','النهارده'])}</div>
+<div class="card"><h2>الطلب بيقضي وقته فين <i>متوسط بالدقايق</i></h2><div class="stages"><div><b>3</b><span>مراجعة</span></div><div><b>2</b><span>لحد ما مندوب يقبل</span></div><div><b>8</b><span>للمحل</span></div><div class="slow"><b>9</b><span>الشراء والسعر</span></div><div><b>9</b><span>للزبون</span></div></div><p class="note" style="margin-top:12px">«الشراء والسعر» أطول خطوة: 41% من الطلبات استنت موافقة الزبون على سعر أعلى.</p></div></div>
+<div class="grid g2"><div class="card"><h2>الزحمة إمتى <i>طلبات في الساعة</i></h2><div class="heat"><span></span>${Array.from({length:16},(_,i)=>`<span style="text-align:center">${i+8}</span>`).join('')}${['سبت','حد','اتنين','تلات','أربع','خميس','جمعة'].map((d,r)=>`<span>${d}</span>`+Array.from({length:16},(_,c)=>{const v=Math.max(0,Math.sin((c-2)/15*Math.PI)*.7+((c===11||c===12)?.3:0)+(r===6?-.25:0)+((r*7+c*3)%5)/25);return `<i style="background:rgba(15,92,92,${(.08+v*.85).toFixed(2)})"></i>`}).join('')).join('')}</div></div>
+<div class="card"><h2>ليه الطلبات مكملتش</h2><table><tr><td>الزبون لغى قبل المندوب</td><td style="width:45%"><div class="bar"><i style="width:44%;background:var(--red)"></i></div></td><td class="n">31</td></tr><tr><td>السعر أعلى من الميزانية</td><td><div class="bar"><i style="width:27%;background:var(--red)"></i></div></td><td class="n">19</td></tr><tr><td>مفيش مندوب فاضي</td><td><div class="bar"><i style="width:17%;background:var(--red)"></i></div></td><td class="n">12</td></tr><tr><td>الحاجة مش موجودة</td><td><div class="bar"><i style="width:12%;background:var(--red)"></i></div></td><td class="n">8</td></tr></table></div></div>`};
+function go(){const id=(location.hash.slice(1)||'live');document.getElementById('nav').innerHTML='<div class="brand">مشوار</div>'+PAGES.map(([k,t,d])=>`<a href="#${k}" class="${k===id?'on':''}">${I[k]}${t}${d?`<span class="dot">${d}</span>`:''}</a>`).join('');document.getElementById('page').innerHTML=V[id]();}
+addEventListener('hashchange',go);go();
+</script>

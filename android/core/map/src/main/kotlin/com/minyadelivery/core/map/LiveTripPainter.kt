@@ -193,7 +193,11 @@ internal class LiveTripPainter(
         val width = pad + face + pad + caption.size.width + 12.dp.toPx()
         val height = face + pad * 2
         val tip = 10.dp.toPx()
-        val box = Rect(at.x - width / 2, at.y - tip - height, at.x + width / 2, at.y - tip)
+        // Kept inside the screen: near an edge the bubble slides sideways and its point still marks the spot.
+        val edge = 8.dp.toPx()
+        val left = (at.x - width / 2).coerceAtMost(size.width - edge - width).coerceAtLeast(edge)
+        val box = Rect(left, at.y - tip - height, left + width, at.y - tip)
+        val pointerX = at.x.coerceIn(box.left + height / 2, (box.right - height / 2).coerceAtLeast(box.left + height / 2))
 
         if (popup.highlight) {
             val pulse = if (picture.alive) (picture.seconds % 1.6 / 1.6).toFloat() else 0f
@@ -201,8 +205,8 @@ internal class LiveTripPainter(
         }
         drawCircle(colors.ink, 5.dp.toPx(), at)
         val pointer = Path().apply {
-            moveTo(at.x - 8.dp.toPx(), box.bottom - 1f)
-            lineTo(at.x + 8.dp.toPx(), box.bottom - 1f)
+            moveTo(pointerX - 8.dp.toPx(), box.bottom - 1f)
+            lineTo(pointerX + 8.dp.toPx(), box.bottom - 1f)
             lineTo(at.x, at.y - 3.dp.toPx())
             close()
         }
