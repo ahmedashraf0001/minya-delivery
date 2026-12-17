@@ -803,7 +803,8 @@ async function courier(who: Person): Promise<void> {
     const roll = Math.random();
     if (roll < 0.1) return;
     const picks = await call<{ shops: { id: string }[] }>(who.token, "GET", `/v1/courier/orders/${id}/shops`);
-    const first = picks.status === 200 ? picks.data.shops[0] : undefined;
+    // Not always the first: real couriers spread over the shops near them.
+    const first = picks.status === 200 && picks.data.shops.length ? pick(picks.data.shops.slice(0, 3)) : undefined;
     const body =
       first && roll < 0.75
         ? { shop_id: first.id, lat: at.lat, lng: at.lng }

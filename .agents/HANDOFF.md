@@ -1,4 +1,4 @@
-# Handoff, 2026-12-11
+# Handoff, 2026-12-17 (evening)
 
 ## State
 - Branch `main`, public repo: https://github.com/ahmedashraf0001/minya-delivery. `minya-delivery` and "مشوار" are temporary names.
@@ -43,7 +43,26 @@
 - Production auth: a new email must be confirmed by its owner, and passwords need 12 characters (`make-config.mjs`). Sign-up is open and makes customers only.
 - Making an admin: the owner adds the user in Supabase (Authentication, Users, Add user, auto confirm) with an email no customer or courier uses, then `app.profiles` gets role `admin` and the city. The first admin was made and signed in on 2026-12-17. The owner's customer account has no verified phone, which `create_order` requires.
 
-## Next
+## 2026-12-17: map fix, screen audit, shop learning, simulation (main, not deployed)
+Commits `2950a0d`, `c4923fa`, `e74ef58` and the docs commit after them. **None of it is in production yet**; the owner decides when.
+- Map (dashboard and both apps): between two positions the rider rides along the streets (`courierWay.ts`, `CourierWay.kt`, straight only when no sensible street way exists), faces the way it moves, stands along the street when still, ignores GPS jitter (4 m, or 15 m with speed 0). The rider picture's pose accounts for its 50° camera (`cameraElevationDeg` in `map/sprites/couriers.json`). Size grows with zoom: 54/66 px at follow zoom, 40 to 110. The courier app derives a bearing from movement when the phone gives none.
+- Screens: `docs/UI_AUDIT_2026-12-17.md` (56 findings from running the real apps in the simulated town). Fixed: customer home, request steps, order screen, my orders (sections, Arabic dates in res `time_*`), account, notifications; courier offer and steps with a pinned footer, auto-clearing notice, delivered confirmation, arrival-far question, end-shift confirmation, one call button. Map bubbles stay inside the screen. Not done: finding 27 (disabled PrimaryButton face, designsystem), the courier has no earnings/history/account/sign-out screen yet (UI-v6-4).
+- Server: a database that does not answer in 5 s gives 503 `upstream_unavailable` + Retry-After 2 instead of 500; the apps treat it as a timeout (press keeps its key, sent again). Command limit per user 30 → 120 a minute (an admin needs 3 commands per order).
+- Shop learning (migration `20261218000001_shops_learn.sql`, NOT applied to production): «اشتريت منين؟» in the courier app at the price/receipt step; `POST /v1/courier/orders/:id/shop`; shops confirmed and `also_sells` learned only from two different couriers; positions within 200 m of `origin_point`; suggestions rank bought-from shops higher (docs/COURIER_API.md). 200 open-data shops (Overture Maps, CDLA-Permissive-2.0) in `supabase/shops/`; import with `node supabase/scripts/shops-sql.mjs <city id> | docker exec -i supabase_db_minya-delivery psql -U postgres` (locally done; production: same SQL through `npx supabase db query --linked` or the SQL editor, after the migration). Sonnet security review done, findings fixed.
+- Simulation: `edge/sim/world.ts` runs a made-up town on the local stack (bots for customers, couriers and the office, 11 stories, books check, timings, report JSON in `.agents/runs/sim/`). `android/scripts/sim.sh` puts the real apps on two emulators in it (debug-only sign-in). 40 orders: all 40 ended as their story expects. Load results: `docs/CAPACITY_2026-12-17.md`.
+- Dashboard sections mockup `design/dashboard-v3` (المباشر، الطلبات، المناديب، المحلات، الأرقام; screenshots next to it): **waiting for the owner's approval**, not built.
+- Emulator check (2026-12-17, real apps in the live town): courier offer with pinned buttons, «اشتريت منين؟» (saved in the database), price, receipt photo, «لسه بعيد حوالي 600 م. وصلت فعلاً؟», delivery and «اتسلّم ✓ / حصّلت 75 ج.م» all work. Customer request steps 1 to 3, sent screen and account look right; the dashboard reviewed and approved the app's order. Not seen: customer live tracking (all bot couriers were busy).
+- Ranking cap found on the emulator: bots kept buying at one shop (65 times) and it outranked nearer shops; purchases now count up to 15 (at most 2.4 times nearer), and sim couriers pick among the top three.
+- APKs of this state (pointing at production) are in the ignored `.agents/runs/apk/`. The phone was not reachable over wireless adb, so they are not installed. «اشتريت منين؟» answers 404 against production until the deploy; the app only shows «ماقدرناش نسجّل المحل. جرّب تاني.» and the order goes on.
+- The AI shop picks (OpenRouter) were not tried: the key lives only in production secrets. The keyword fallback works locally.
+
+## Next (in this order)
+1. Owner: approve or change `design/dashboard-v3`, then build it (P-dash-sections in the queue).
+2. Owner says deploy: `npx supabase db push --linked --yes` (migration 20261218000001), import the open shops, `cd edge && npx wrangler deploy`, install the new apps. Then one real order with the owner's two accounts, and try the AI picks once.
+3. Courier: earnings and history screen, account/sign-out, off-shift screen (UI-v6-4).
+4. Load: see `docs/CAPACITY_2026-12-17.md` for what to watch before many couriers join.
+
+## Next (older list)
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.
 2. Track (customer) is done. Open question to the owner: cap the rider at 88 dp instead of 124 dp when zoomed in (`LiveTripPainter.kt`).
 3. UI v5 (`design/v5`, approved 2026-12-12). Phase 1 done: night theme (neutral grey), motion (`MinyaMotion`, `riseIn`, screen transitions, `RiderLoader`), splash, intro, location and battery explanations, حسابي with theme choice, courier offer card motion and «فيه مشكلة؟». Phase 2 done (migration `20261212000001_hours_rating_account.sql`): opening hours per city (production row must get `open_minute` 540, `close_minute` 1440; the dev seed is always open), «مقفولين» card on home and screen instead of a new order, forced update (`min_customer_version`, `min_courier_version` against versionCode, `GET /v1/app`), rating after delivery, account deletion in حسابي (`DELETE /v1/me`), night map style, courier heads-up with sound for an offer while the app is behind. Not done: the full-screen offer over the lock screen (Play allows that permission only for calling and alarm apps), the customer's push permission (waits for push). `MINYA_SUPPORT_PHONE` and `MINYA_ADMIN_PHONE` in local.properties turn on the help and office links.

@@ -539,7 +539,7 @@ class CourierWorkViewModel(
         const val POLL_MS = 20_000L
         const val TICK_MS = 250L
         const val NOTICE_MS = 5_000L
-        const val DELIVERED_MS = 3_000L
+        const val DELIVERED_MS = 6_000L
         const val COURIER_SPEED_KMH = 18.0
         private const val JPEG = "image/jpeg"
     }

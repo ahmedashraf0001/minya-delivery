@@ -34,6 +34,7 @@
   font-size: var(--text-attribution);
   font-weight: 500;
   line-height: 1.4;
+  white-space: nowrap;
   pointer-events: none;
   user-select: none;
 }

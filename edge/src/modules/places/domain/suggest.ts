@@ -101,12 +101,15 @@ export function sells(shop: Shop, kind: ShopCategory): boolean {
   return shop.category === kind || shop.alsoSells.includes(kind);
 }
 
+/** Purchases past this count no more: a favourite shop must not win from across town by habit alone. */
+export const TRUSTED_PURCHASES = 15;
+
 /**
- * How far a shop feels: a shop couriers keep buying from counts as nearer, one nobody confirmed as further.
- * With no purchases and confirmed, it is the real distance.
+ * How far a shop feels: a shop couriers keep buying from counts as nearer (at most 2.4 times), one nobody confirmed
+ * as further. With no purchases and confirmed, it is the real distance.
  */
 export function feltDistanceM(anchor: LatLng, shop: Shop): number {
-  const trust = (shop.confirmed ? 1 : 0.6) * (1 + 0.35 * Math.log2(1 + shop.purchases));
+  const trust = (shop.confirmed ? 1 : 0.6) * (1 + 0.35 * Math.log2(1 + Math.min(shop.purchases, TRUSTED_PURCHASES)));
   return distanceM(anchor, shop) / trust;
 }
 

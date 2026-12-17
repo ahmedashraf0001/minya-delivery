@@ -140,6 +140,11 @@ describe("what the couriers taught", () => {
     expect(picks.shops.find((s) => s.id === "s-bakery-near")?.reason).toContain("لسه محدش اشترى منه");
   });
 
+  it("a favourite far away does not beat a near shop of the right kind", () => {
+    const shops = base.map((s) => (s.id === "s-bakery-far" ? { ...s, purchases: 500 } : s));
+    expect(suggestByKeywords(brief("عيش"), shops).shops[0]?.id).toBe("s-bakery-near");
+  });
+
   it("says how many times in Arabic", () => {
     expect([1, 2, 3, 10, 11].map(timesArabic)).toEqual(["مرة", "مرتين", "3 مرات", "10 مرات", "11 مرة"]);
   });
