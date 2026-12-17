@@ -185,6 +185,7 @@ async function ride(token) {
 
 async function signInOnPage(page, mobile, { wrongFirst = false } = {}) {
   const from = workerLog.length;
+  await page.getByTestId('sign-in-by-phone').click();
   await page.getByTestId('sign-in-phone').fill(mobile);
   await page.getByTestId('sign-in-send').click();
   await page.getByTestId('sign-in-code').waitFor();
@@ -207,11 +208,11 @@ async function scenario(page, sb) {
   const step = (name) => console.log(`ok  ${name}`);
 
   await page.goto(PAGE);
-  await page.getByTestId('sign-in-phone').waitFor();
+  await page.getByTestId('sign-in-google').waitFor();
   await shot('1-sign-in');
   await signInOnPage(page, '01000000021');
   await page.getByTestId('gate-message').waitFor();
-  await page.getByRole('button', { name: 'ادخل برقم تاني' }).click();
+  await page.getByRole('button', { name: 'ادخل بحساب تاني' }).click();
   step('a courier account is turned away and signed out');
 
   await signInOnPage(page, '01000000001', { wrongFirst: true });
@@ -328,7 +329,7 @@ async function scenario(page, sb) {
   step('refusing needs a reason and removes the order');
 
   await page.getByTestId('sign-out').click();
-  await page.getByTestId('sign-in-phone').waitFor();
+  await page.getByTestId('sign-in-google').waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem('mishwar.session')), null);
   step('signing out leaves no session');
   stopRiding();

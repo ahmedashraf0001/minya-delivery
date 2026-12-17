@@ -92,7 +92,7 @@ export function AuthGate(props: AuthGateProps) {
       <Message
         title="الحساب ده مش حساب إدارة"
         text="الشاشة دي للإدارة بس. خرّجناك من الحساب."
-        action="ادخل برقم تاني"
+        action="ادخل بحساب تاني"
         onAction={() => setRejected(false)}
       />
     );

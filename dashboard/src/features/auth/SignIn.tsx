@@ -12,14 +12,16 @@ const PROBLEM_TEXT: Record<AuthProblem, string> = {
   bad_code: 'الكود غلط أو وقته خلص. راجعه، أو اطلب كود جديد.',
   too_many: 'محاولات كتير ورا بعض. استنى دقيقة وجرب تاني.',
   offline: 'مفيش اتصال بالإنترنت. راجع النت وجرب تاني.',
+  google_failed: 'الدخول بجوجل ماكملش. جرب تاني.',
   unexpected: 'حصل عطل عندنا. جرب تاني بعد شوية.',
 };
 
 interface SignInProps {
-  readonly auth: Pick<AuthService, 'sendCode' | 'confirmCode'>;
+  readonly auth: Pick<AuthService, 'signInWithGoogle' | 'googleProblem' | 'sendCode' | 'confirmCode'>;
 }
 
 export function SignIn({ auth }: SignInProps) {
+  const [byPhone, setByPhone] = useState(false);
   const [phoneInput, setPhoneInput] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -28,6 +30,16 @@ export function SignIn({ auth }: SignInProps) {
   const [waitS, setWaitS] = useState(0);
   const fieldId = useId();
   const problemId = useId();
+
+  useEffect(() => {
+    let left = false;
+    void auth.googleProblem().then((found) => {
+      if (!left && found) setProblem(found);
+    });
+    return () => {
+      left = true;
+    };
+  }, [auth]);
 
   useEffect(() => {
     if (waitS <= 0) return;
@@ -68,6 +80,11 @@ export function SignIn({ auth }: SignInProps) {
     if (sentTo && code.length === CODE_LENGTH) void attempt(() => auth.confirmCode(sentTo, code));
   };
 
+  const choose = (phone: boolean) => {
+    setByPhone(phone);
+    setProblem(null);
+  };
+
   const problemLine = (
     <p id={problemId} className="sign-in__problem" role="alert" data-testid="sign-in-problem">
       {problem ? PROBLEM_TEXT[problem] : null}
@@ -79,7 +96,25 @@ export function SignIn({ auth }: SignInProps) {
     <main className="sign-in">
       <div className="sign-in__panel">
         <p className="sign-in__brand">مشوار</p>
-        {sentTo === null ? (
+        {!byPhone ? (
+          <>
+            <h1 className="sign-in__title">ادخل على لوحة الإدارة</h1>
+            {problemLine}
+            <PrimaryButton
+              disabled={busy}
+              aria-busy={busy || undefined}
+              onClick={() => void attempt(() => auth.signInWithGoogle())}
+              data-testid="sign-in-google"
+            >
+              {busy ? 'بنفتح جوجل...' : 'ادخل بحساب جوجل'}
+            </PrimaryButton>
+            <div className="sign-in__more">
+              <button type="button" disabled={busy} onClick={() => choose(true)} data-testid="sign-in-by-phone">
+                ادخل برقم الموبايل
+              </button>
+            </div>
+          </>
+        ) : sentTo === null ? (
           <form onSubmit={submitPhone} noValidate>
             <h1 className="sign-in__title">ادخل برقم موبايلك</h1>
             <label htmlFor={fieldId} className="sign-in__label">
@@ -101,6 +136,11 @@ export function SignIn({ auth }: SignInProps) {
             <PrimaryButton type="submit" disabled={busy} aria-busy={busy || undefined} data-testid="sign-in-send">
               {busy ? 'بنبعت الكود...' : 'ابعتلي الكود'}
             </PrimaryButton>
+            <div className="sign-in__more">
+              <button type="button" disabled={busy} onClick={() => choose(false)}>
+                ادخل بحساب جوجل
+              </button>
+            </div>
           </form>
         ) : (
           <form onSubmit={submitCode} noValidate>

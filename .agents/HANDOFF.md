@@ -37,6 +37,12 @@
 - Migration `20261217000001_shops_security_fixes.sql` (closes `app.is_shop_category` to anon, full index on `shops.city_id`) is applied to production, and the Worker with the `places` module is deployed (2026-12-17, version `976d673c`; the one before it is `68449f5b`, go back with `npx wrangler rollback`). `OPENROUTER_API_KEY` is not set, so suggestions use the keywords.
 - Production test setup: the owner's second Google account is a courier in منيا القمح under partner «شريك تجريبي»; the main account stays the customer.
 
+## 2026-12-17: dashboard Google sign-in
+- The dashboard signs in with Google (Supabase PKCE, `features/auth`); the phone code stays behind «ادخل برقم الموبايل» and needs an SMS provider. Run it against production with `.claude/launch.json` → `dashboard` (http://127.0.0.1:5173, settings in the ignored `dashboard/.env.local`).
+- Production: Supabase allows the return address `http://127.0.0.1:5173/`, and the Worker secret `CORS_ALLOWED_ORIGINS` holds `http://127.0.0.1:5173`. Replace both when the dashboard is hosted. `make-config.mjs` now takes the dashboard address as its second argument.
+- OPEN (security review): email sign-up is on in production without confirmation, so someone could register an admin's email with a password first and keep access after Google links to it. Turn the email provider off, and before making anyone admin check that the account's only identity is google and it has no password.
+- No admin exists in production yet, and the owner's customer account has no verified phone, which `create_order` requires.
+
 ## Next
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.
 2. Track (customer) is done. Open question to the owner: cap the rider at 88 dp instead of 124 dp when zoomed in (`LiveTripPainter.kt`).
