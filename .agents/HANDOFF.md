@@ -34,7 +34,7 @@
 - Courier app: the map is always on during a shift. The offer is a sheet on the map (same test tags), the request is a bubble with the customer's face at the rough spot, the town's shops are dots and the suggested ones numbered yellow diamonds, and «+ محل» adds the shop the courier stands at.
 - Customer app: photo in حسابي (pick, 512 px square, upload, remove). Order photos now keep JPEG quality ≥ 74 and shrink the picture a little instead (target 1.2 MB, `CompressionLadder`).
 - The shop list starts empty: couriers (or the office) add shops as they go.
-- Migration `20261217000001_shops_security_fixes.sql` (closes `app.is_shop_category` to anon, full index on `shops.city_id`) is NOT applied to production yet. The Worker with the `places` module is not deployed yet either, so shops and photos do not work in the apps until it is.
+- Migration `20261217000001_shops_security_fixes.sql` (closes `app.is_shop_category` to anon, full index on `shops.city_id`) is applied to production, and the Worker with the `places` module is deployed (2026-12-17, version `976d673c`; the one before it is `68449f5b`, go back with `npx wrangler rollback`). `OPENROUTER_API_KEY` is not set, so suggestions use the keywords.
 - Production test setup: the owner's second Google account is a courier in منيا القمح under partner «شريك تجريبي»; the main account stays the customer.
 
 ## Next
