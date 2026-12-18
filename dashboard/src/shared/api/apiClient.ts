@@ -35,6 +35,7 @@ interface RequestOptions {
 export interface ApiClient {
   get<T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T>;
   post<T>(path: string, schema: z.ZodType<T>, options: RequestOptions): Promise<T>;
+  patch<T>(path: string, schema: z.ZodType<T>, options: RequestOptions): Promise<T>;
 }
 
 const DEFAULT_TIMEOUT_MS = 12_000;
@@ -86,5 +87,6 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
   return {
     get: (path, schema, signal) => send('GET', path, schema, signal ? { signal } : {}),
     post: (path, schema, options) => send('POST', path, schema, options),
+    patch: (path, schema, options) => send('PATCH', path, schema, options),
   };
 }

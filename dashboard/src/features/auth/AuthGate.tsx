@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../shared/api/apiClient';
 import { PrimaryButton } from '../../shared/ui/PrimaryButton';
-import { LiveDashboard } from '../live/LiveDashboard';
+import { AppFrame } from '../../layout/AppFrame';
+import type { SectionsApi } from '../sections/sectionsApi';
 import type { ServerApi } from '../live/serverApi';
 import type { AuthService } from './authService';
 import { SignIn } from './SignIn';
@@ -10,6 +11,7 @@ import { SignIn } from './SignIn';
 interface AuthGateProps {
   readonly auth: AuthService;
   readonly api: ServerApi;
+  readonly sections: SectionsApi;
   readonly apiUrl: string;
 }
 
@@ -28,7 +30,7 @@ function Message({ title, text, action, onAction }: Record<'title' | 'text' | 'a
 }
 
 /** Everything of one signed-in admin. It is rebuilt for another user, so nothing carries over. */
-function AdminOnly({ auth, api, apiUrl, onRejected }: AuthGateProps & { readonly onRejected: () => void }) {
+function AdminOnly({ auth, api, sections, apiUrl, onRejected }: AuthGateProps & { readonly onRejected: () => void }) {
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } })
   );
@@ -73,7 +75,7 @@ function AdminOnly({ auth, api, apiUrl, onRejected }: AuthGateProps & { readonly
   if (check === 'checking') return <main className="sign-in" aria-busy="true" />;
   return (
     <QueryClientProvider client={queryClient}>
-      <LiveDashboard api={api} apiUrl={apiUrl} onSignOut={() => void auth.signOut()} />
+      <AppFrame api={api} sections={sections} apiUrl={apiUrl} onSignOut={() => void auth.signOut()} />
     </QueryClientProvider>
   );
 }

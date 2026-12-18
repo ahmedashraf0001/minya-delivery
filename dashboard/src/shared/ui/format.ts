@@ -63,3 +63,46 @@ export function formatOrderStatusLabel(status: OrderStatus): string {
       return status;
   }
 }
+
+/** 3,240 ج.م: money in stat cards, with a thousands separator. */
+export function formatMoneyGrouped(piastres: number): string {
+  const egp = Math.round(piastres / 100);
+  return `${egp.toLocaleString('en-US')} ج.م`;
+}
+
+export function formatCount(n: number): string {
+  return Math.round(n).toLocaleString('en-US');
+}
+
+/** 34 د, or 1 س 5 د once past an hour. */
+export function formatDurationMin(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m} د`;
+  const rest = m % 60;
+  return rest === 0 ? `${Math.floor(m / 60)} س` : `${Math.floor(m / 60)} س ${rest} د`;
+}
+
+/** 2.1 د, or 45 ث under a minute. */
+export function formatSeconds(seconds: number): string {
+  if (seconds < 60) return `${Math.round(seconds)} ث`;
+  return `${(Math.round((seconds / 60) * 10) / 10).toString()} د`;
+}
+
+export function formatPercent(ratio: number): string {
+  return `${Math.round(ratio * 100)}%`;
+}
+
+const CAIRO_PARTS = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Cairo',
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** 18/12 14:05, in Cairo time with Western digits. */
+export function formatCairoDateTime(iso: string): string {
+  const parts = Object.fromEntries(CAIRO_PARTS.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return `${parts['day']}/${parts['month']} ${parts['hour']}:${parts['minute']}`;
+}

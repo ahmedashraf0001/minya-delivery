@@ -1,4 +1,4 @@
-# Handoff, 2026-12-17 (evening)
+# Handoff, 2026-12-18
 
 ## State
 - Branch `main`, public repo: https://github.com/ahmedashraf0001/minya-delivery. `minya-delivery` and "مشوار" are temporary names.
@@ -50,17 +50,22 @@ Commits `2950a0d`, `c4923fa`, `e74ef58` and the docs commit after them. **None o
 - Server: a database that does not answer in 5 s gives 503 `upstream_unavailable` + Retry-After 2 instead of 500; the apps treat it as a timeout (press keeps its key, sent again). Command limit per user 30 → 120 a minute (an admin needs 3 commands per order).
 - Shop learning (migration `20261218000001_shops_learn.sql`, NOT applied to production): «اشتريت منين؟» in the courier app at the price/receipt step; `POST /v1/courier/orders/:id/shop`; shops confirmed and `also_sells` learned only from two different couriers; positions within 200 m of `origin_point`; suggestions rank bought-from shops higher (docs/COURIER_API.md). 200 open-data shops (Overture Maps, CDLA-Permissive-2.0) in `supabase/shops/`; import with `node supabase/scripts/shops-sql.mjs <city id> | docker exec -i supabase_db_minya-delivery psql -U postgres` (locally done; production: same SQL through `npx supabase db query --linked` or the SQL editor, after the migration). Sonnet security review done, findings fixed.
 - Simulation: `edge/sim/world.ts` runs a made-up town on the local stack (bots for customers, couriers and the office, 11 stories, books check, timings, report JSON in `.agents/runs/sim/`). `android/scripts/sim.sh` puts the real apps on two emulators in it (debug-only sign-in). 40 orders: all 40 ended as their story expects. Load results: `docs/CAPACITY_2026-12-17.md`.
-- Dashboard sections mockup `design/dashboard-v3` (المباشر، الطلبات، المناديب، المحلات، الأرقام; screenshots next to it): **waiting for the owner's approval**, not built.
+- Dashboard sections mockup `design/dashboard-v3`: approved by the owner 2026-12-18 and built (next section).
 - Emulator check (2026-12-17, real apps in the live town): courier offer with pinned buttons, «اشتريت منين؟» (saved in the database), price, receipt photo, «لسه بعيد حوالي 600 م. وصلت فعلاً؟», delivery and «اتسلّم ✓ / حصّلت 75 ج.م» all work. Customer request steps 1 to 3, sent screen and account look right; the dashboard reviewed and approved the app's order. Not seen: customer live tracking (all bot couriers were busy).
 - Ranking cap found on the emulator: bots kept buying at one shop (65 times) and it outranked nearer shops; purchases now count up to 15 (at most 2.4 times nearer), and sim couriers pick among the top three.
 - APKs of this state (pointing at production) are in the ignored `.agents/runs/apk/`. The phone was not reachable over wireless adb, so they are not installed. «اشتريت منين؟» answers 404 against production until the deploy; the app only shows «ماقدرناش نسجّل المحل. جرّب تاني.» and the order goes on.
 - The AI shop picks (OpenRouter) were not tried: the key lives only in production secrets. The keyword fallback works locally.
 
+## 2026-12-18: dashboard sections (main, not deployed)
+- The dashboard has a side rail: المباشر (the old live screen, kept mounted and hidden so its socket stays on; its map stops drawing while hidden), الطلبات (history with period, state, search, and an order panel with timeline, photos and facts), المناديب (stats per courier), المحلات (map of shops, newly learned, most bought; confirm, rename, move, merge, turn off), الأرقام (orders a day, where time goes, why orders failed, busy hours). Sections live in `dashboard/src/features/sections/`, the rail in `dashboard/src/layout/`.
+- Server: migration `20261218000002_admin_sections.sql` (NOT applied to production), seven admin routes in `edge/src/modules/reports/`, contract in `docs/ADMIN_SECTIONS_API.md`. Admin-only and limited to the admin's city; an admin without a city gets 403 here. Moving a shop makes it the office's (`source = person`, confirmed), so purchases no longer pull it. Sonnet security review: no high or medium findings.
+- Checked in the simulated town with headless Chrome (1440×900): every section, the order panel and a chosen shop. Fixed: the doubled «مشوار» heading (the live column now says «المباشر»), the reversed phone number, «99+» on the badge, missing timeline words.
+- Local note: port 8787 may be taken by another program on this machine; `edge/sim/world.ts --port 8788` works and `dashboard/.env.sim.local` points at 8788.
+
 ## Next (in this order)
-1. Owner: approve or change `design/dashboard-v3`, then build it (P-dash-sections in the queue).
-2. Owner says deploy: `npx supabase db push --linked --yes` (migration 20261218000001), import the open shops, `cd edge && npx wrangler deploy`, install the new apps. Then one real order with the owner's two accounts, and try the AI picks once.
-3. Courier: earnings and history screen, account/sign-out, off-shift screen (UI-v6-4).
-4. Load: see `docs/CAPACITY_2026-12-17.md` for what to watch before many couriers join.
+1. Owner says deploy: `npx supabase db push --linked --yes` (migrations 20261218000001 and 20261218000002), import the open shops, `cd edge && npx wrangler deploy`, install the new apps. Then one real order with the owner's two accounts, and try the AI picks once.
+2. Courier: earnings and history screen, account/sign-out, off-shift screen (UI-v6-4).
+3. Load: see `docs/CAPACITY_2026-12-17.md` for what to watch before many couriers join.
 
 ## Next (older list)
 1. `P2-android-courier`: done. Look at it with `APP=courier android/scripts/look.sh shot <offer|to_shop|at_shop|price_pending|purchased|to_customer|arrived>`; `tap "<text>"`, `type`, `enter`, `hidekb` drive it. Not tried yet on a real phone with GPS and the live server.

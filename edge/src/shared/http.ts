@@ -122,7 +122,7 @@ export function buildCorsPreflightResponse(
   const headers = new Headers();
   if (isOriginAllowed(origin, allowedOrigins)) {
     headers.set("Access-Control-Allow-Origin", origin);
-    headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
     headers.set(
       "Access-Control-Allow-Headers",
       "Authorization, Content-Type, Idempotency-Key, X-Correlation-Id",

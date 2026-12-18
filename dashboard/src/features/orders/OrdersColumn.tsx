@@ -46,7 +46,7 @@ export function OrdersColumn({
   return (
     <section className="orders-col" aria-label="الطلبات">
       <header className="orders-col__head">
-        <h1 className="orders-col__brand">مشوار</h1>
+        <h1 className="orders-col__brand">المباشر</h1>
         <span className="orders-col__count tabular-nums" data-testid="orders-count">
           {effectiveState === 'loading' ? '...' : formatWaitingAdminCount(grouped.waitingAdminCount)}
         </span>

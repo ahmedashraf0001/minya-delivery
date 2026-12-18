@@ -34,6 +34,7 @@ import {
   type ScreenPoint,
   type TreeField,
 } from './overlayDraw';
+import { resolveRelativeUrl, resolveStyleRelativeUrls } from './styleUrls';
 import { createRiderSprites, pickRiderFrame, type RiderSprites } from './riderSprites';
 import { smoothRouteCorners } from './routeSmooth';
 import { placePinTag, type ScreenBox } from './tagPlacement';
@@ -111,6 +112,8 @@ interface LiveMapProps {
   readonly pins?: readonly MapPin[];
   readonly focus?: MapFocus | null;
   readonly showCard?: boolean;
+  /** Another dashboard section is shown: draw nothing until it comes back. */
+  readonly paused?: boolean;
   readonly onReturn?: () => void;
   readonly onTripStale?: () => void;
   readonly onFrame?: (dtMs: number) => void;
@@ -192,43 +195,6 @@ function easeStandard(u: number): number {
   return 3 * inv * t * t + t * t * t;
 }
 
-function resolveRelativeUrl(url: string, baseHref: string): string {
-  if (url.startsWith('./') || url.startsWith('../')) {
-    return new URL(url, baseHref).href;
-  }
-  return url;
-}
-
-function resolveStyleRelativeUrls(
-  style: maplibregl.StyleSpecification,
-  baseHref: string
-): maplibregl.StyleSpecification {
-  const next: maplibregl.StyleSpecification = { ...style };
-  if (typeof next.sprite === 'string') {
-    next.sprite = resolveRelativeUrl(next.sprite, baseHref);
-  } else if (Array.isArray(next.sprite)) {
-    next.sprite = next.sprite.map((entry) => ({
-      ...entry,
-      url: resolveRelativeUrl(entry.url, baseHref),
-    }));
-  }
-  if (typeof next.glyphs === 'string') {
-    next.glyphs = resolveRelativeUrl(next.glyphs, baseHref).replace(/%7B/g, '{').replace(/%7D/g, '}');
-  }
-  if (next.sources) {
-    const resolvedSources: Record<string, maplibregl.SourceSpecification> = {};
-    for (const [key, src] of Object.entries(next.sources)) {
-      if (src.type === 'geojson' && typeof src.data === 'string') {
-        resolvedSources[key] = { ...src, data: resolveRelativeUrl(src.data, baseHref) };
-      } else {
-        resolvedSources[key] = src;
-      }
-    }
-    next.sources = resolvedSources;
-  }
-  return next;
-}
-
 function makeLineFeatureCollection(coords?: readonly (readonly [number, number])[]) {
   if (!coords || coords.length < 2) {
     return { type: 'FeatureCollection' as const, features: [] };
@@ -281,6 +247,7 @@ export function LiveMap({
   pins,
   focus = null,
   showCard = false,
+  paused = false,
   onReturn,
   onTripStale,
   onFrame,
@@ -314,8 +281,13 @@ export function LiveMap({
     fitPoints,
     showCard,
     focus,
+    paused,
     matters: new Set<string>(),
   });
+  useEffect(() => {
+    live.current.paused = paused;
+    if (!paused) engineRef.current?.redraw();
+  }, [paused]);
   const markAnimRef = useRef<Map<string, MarkTransition>>(new Map());
   const hasInitMatterRef = useRef(false);
 
@@ -879,7 +851,7 @@ export function LiveMap({
     }
 
     function needsFrames(nowMs: number): boolean {
-      if (document.hidden) return false;
+      if (document.hidden || live.current.paused) return false;
       if (store.hasActiveMotion(nowMs)) {
         lastMotionMs = nowMs;
         return true;

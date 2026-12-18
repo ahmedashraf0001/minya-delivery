@@ -70,7 +70,7 @@ describe("G4 CORS and WebSocket Origin checks", () => {
     expect(allowed.headers.get("Vary")).toContain("Origin");
     expect(allowed.headers.get("Access-Control-Allow-Credentials")).toBeNull();
     expect(allowed.headers.get("Access-Control-Allow-Methods")).toBe(
-      "GET, POST, OPTIONS",
+      "GET, POST, PATCH, OPTIONS",
     );
     expect(allowed.headers.get("Access-Control-Allow-Headers")).toContain(
       "Authorization",

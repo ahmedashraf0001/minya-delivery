@@ -35,6 +35,8 @@ interface DashboardAppProps {
   /** Something another person did that the admin should know about now. */
   readonly news?: string | null;
   readonly linkProblem?: string | null;
+  /** False while another section is shown: the keyboard shortcuts then stay quiet. */
+  readonly active?: boolean;
   readonly onLinkRetry?: () => void;
   readonly footer?: ReactNode;
   readonly onMapFrame?: (dtMs: number) => void;
@@ -90,6 +92,7 @@ export function App({
   onCommand,
   news = null,
   linkProblem = null,
+  active = true,
   onLinkRetry,
   footer,
   onMapFrame,
@@ -193,6 +196,7 @@ export function App({
   // Global keyboard shortcuts: 1/2/3 select courier, Enter sends, Escape closes tray.
   // Strictly ignored while typing in any input/textarea/select/contentEditable field.
   useEffect(() => {
+    if (!active) return undefined;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTypingTarget(e.target)) return;
@@ -237,6 +241,7 @@ export function App({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [
+    active,
     selectedOrder,
     isAssignMode,
     trayState,
@@ -291,6 +296,7 @@ export function App({
               : {})}
             focus={focus}
             showCard={!selectedOrder}
+            paused={!active}
             onReturn={leaveCourier}
             onTripStale={handleTripStale}
             {...(onMapFrame ? { onFrame: onMapFrame } : {})}

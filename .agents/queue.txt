@@ -32,4 +32,4 @@ MAP-riding done 2950a0d (Claude): riders follow the streets, face their way, siz
 UI-audit-1 done c4923fa, e74ef58 (2 Sonnet helpers, Claude finished; Haiku review: 1 doc fix): docs/UI_AUDIT_2026-12-17.md. Left: finding 27, courier earnings/history/account (UI-v6-4).
 SRV-503 done 2950a0d, c4923fa: 503 upstream_unavailable + app retry; command limit 120/min.
 SHOPS-learn done e74ef58 (Claude; Sonnet security review, all findings fixed; 472 pgTAP, 121 edge): NOT deployed, waits for the owner.
-P-dash-sections waiting: owner approves design/dashboard-v3 (live, orders, couriers, shops, numbers). Needs server reads for history, courier stats, shop admin (confirm, move, merge, turn off) and analytics.
+P-dash-sections done 2026-12-18 (Claude + Sonnet helpers): rail with live, orders, couriers, shops, numbers; admin reads in edge/src/modules/reports and migration 20261218000002. Not deployed.

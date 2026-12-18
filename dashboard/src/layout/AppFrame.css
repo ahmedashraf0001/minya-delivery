@@ -1,0 +1,106 @@
+.frame {
+  width: 100vw;
+  height: 100vh;
+  min-width: 1272px;
+  display: flex;
+  flex-direction: row;
+  background: var(--color-bg);
+  overflow: hidden;
+}
+
+.frame__body {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  height: 100%;
+}
+
+.frame__live {
+  position: absolute;
+  inset: 0;
+}
+
+/* Kept at full size so the map needs no resize when it comes back. */
+.frame__live--away {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.frame__page {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 26px 30px 40px;
+}
+
+.nav {
+  width: var(--rail-nav-w);
+  flex-shrink: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  padding: 18px 10px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-rail);
+  z-index: 6;
+}
+
+.nav__brand {
+  font-size: var(--text-card-name);
+  font-weight: 700;
+  text-align: center;
+  padding: var(--space-1) 0 14px;
+}
+
+.nav__link {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--touch-min);
+  padding: 10px var(--space-1);
+  border-radius: var(--radius-ctrl);
+  color: var(--color-ink-2);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: var(--leading-tight);
+}
+
+.nav__link svg {
+  width: 24px;
+  height: 24px;
+}
+
+.nav__link:hover {
+  background: var(--color-paper);
+}
+
+.nav__link[aria-current='page'] {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.nav__link:focus-visible {
+  outline: 3px solid var(--color-yellow);
+  outline-offset: 2px;
+}
+
+.nav__dot {
+  position: absolute;
+  top: var(--space-1);
+  inset-inline-start: 6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--color-red);
+  color: var(--color-on-ink);
+  font-size: var(--text-attribution);
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}

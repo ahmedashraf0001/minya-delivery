@@ -36,6 +36,11 @@
   --color-tree-b-crown: #b7d0a0;
   --color-tree-b-top: #c8ddb4;
 
+  /* Sections (orders, couriers, shops, numbers) */
+  --color-shop-unconfirmed: #7A817E;
+  --color-map-ground: #F5F2EA;
+  --color-scrim: rgba(20, 23, 28, 0.32);
+
   /* Derived transparent surfaces & shadows */
   --color-lip-ink: rgba(20, 23, 28, 0.24);
   --color-divider: rgba(20, 23, 28, 0.1);
@@ -77,8 +82,10 @@
   --touch-min: 48px;
   --button-main-h: 56px;
   --rail-orders-w: 372px;
+  --rail-nav-w: 92px;
 
   /* Shadows */
+  --shadow-card-line: 0 0 0 1px var(--color-row-divider);
   --shadow-rail: -1px 0 0 var(--color-paper-press);
   --shadow-tray: 0 10px 32px var(--color-tray-shadow);
   --shadow-btn-lip: 0 3px 0 var(--color-lip-ink);

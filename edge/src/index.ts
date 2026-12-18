@@ -57,6 +57,18 @@ import {
   type PlacesDeps,
 } from "./modules/places/index.js";
 import {
+  PostgrestReportsRepository,
+  SupabaseOrderPhotoSigner,
+  handleAdminCourierStats,
+  handleAdminMergeShop,
+  handleAdminNumbers,
+  handleAdminOrderTimeline,
+  handleAdminOrders,
+  handleAdminShops,
+  handleAdminUpdateShop,
+  type ReportsDeps,
+} from "./modules/reports/index.js";
+import {
   CityHub,
   handleMetricsRequest,
   handleRealtimeUpgrade,
@@ -82,6 +94,9 @@ const ORDER_UPLOADS_RE = /^\/v1\/orders\/([^/]+)\/uploads$/;
 const ORDER_RATING_RE = /^\/v1\/orders\/([^/]+)\/rating$/;
 const COURIER_ORDER_SHOPS_RE = /^\/v1\/courier\/orders\/([^/]+)\/shops$/;
 const COURIER_ORDER_SHOP_RE = /^\/v1\/courier\/orders\/([^/]+)\/shop$/;
+const ADMIN_ORDER_TIMELINE_RE = /^\/v1\/admin\/orders\/([^/]+)\/timeline$/;
+const ADMIN_SHOP_RE = /^\/v1\/admin\/shops\/([^/]+)$/;
+const ADMIN_SHOP_MERGE_RE = /^\/v1\/admin\/shops\/([^/]+)\/merge$/;
 
 const jwksProviders = new Map<string, CachedJwksProvider>();
 const jwtVerifier = new WebCryptoJwtSignatureVerifier();
@@ -178,6 +193,13 @@ function buildPlacesDeps(env: Env): PlacesDeps {
   };
 }
 
+function buildReportsDeps(env: Env): ReportsDeps {
+  return {
+    repo: new PostgrestReportsRepository(env.SUPABASE_URL, env.SUPABASE_ANON_KEY),
+    photos: new SupabaseOrderPhotoSigner(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY),
+  };
+}
+
 function finalizeResponse(
   response: Response,
   correlationId: string,
@@ -253,6 +275,9 @@ export default {
       const orderRatingMatch = ORDER_RATING_RE.exec(pathname);
       const courierOrderShopsMatch = COURIER_ORDER_SHOPS_RE.exec(pathname);
       const courierOrderShopMatch = COURIER_ORDER_SHOP_RE.exec(pathname);
+      const adminOrderTimelineMatch = ADMIN_ORDER_TIMELINE_RE.exec(pathname);
+      const adminShopMatch = ADMIN_SHOP_RE.exec(pathname);
+      const adminShopMergeMatch = ADMIN_SHOP_MERGE_RE.exec(pathname);
 
       if (pathname === "/v1/me" && method === "DELETE") {
         // Deleting the customer's own account (Google Play requires it in the app).
@@ -758,6 +783,66 @@ export default {
                 () => handleGetCourierCurrent(auth, buildOrderDeps(env, ctx), correlationId),
                 buildPlacesDeps(env),
               ));
+          }
+        }
+      } else if (
+        pathname === "/v1/admin/orders" ||
+        pathname === "/v1/admin/couriers/stats" ||
+        pathname === "/v1/admin/shops" ||
+        pathname === "/v1/admin/numbers" ||
+        adminOrderTimelineMatch?.[1]
+      ) {
+        // The dashboard sections: reads for the office, only for an admin of the city (the database checks).
+        routePattern = adminOrderTimelineMatch ? "/v1/admin/orders/:id/timeline" : pathname;
+        const orderId = adminOrderTimelineMatch?.[1] ? safeDecodePathParam(adminOrderTimelineMatch[1]) : null;
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else if (adminOrderTimelineMatch && orderId === null) {
+          response = jsonError(400, "invalid_payload:path");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.READ_RATE_LIMITER, auth.userId);
+            const deps = buildReportsDeps(env);
+            if (limited) {
+              response = limited;
+            } else if (orderId !== null) {
+              response = await handleAdminOrderTimeline(orderId, auth, deps, correlationId);
+            } else if (pathname === "/v1/admin/orders") {
+              response = await handleAdminOrders(request, auth, deps, correlationId);
+            } else if (pathname === "/v1/admin/couriers/stats") {
+              response = await handleAdminCourierStats(request, auth, deps, correlationId);
+            } else if (pathname === "/v1/admin/shops") {
+              response = await handleAdminShops(request, auth, deps, correlationId);
+            } else {
+              response = await handleAdminNumbers(request, auth, deps, correlationId);
+            }
+          }
+        }
+      } else if (adminShopMergeMatch?.[1] || adminShopMatch?.[1]) {
+        const merge = Boolean(adminShopMergeMatch?.[1]);
+        routePattern = merge ? "/v1/admin/shops/:id/merge" : "/v1/admin/shops/:id";
+        const shopId = safeDecodePathParam((adminShopMergeMatch?.[1] ?? adminShopMatch?.[1]) as string);
+        if (method !== (merge ? "POST" : "PATCH")) {
+          response = jsonError(405, "method_not_allowed");
+        } else if (shopId === null) {
+          response = jsonError(400, "invalid_payload:path");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.COMMAND_RATE_LIMITER, auth.userId);
+            const deps = buildReportsDeps(env);
+            response =
+              limited ??
+              (merge
+                ? await handleAdminMergeShop(request, shopId, auth, deps, correlationId)
+                : await handleAdminUpdateShop(request, shopId, auth, deps, correlationId));
           }
         }
       } else if (pathname === "/v1/admin/queue") {

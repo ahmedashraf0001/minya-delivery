@@ -50,9 +50,13 @@ interface LiveDashboardProps {
   readonly api: ServerApi;
   readonly apiUrl: string;
   readonly onSignOut: () => void;
+  /** False while another section is shown. */
+  readonly active?: boolean;
+  /** Orders waiting for the office, for the red number on the nav rail. */
+  readonly onWaitingChange?: (waiting: number) => void;
 }
 
-export function LiveDashboard({ api, apiUrl, onSignOut }: LiveDashboardProps) {
+export function LiveDashboard({ api, apiUrl, onSignOut, active = true, onWaitingChange }: LiveDashboardProps) {
   const queryClient = useQueryClient();
   const [mapStore] = useState(createMapStore);
   const [sendOnce] = useState(() => createCommandSender(api.sendCommand));
@@ -130,6 +134,9 @@ export function LiveDashboard({ api, apiUrl, onSignOut }: LiveDashboardProps) {
   }, [queueOrders, muted]);
 
   const waiting = orders.filter((o) => getOrderGroup(o.status) !== 'in_transit').length;
+  useEffect(() => {
+    onWaitingChange?.(waiting);
+  }, [waiting, onWaitingChange]);
   useEffect(() => {
     document.title = waiting > 0 ? `(${waiting}) مشوار` : 'مشوار';
     return () => {
@@ -219,6 +226,7 @@ export function LiveDashboard({ api, apiUrl, onSignOut }: LiveDashboardProps) {
       onRetryTray={refetchAll}
       onCommand={handleCommand}
       news={news}
+      active={active}
       linkProblem={LINK_TEXT[link.status] ?? null}
       {...(link.status === 'replaced' ? { onLinkRetry: link.takeOver } : {})}
       footer={

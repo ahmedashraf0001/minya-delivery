@@ -1,0 +1,91 @@
+import { DatabaseRpcError, type PgErrorPayload } from "../../orders/index.js";
+import type { OrdersQuery, ReportsRepository, ShopPatch } from "../application/reports.js";
+
+const DB_TIMEOUT_MS = 8_000;
+
+/** The api.admin_* functions of the admin sections migration, called with the person's own token. */
+export class PostgrestReportsRepository implements ReportsRepository {
+  private readonly restBase: string;
+
+  constructor(
+    supabaseUrl: string,
+    private readonly anonKey: string,
+  ) {
+    this.restBase = `${supabaseUrl.replace(/\/+$/, "")}/rest/v1`;
+  }
+
+  orders(accessToken: string, query: OrdersQuery): Promise<unknown> {
+    return this.rpc(accessToken, "admin_orders", {
+      p_period: query.period,
+      p_state: query.state,
+      p_q: query.q,
+      p_before: query.before,
+      p_limit: query.limit,
+    });
+  }
+
+  orderTimeline(accessToken: string, orderId: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_order_timeline", { p_order_id: orderId });
+  }
+
+  courierStats(accessToken: string, period: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_courier_stats", { p_period: period });
+  }
+
+  shops(accessToken: string, filter: string, q: string | null): Promise<unknown> {
+    return this.rpc(accessToken, "admin_shops", { p_filter: filter, p_q: q });
+  }
+
+  updateShop(accessToken: string, shopId: string, patch: ShopPatch): Promise<unknown> {
+    return this.rpc(accessToken, "admin_update_shop", {
+      p_shop_id: shopId,
+      p_name: patch.name,
+      p_category: patch.category,
+      p_lat: patch.lat,
+      p_lng: patch.lng,
+      p_confirmed: patch.confirmed,
+      p_active: patch.active,
+    });
+  }
+
+  mergeShop(accessToken: string, shopId: string, into: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_merge_shop", { p_shop_id: shopId, p_into: into });
+  }
+
+  numbers(accessToken: string, period: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_numbers", { p_period: period });
+  }
+
+  private async rpc(accessToken: string, fn: string, body: Record<string, unknown>): Promise<unknown> {
+    const resp = await fetch(`${this.restBase}/rpc/${fn}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        apikey: this.anonKey,
+        Accept: "application/json",
+        "Accept-Profile": "api",
+        "Content-Profile": "api",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(DB_TIMEOUT_MS),
+    });
+    if (!resp.ok) throw await this.parseError(resp);
+    const doc = (await resp.json()) as unknown;
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+      throw new DatabaseRpcError({ code: "XX000", message: "invalid_reports_response" }, 500);
+    }
+    return doc;
+  }
+
+  private async parseError(resp: Response): Promise<DatabaseRpcError> {
+    let payload: PgErrorPayload = {};
+    try {
+      const parsed = (await resp.json()) as PgErrorPayload;
+      if (parsed && typeof parsed === "object") payload = parsed;
+    } catch {
+      // A reply that is not JSON is mapped to 500.
+    }
+    return new DatabaseRpcError(payload, resp.status);
+  }
+}
