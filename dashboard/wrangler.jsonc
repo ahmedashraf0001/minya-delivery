@@ -1,0 +1,10 @@
+// The dashboard is hosted on Cloudflare as static files (Workers static assets).
+// Build with `npx vite build` (production settings from the ignored .env.local), then `npx wrangler deploy`.
+{
+  "name": "minya-dashboard",
+  "compatibility_date": "2026-12-16",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
