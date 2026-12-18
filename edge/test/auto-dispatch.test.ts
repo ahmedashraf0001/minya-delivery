@@ -226,7 +226,10 @@ describe("the city hub runs the loop on its alarm", () => {
     // The alarm is due at once; it may already have run by itself.
     await runDurableObjectAlarm(stub);
     for (let i = 0; i < 50 && !sent.some((s) => s.fn === "system_offer"); i++) await new Promise((r) => setTimeout(r, 20));
-    expect(sent.map((s) => s.fn)).toEqual(["expire_offers", "dispatch_candidates", "system_offer"]);
+    expect(sent.map((s) => s.fn).slice(0, 3)).toEqual(["expire_offers", "dispatch_candidates", "system_offer"]);
+    // Right after the offer the outbox goes out, so the courier sees it within its 45 seconds.
+    for (let i = 0; i < 50 && sent.length < 4; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(sent.length).toBeGreaterThan(3);
     expect(sent[2]!.body).toEqual({ p_order_id: ORDER_ID, p_courier_id: "30000000-0000-4000-8000-000000000021" });
     expect(sent[2]!.auth).toBe("Bearer test-service-role-key");
   });

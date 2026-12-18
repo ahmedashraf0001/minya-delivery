@@ -64,6 +64,13 @@ class CloudflareHubSocket implements HubSocket {
   }
 }
 
+/** Set by the Worker entry: sends the outbox right after the hub made an offer or gave an order up. */
+let afterDispatch: (env: Env) => Promise<unknown> = async () => undefined;
+
+export function setAfterDispatch(run: (env: Env) => Promise<unknown>): void {
+  afterDispatch = run;
+}
+
 export class CityHub extends DurableObject<Env> {
   private readonly socketWrappers = new WeakMap<WebSocket, CloudflareHubSocket>();
   private readonly hub: TrackingHub;
@@ -233,6 +240,13 @@ export class CityHub extends DurableObject<Env> {
       const result = await this.dispatcher.tick(nowMs);
       if (result.offered > 0 || result.gaveUp > 0) {
         console.log(JSON.stringify({ event: "dispatch_tick", ...result }));
+        // The offer reaches the courier through the outbox: relay it now, not at the minute job, or the 45 s
+        // offer runs out before the courier ever sees it.
+        await afterDispatch(this.env).catch((err: unknown) => {
+          console.error(
+            JSON.stringify({ level: "error", event: "outbox_relay_failed", error: err instanceof Error ? err.message : "unknown" }),
+          );
+        });
       }
     } catch (err) {
       console.error(

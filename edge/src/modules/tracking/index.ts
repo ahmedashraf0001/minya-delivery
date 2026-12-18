@@ -1,4 +1,4 @@
-export { CityHub, TICKET_HEADER } from "./adapters/city-hub.js";
+export { CityHub, TICKET_HEADER, setAfterDispatch } from "./adapters/city-hub.js";
 export { constantTimeEqual } from "./adapters/constant-time.js";
 export { signTicket, verifyTicket } from "./adapters/ticket-verifier.js";
 export type { PublishEventInput } from "./application/ports.js";

@@ -79,6 +79,7 @@ import {
   CityHub,
   handleMetricsRequest,
   handleRealtimeUpgrade,
+  setAfterDispatch,
 } from "./modules/tracking/index.js";
 import {
   applyCorsHeaders,
@@ -246,6 +247,9 @@ async function checkRateLimit(
   }
   return null;
 }
+
+// An offer the city hub makes goes out at once, not at the next minute job.
+setAfterDispatch((env) => runOutboxRelayForEnv(env));
 
 export { CityHub, SmsRateLimiter };
 
