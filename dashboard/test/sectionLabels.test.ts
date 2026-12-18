@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   COURIER_STATE_LABEL,
   eventLabel,
+  eventText,
+  FINE_STATUS_LABEL,
   orderPillText,
   reasonLabel,
   reasonShort,
@@ -52,10 +54,35 @@ describe('order state words', () => {
     for (const action of ['accept_offer', 'answer_clarification', 'approve', 'approve_price', 'arrive_at_customer',
       'arrive_at_source', 'ask_clarification', 'cancel', 'create_order', 'decline_offer', 'enter_price', 'expire_offer',
       'mark_delivered', 'mark_failed', 'mark_purchased', 'mark_refused', 'mark_unavailable', 'offer', 'reassign',
-      'start_delivery', 'start_review']) {
+      'start_delivery', 'start_review', 'auto_approve', 'give_up', 'reject_price']) {
       expect(eventLabel(action)).not.toBe(action);
     }
     expect(eventLabel('unknown_action')).toBe('unknown_action');
     expect(SHOP_CATEGORY_LABEL['other']).toBeDefined();
+  });
+});
+
+describe('automatic dispatch and fines', () => {
+  it('names the system and price-answer steps', () => {
+    expect(eventLabel('auto_approve')).toBe('اتقبل تلقائي');
+    expect(eventLabel('give_up')).toBe('مفيش مندوب');
+    expect(eventLabel('reject_price')).toBe('العميل رفض السعر');
+  });
+
+  it('says when the courier recorded the answer from a call', () => {
+    expect(eventText('reject_price', { by: 'phone' })).toBe('العميل رفض السعر (بالتليفون)');
+    expect(eventText('approve_price', { by: 'phone' })).toBe('الزبون وافق على السعر (بالتليفون)');
+    expect(eventText('approve_price', { by: 'whatsapp' })).toBe('الزبون وافق على السعر (واتساب)');
+    expect(eventText('approve_price', { by: 'pigeon' })).toBe('الزبون وافق على السعر');
+    expect(eventText('approve_price', null)).toBe('الزبون وافق على السعر');
+    expect(eventText('approve_price')).toBe('الزبون وافق على السعر');
+    // Only the price answers carry it.
+    expect(eventText('cancel', { by: 'phone' })).toBe('اتلغى');
+  });
+
+  it('has words for the new end reasons and every fine status', () => {
+    expect(reasonShort('no_courier')).toBe('مفيش مندوب');
+    expect(orderPillText('cancelled', 'price_refused')).toBe('اتلغى · رفض السعر');
+    expect(Object.keys(FINE_STATUS_LABEL).sort()).toEqual(['due', 'forgiven', 'paid']);
   });
 });

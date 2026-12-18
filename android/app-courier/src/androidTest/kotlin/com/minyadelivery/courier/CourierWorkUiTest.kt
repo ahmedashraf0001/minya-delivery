@@ -52,6 +52,8 @@ class CourierWorkUiTest {
         var offered = true
         var state: OrderState? = null
         var quoted: Long? = null
+        var approved: Long? = null
+        var approvedBy: Any? = null
         val actions = mutableListOf<CourierAction>()
         val keys = mutableListOf<String>()
         var receipt: Any? = null
@@ -61,7 +63,12 @@ class CourierWorkUiTest {
         private fun allowed() = when (state) {
             OrderState.ACCEPTED -> listOf(CourierAction.ARRIVE_AT_SOURCE)
             OrderState.AT_SOURCE -> listOf(CourierAction.ENTER_PRICE)
-            OrderState.PRICE_PENDING -> listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED)
+            OrderState.PRICE_PENDING ->
+                if (approved == quoted) {
+                    listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED)
+                } else {
+                    listOf(CourierAction.ENTER_PRICE, CourierAction.APPROVE_PRICE, CourierAction.REJECT_PRICE)
+                }
             OrderState.PURCHASED -> listOf(CourierAction.START_DELIVERY)
             OrderState.ON_THE_WAY -> listOf(CourierAction.ARRIVE_AT_CUSTOMER)
             OrderState.ARRIVED -> listOf(CourierAction.MARK_DELIVERED)
@@ -83,7 +90,7 @@ class CourierWorkUiTest {
             val order = state?.let {
                 CourierOrder(
                     "o", it, version, "سلمى", "+201000000011", "وسط البلد", "شارع سعد زغلول", null, GeoPoint(30.51, 31.35),
-                    "عيش", "الفرن", GeoPoint(30.52, 31.34), 10_000, 2_000, quoted, null, PaymentMethod.CASH, PaymentState.UNPAID,
+                    "عيش", "الفرن", GeoPoint(30.52, 31.34), 10_000, 2_000, quoted, approved, PaymentMethod.CASH, PaymentState.UNPAID,
                     if (it.ordinal >= OrderState.PURCHASED.ordinal) (quoted ?: 0) + 2_000 else null, null, allowed(),
                 )
             }
@@ -102,12 +109,14 @@ class CourierWorkUiTest {
             state = when (action) {
                 CourierAction.ACCEPT_OFFER -> { offered = false; OrderState.ACCEPTED }
                 CourierAction.ARRIVE_AT_SOURCE -> OrderState.AT_SOURCE
-                CourierAction.ENTER_PRICE -> { quoted = payload["quoted_price_piastres"] as Long; OrderState.PRICE_PENDING }
+                CourierAction.ENTER_PRICE -> { quoted = payload["quoted_price_piastres"] as Long; approved = null; OrderState.PRICE_PENDING }
                 CourierAction.MARK_PURCHASED -> { receipt = payload["receipt_attachment_path"]; OrderState.PURCHASED }
                 CourierAction.START_DELIVERY -> OrderState.ON_THE_WAY
                 CourierAction.ARRIVE_AT_CUSTOMER -> OrderState.ARRIVED
                 CourierAction.MARK_DELIVERED -> { collected = payload["collected_piastres"]; null }
                 CourierAction.DECLINE_OFFER -> { offered = false; null }
+                CourierAction.APPROVE_PRICE -> { approved = quoted; approvedBy = payload["by"]; OrderState.PRICE_PENDING }
+                CourierAction.REJECT_PRICE -> OrderState.CANCELLED
             }
             version += 1
             return Result.success(OrderCommandResult("o", state ?: OrderState.DELIVERED, version, 10_000, 2_000, quoted, null, false, null, null, "e$version"))
@@ -166,6 +175,10 @@ class CourierWorkUiTest {
         waitForText("في المحل")
         composeRule.onNodeWithTag("courier_price_input").performTextInput("80")
         press()
+        // Nothing is bought before the customer's yes, recorded here from WhatsApp.
+        waitFor("courier_price_phone_yes")
+        press("courier_price_phone_yes")
+        press("courier_price_by_whatsapp")
         waitForText("السعر متسجل")
 
         // The purchase waits for the receipt.
@@ -182,13 +195,15 @@ class CourierWorkUiTest {
 
         assertEquals(
             listOf(
-                CourierAction.ACCEPT_OFFER, CourierAction.ARRIVE_AT_SOURCE, CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED,
+                CourierAction.ACCEPT_OFFER, CourierAction.ARRIVE_AT_SOURCE, CourierAction.ENTER_PRICE, CourierAction.APPROVE_PRICE,
+                CourierAction.MARK_PURCHASED,
                 CourierAction.START_DELIVERY, CourierAction.ARRIVE_AT_CUSTOMER, CourierAction.MARK_DELIVERED,
             ),
             server.actions,
         )
         assertEquals(server.keys.size, server.keys.toSet().size)
         assertEquals(8_000L, server.quoted)
+        assertEquals("whatsapp", server.approvedBy)
         assertEquals("orders/o/receipt.jpg", server.receipt)
         assertEquals(10_000L, server.collected)
     }

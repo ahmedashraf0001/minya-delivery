@@ -6,8 +6,10 @@ Contract between the Worker and the courier app. Sign-in, errors, correlation id
 |---|---|---|
 | `POST /v1/shifts/start` | `{}` | the open shift. Already open: 422 `guard_failed:shift_already_open`; inactive courier: 422 `guard_failed:courier_inactive`. |
 | `POST /v1/shifts/end` | `{}` | the closed shift. None open: 422 `guard_failed:no_open_shift`. |
-| `GET /v1/courier/current` | | `{"offer": <api.courier_current_offer row or null>, "order": <api.courier_current_order row or null>}` |
-| `POST /v1/orders/:id/commands` | exists | the courier actions of `docs/ORDER_STATES.md`; payload keys per action are fixed by `api.order_command` |
+| `GET /v1/courier/current` | | `{"offer": <api.courier_current_offer row or null>, "order": <api.courier_current_order row or null>}`. The order row ends with `fine` (`null` or `{"amount_piastres","status"}`); an order with a fine is usually over already, so due fines are read from `GET /v1/courier/fines`. |
+| `POST /v1/orders/:id/commands` | exists | the courier actions of `docs/ORDER_STATES.md`; payload keys per action are fixed by `api.order_command`. `approve_price` and `reject_price` record the customer's answer given outside the app and need `{"by":"phone"}` or `{"by":"whatsapp"}` (else 400 `invalid_payload:by`). `mark_purchased` needs the current price approved: 422 `guard_failed:price_not_approved`. |
+| `GET /v1/courier/fines` | | `{"due":[{"order_id","amount_piastres","customer_name","customer_phone","created_at"}]}`: fines still due on orders this courier carried, oldest first. |
+| `POST /v1/courier/orders/:id/fine` | `{}` | `{"status":"paid"}`: the courier collected the fine of an order they carried. Another courier's order or no fine: 404; a fine not `due`: 422 `guard_failed:fine_not_due`. |
 | `POST /v1/orders/:id/uploads` | `{"content_type","size_bytes"}` | `{"order_id","path","upload_url","expires_at"}` |
 | `POST /v1/realtime/ticket` | exists | courier socket, see `docs/REALTIME_PROTOCOL.md` |
 | `GET /v1/courier/shops` | | `{"shops":[{"id","name","category","lat","lng","note"}]}`: the active shops of the courier's town |

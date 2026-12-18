@@ -131,7 +131,6 @@ class LostAnswerTest {
     private fun TestScope.filledIn(): OrderRequestViewModel = viewModel().also {
         advanceUntilIdle()
         it.onRequestTextChanged("first")
-        it.onBudgetTextChanged("120")
     }
 
     private fun TestScope.send(vm: OrderRequestViewModel) {
@@ -267,14 +266,11 @@ class LostAnswerTest {
     }
 
     @Test
-    fun aFreshDraftHasNoBudgetAndCannotBeSent() = runTest(dispatcher) {
+    fun aDraftCanBeSentWithoutTheCustomerTypingAnAmount() = runTest(dispatcher) {
         val vm = viewModel()
         advanceUntilIdle()
         vm.onRequestTextChanged("first")
 
-        assertEquals("", vm.uiState.value.budgetText)
-        assertFalse(vm.uiState.value.canSubmit)
-        vm.onBudgetStep(+1)
         assertTrue(vm.uiState.value.canSubmit)
     }
 
@@ -302,7 +298,6 @@ class LostAnswerTest {
         val vm = viewModel(store.forSession()).also {
             advanceUntilIdle()
             it.onRequestTextChanged("first user's request")
-            it.onBudgetTextChanged("120")
         }
         send(vm)
         vm.onRequestTextChanged("first user's edit")

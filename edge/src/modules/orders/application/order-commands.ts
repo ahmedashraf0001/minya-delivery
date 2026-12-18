@@ -12,6 +12,7 @@ import {
 } from "../domain/commands.js";
 import type {
   CommandRateLimiter,
+  DispatchTrigger,
   OrderPhotoKind,
   OrderPhotoRef,
   OrderPhotoStorage,
@@ -90,6 +91,17 @@ export interface OrderUseCaseDeps {
   outboxTrigger: OutboxTrigger;
   photoStorage?: OrderPhotoStorage;
   uploadRateLimiter?: CommandRateLimiter;
+  dispatchTrigger?: DispatchTrigger;
+}
+
+/** An order the system approved, or one sent back to approved, waits for a courier: its city's hub is told. */
+function dispatchIfWaiting(result: unknown, fallbackCityId: string | null, trigger: DispatchTrigger | undefined): void {
+  if (!trigger || !result || typeof result !== "object") return;
+  const r = result as { id?: unknown; state?: unknown; city_id?: unknown };
+  const cityId = typeof r.city_id === "string" ? r.city_id : fallbackCityId;
+  if (r.state === "approved" && typeof r.id === "string" && cityId) {
+    trigger.dispatchOrder(cityId, r.id);
+  }
 }
 
 export interface AuthenticatedActor {
@@ -151,6 +163,7 @@ export async function createOrderUseCase(
     input,
   );
   deps.outboxTrigger.triggerAfterCommand();
+  dispatchIfWaiting(result, input.city_id, deps.dispatchTrigger);
   return result;
 }
 
@@ -169,6 +182,7 @@ export async function executeOrderCommandUseCase(
     input,
   );
   deps.outboxTrigger.triggerAfterCommand();
+  dispatchIfWaiting(result, null, deps.dispatchTrigger);
   return result;
 }
 
@@ -296,6 +310,23 @@ export async function getOrderRatingUseCase(
 
 export async function deleteMyAccountUseCase(actor: AuthenticatedActor, repo: OrderRepository): Promise<unknown> {
   return repo.deleteMyAccount(actor.accessToken);
+}
+
+export async function myFinesUseCase(actor: AuthenticatedActor, repo: OrderRepository): Promise<unknown> {
+  return repo.myFines(actor.accessToken);
+}
+
+export async function courierFinesUseCase(actor: AuthenticatedActor, repo: OrderRepository): Promise<unknown> {
+  return repo.courierFines(actor.accessToken);
+}
+
+export async function collectFineUseCase(
+  actor: AuthenticatedActor,
+  orderId: string,
+  deps: Pick<OrderUseCaseDeps, "repo" | "rateLimiter">,
+): Promise<unknown> {
+  await assertRateLimit(deps.rateLimiter, actor.userId);
+  return deps.repo.collectFine(actor.accessToken, orderId);
 }
 
 export async function getAppConfigUseCase(serviceKey: string, repo: OrderRepository): Promise<unknown> {

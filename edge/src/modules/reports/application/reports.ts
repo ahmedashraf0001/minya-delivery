@@ -30,6 +30,9 @@ export interface ReportsRepository {
   updateShop(accessToken: string, shopId: string, patch: ShopPatch): Promise<unknown>;
   mergeShop(accessToken: string, shopId: string, into: string): Promise<unknown>;
   numbers(accessToken: string, period: string): Promise<unknown>;
+  fines(accessToken: string, status: string): Promise<unknown>;
+  settleFine(accessToken: string, fineId: string, status: string): Promise<unknown>;
+  blockCustomer(accessToken: string, customerId: string, blocked: boolean): Promise<unknown>;
 }
 
 export interface OrderPhotoSigner {

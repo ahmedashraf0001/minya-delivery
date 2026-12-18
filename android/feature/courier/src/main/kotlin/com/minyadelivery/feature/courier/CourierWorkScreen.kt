@@ -165,6 +165,7 @@ private fun noticeText(notice: CourierNotice): String = stringResource(
         CourierNotice.OFFLINE -> R.string.courier_notice_offline
         CourierNotice.OFFER_EXPIRED -> R.string.courier_notice_offer_expired
         CourierNotice.OFFER_TAKEN -> R.string.courier_notice_offer_taken
+        CourierNotice.PRICE_NOT_APPROVED -> R.string.courier_notice_price_not_approved
         CourierNotice.SHIFT_HAS_ORDER -> R.string.courier_notice_shift_has_order
         CourierNotice.INACTIVE -> R.string.courier_notice_inactive
         CourierNotice.RECEIPT_REQUIRED -> R.string.courier_notice_receipt_required
@@ -247,7 +248,7 @@ private fun OfferBody(offer: CourierOffer, state: CourierWorkUiState, onShopTap:
         Text(stringResource(R.string.courier_offer_dropoff, it), style = MinyaTheme.typography.bodyBold, color = colors.tealDark)
     }
     Text(
-        stringResource(R.string.courier_offer_budget, MoneyFormatter.formatEgp(offer.budgetPiastres), paymentText(offer.paymentMethod)),
+        paymentText(offer.paymentMethod),
         style = MinyaTheme.typography.secondary,
         color = colors.ink2,
     )
@@ -671,7 +672,10 @@ private fun MapContent(
                     offer != null -> Column(Modifier.fillMaxWidth().testTag("courier_offer"), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
                         OfferBody(offer, state) { mapState.overview() }
                     }
-                    order == null -> WaitingSheet(state, viewModel::endShift)
+                    order == null -> {
+                        state.fineDue?.let { FineCard(it, state.collectingFine, viewModel::collectFine, viewModel::fineLater) }
+                        WaitingSheet(state, viewModel::endShift)
+                    }
                     else -> {
                         OrderBody(order, state, viewModel)
                         if (showPicks) ShopPicks(suggestions, state.suggesting, compact = false, onShopTap = { mapState.overview() })
@@ -816,7 +820,7 @@ private fun OrderBody(order: CourierOrder, state: CourierWorkUiState, viewModel:
     }
     if (stepOf(order) == CourierStep.WaitForCustomer) {
         Text(
-            stringResource(R.string.courier_price_over, MoneyFormatter.formatEgp(order.budgetPiastres)),
+            stringResource(R.string.courier_price_needs_ok),
             style = MinyaTheme.typography.body,
             color = colors.ink2,
         )
@@ -854,12 +858,16 @@ private fun StepArea(order: CourierOrder, state: CourierWorkUiState, viewModel: 
     when (val step = stepOf(order)) {
         is CourierStep.Go -> ArriveOrGo(order, step.action, busy, state.sending == step.action, viewModel)
         CourierStep.EnterPrice -> PriceEntry(order, busy, state.sending == CourierAction.ENTER_PRICE, viewModel::enterPrice)
-        CourierStep.WaitForCustomer -> PrimaryButton(
-            text = stringResource(R.string.courier_wait_customer),
-            onClick = {},
-            enabled = false,
-            modifier = Modifier.fillMaxWidth().testTag("courier_main"),
-        )
+        CourierStep.WaitForCustomer -> if (CourierAction.APPROVE_PRICE in order.allowedActions || CourierAction.REJECT_PRICE in order.allowedActions) {
+            PhoneAnswer(order, busy, state.sending, viewModel)
+        } else {
+            PrimaryButton(
+                text = stringResource(R.string.courier_wait_customer),
+                onClick = {},
+                enabled = false,
+                modifier = Modifier.fillMaxWidth().testTag("courier_main"),
+            )
+        }
         CourierStep.Purchase -> {
             ReceiptPicker(state, viewModel)
             PrimaryButton(
@@ -878,6 +886,123 @@ private fun StepArea(order: CourierOrder, state: CourierWorkUiState, viewModel: 
             modifier = Modifier.fillMaxWidth().testTag("courier_main"),
         )
         CourierStep.Nothing -> Unit
+    }
+}
+
+/**
+ * Over the budget: the customer answers in the app or on the phone. The courier records a phone answer; a refusal
+ * ends the order, so it is asked about first. An answer in the app moves the step on by itself.
+ */
+@Composable
+private fun PhoneAnswer(order: CourierOrder, busy: Boolean, sending: CourierAction?, viewModel: CourierWorkViewModel) {
+    var refusing by rememberSaveable(order.id, order.version) { mutableStateOf(false) }
+    var approving by rememberSaveable(order.id, order.version) { mutableStateOf(false) }
+    val canApprove = CourierAction.APPROVE_PRICE in order.allowedActions
+    val canRefuse = CourierAction.REJECT_PRICE in order.allowedActions
+    if (approving) {
+        // Where the yes was given, for the office's end-of-day review.
+        Text(
+            stringResource(R.string.courier_price_approved_how),
+            style = MinyaTheme.typography.bodyBold,
+            color = MinyaTheme.colors.ink,
+            modifier = Modifier.fillMaxWidth().testTag("courier_price_approved_how"),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
+            PrimaryButton(
+                text = stringResource(R.string.courier_price_by_phone),
+                onClick = { approving = false; viewModel.customerApproved(AnswerChannel.PHONE) },
+                enabled = !busy,
+                loading = sending == CourierAction.APPROVE_PRICE,
+                modifier = Modifier.weight(1f).testTag("courier_price_by_phone"),
+            )
+            PrimaryButton(
+                text = stringResource(R.string.courier_price_by_whatsapp),
+                onClick = { approving = false; viewModel.customerApproved(AnswerChannel.WHATSAPP) },
+                enabled = !busy,
+                modifier = Modifier.weight(1f).testTag("courier_price_by_whatsapp"),
+            )
+        }
+        TextLinkButton(stringResource(R.string.courier_price_refuse_back), { approving = false }, Modifier.fillMaxWidth())
+    } else if (!refusing) {
+        Text(
+            stringResource(R.string.courier_price_phone_hint),
+            style = MinyaTheme.typography.secondary,
+            color = MinyaTheme.colors.ink2,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
+            if (canApprove) {
+                PrimaryButton(
+                    text = stringResource(R.string.courier_price_phone_yes),
+                    onClick = { approving = true },
+                    enabled = !busy,
+                    loading = sending == CourierAction.APPROVE_PRICE,
+                    modifier = Modifier.weight(1f).testTag("courier_price_phone_yes"),
+                )
+            }
+            if (canRefuse) {
+                SecondaryButton(
+                    text = stringResource(R.string.courier_price_phone_no),
+                    onClick = { refusing = true },
+                    enabled = !busy,
+                    destructive = true,
+                    modifier = Modifier.weight(1f).testTag("courier_price_phone_no"),
+                )
+            }
+        }
+    } else {
+        Text(
+            stringResource(R.string.courier_price_refuse_confirm),
+            style = MinyaTheme.typography.bodyBold,
+            color = MinyaTheme.colors.ink,
+            modifier = Modifier.fillMaxWidth().testTag("courier_price_refuse_ask"),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
+            SecondaryButton(
+                text = stringResource(R.string.courier_price_refuse_yes),
+                onClick = { refusing = false; viewModel.customerRefusedByPhone() },
+                enabled = !busy,
+                destructive = true,
+                modifier = Modifier.weight(1f).testTag("courier_price_refuse_yes"),
+            )
+            SecondaryButton(
+                text = stringResource(R.string.courier_price_refuse_back),
+                onClick = { refusing = false },
+                modifier = Modifier.weight(1f).testTag("courier_price_refuse_back"),
+            )
+        }
+    }
+}
+
+/** The customer owes a fine on the order that just ended: collect it now, or later. Never shown over an offer. */
+@Composable
+private fun FineCard(due: FineDue, collecting: Boolean, onCollected: () -> Unit, onLater: () -> Unit) {
+    val colors = MinyaTheme.colors
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(MinyaRadii.card)).background(colors.paper).padding(MinyaSpacing.s16).testTag("courier_fine"),
+        verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+    ) {
+        Text(
+            stringResource(R.string.courier_fine_title, MoneyFormatter.formatEgp(due.amountPiastres)),
+            style = MinyaTheme.typography.titleButton,
+            color = colors.ink,
+        )
+        Text(stringResource(R.string.courier_fine_body), style = MinyaTheme.typography.secondary, color = colors.ink2)
+        Row(horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
+            PrimaryButton(
+                text = stringResource(R.string.courier_fine_collected),
+                onClick = onCollected,
+                enabled = !collecting,
+                loading = collecting,
+                modifier = Modifier.weight(1f).testTag("courier_fine_collected"),
+            )
+            SecondaryButton(
+                text = stringResource(R.string.courier_fine_later),
+                onClick = onLater,
+                enabled = !collecting,
+                modifier = Modifier.weight(1f).testTag("courier_fine_later"),
+            )
+        }
     }
 }
 
@@ -939,13 +1064,6 @@ private fun PriceEntry(order: CourierOrder, busy: Boolean, sending: Boolean, onE
         modifier = Modifier.fillMaxWidth(),
         inputModifier = Modifier.testTag("courier_price_input"),
     )
-    if (piastres != null && piastres > order.budgetPiastres && !again) {
-        Text(
-            stringResource(R.string.courier_price_over, MoneyFormatter.formatEgp(order.budgetPiastres)),
-            style = MinyaTheme.typography.body,
-            color = MinyaTheme.colors.ink2,
-        )
-    }
     val button = @Composable { mod: Modifier ->
         if (again) {
             SecondaryButton(stringResource(R.string.courier_change_price), { piastres?.let(onEnter) }, mod, enabled = !busy && piastres != null)

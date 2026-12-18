@@ -75,6 +75,30 @@ describe('section answers are checked before use', () => {
     expect(timelineSchema.safeParse({ ...base, photos: [{ kind: 'selfie', url: 'https://a.b/c' }] }).success).toBe(false);
   });
 
+  it('reads the fine, the customer and an event payload when the timeline carries them', () => {
+    const base = {
+      order: {
+        id: ID, code: 'X', state: 'cancelled', request_text: 'a', purchase_place_text: null, customer_name: null,
+        customer_phone: null, courier_name: null, address: null, budget_piastres: null, delivery_fee_piastres: 2500,
+        quoted_price_piastres: null, approved_price_piastres: null, amount_due_piastres: null,
+        collected_piastres: null, payment_method: null, created_at: AT, customer_id: ID, customer_blocked: false,
+      },
+      events: [{ at: AT, action: 'reject_price', from_state: 'price_pending', to_state: 'cancelled', actor_role: 'courier',
+        actor_name: null, reason: 'price_refused', payload: { by: 'phone' } }],
+      fine: { id: ID, amount_piastres: 2500, status: 'due' },
+      shop: null,
+      photos: [],
+    };
+    const parsed = timelineSchema.parse(base);
+    expect(parsed.fine?.status).toBe('due');
+    expect(parsed.events[0]?.payload?.['by']).toBe('phone');
+    expect(parsed.order.customer_id).toBe(ID);
+    expect(timelineSchema.safeParse({ ...base, fine: { ...base.fine, status: 'waived' } }).success).toBe(false);
+    expect(timelineSchema.safeParse({ ...base, fine: { ...base.fine, amount_piastres: 0 } }).success).toBe(false);
+    // An older server sends none of it.
+    expect(timelineSchema.parse({ ...base, fine: undefined }).fine).toBeUndefined();
+  });
+
   it('checks courier stats', () => {
     const row = {
       courier_id: ID, name: 'كريم', state: 'busy', delivered: 1, avg_delivery_minutes: null, offers: 2,
@@ -146,5 +170,39 @@ describe('the client', () => {
     expect(calls[0]?.[1].body).toBe('{"confirmed":true}');
     expect(calls[1]?.[0]).toBe(`https://api.test/v1/admin/shops/${ID}/merge`);
     expect(calls[1]?.[1].method).toBe('POST');
+  });
+});
+
+describe('fines and blocking', () => {
+  const fine = { id: ID, amount_piastres: 2500, status: 'paid' };
+
+  function clientWith(body: unknown) {
+    const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }));
+    const api = createSectionsApi(createApiClient({ baseUrl: 'https://api.test', getAccessToken: async () => 't', fetch }));
+    return { api, calls: () => fetch.mock.calls as unknown as [string, RequestInit][] };
+  }
+
+  it('settles a fine with POST and the new status', async () => {
+    const { api, calls } = clientWith(fine);
+    expect((await api.settleFine(ID, 'paid')).status).toBe('paid');
+    expect(calls()[0]?.[0]).toBe(`https://api.test/v1/admin/fines/${ID}`);
+    expect(calls()[0]?.[1].method).toBe('POST');
+    expect(calls()[0]?.[1].body).toBe('{"status":"paid"}');
+  });
+
+  it('lists fines by status', async () => {
+    const { api, calls } = clientWith({
+      fines: [{ ...fine, status: 'due', order_id: ID, customer_name: 'سلمى', customer_phone: null, courier_name: null, created_at: AT }],
+    });
+    const answer = await api.getFines('due');
+    expect(answer.fines[0]?.order_id).toBe(ID);
+    expect(calls()[0]?.[0]).toBe('https://api.test/v1/admin/fines?status=due');
+  });
+
+  it('blocks and unblocks a customer', async () => {
+    const { api, calls } = clientWith({ blocked: true });
+    expect(await api.setCustomerBlocked(ID, true)).toBe(true);
+    expect(calls()[0]?.[0]).toBe(`https://api.test/v1/admin/customers/${ID}/block`);
+    expect(calls()[0]?.[1].body).toBe('{"blocked":true}');
   });
 });

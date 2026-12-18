@@ -21,8 +21,10 @@ import com.minyadelivery.core.domain.CourierLiveEvent
 import com.minyadelivery.core.domain.CourierOffer
 import com.minyadelivery.core.domain.CourierOrder
 import com.minyadelivery.core.domain.GeoPoint
+import com.minyadelivery.core.domain.FineStatus
 import com.minyadelivery.core.domain.LocationFix
 import com.minyadelivery.core.domain.OrderCommandResult
+import com.minyadelivery.core.domain.OrderFine
 import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.PaymentMethod
 import com.minyadelivery.core.domain.PaymentState
@@ -44,7 +46,8 @@ import kotlinx.coroutines.launch
  * and a ride along real streets, so the app can be run on an emulator and looked at. Started by
  * android/scripts/look.sh with APP=courier:
  *   am start -n com.minyadelivery.courier/.look.LookActivity --es scene offer
- * Scenes: waiting, offer, to_shop, at_shop, price_pending, purchased, to_customer, arrived.
+ * Scenes: waiting, offer, to_shop, at_shop, price_pending, purchased, to_customer, arrived, fine (the customer refused the
+ * price and owes a fine).
  */
 class LookActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -127,6 +130,7 @@ private class FakeServer(scene: String) : CourierApi {
     @Volatile private var version = 5
     @Volatile private var quoted: Long? = null
     @Volatile private var approved: Long? = null
+    @Volatile private var fine: OrderFine? = null
     @Volatile private var state: OrderState? = when (scene) {
         "waiting", "offer" -> null
         "to_shop" -> OrderState.ACCEPTED
@@ -135,6 +139,7 @@ private class FakeServer(scene: String) : CourierApi {
         "purchased" -> OrderState.PURCHASED.also { quoted = 11_000 }
         "to_customer" -> OrderState.ON_THE_WAY.also { quoted = 11_000 }
         "arrived" -> OrderState.ARRIVED.also { quoted = 11_000 }
+        "fine" -> OrderState.CANCELLED.also { quoted = 19_000; fine = OrderFine(2_000, FineStatus.DUE) }
         else -> null
     }
 
@@ -148,11 +153,22 @@ private class FakeServer(scene: String) : CourierApi {
         OrderState.ACCEPTED -> listOf(CourierAction.ARRIVE_AT_SOURCE)
         OrderState.AT_SOURCE -> listOf(CourierAction.ENTER_PRICE)
         OrderState.PRICE_PENDING ->
-            if ((quoted ?: 0) <= BUDGET || approved == quoted) listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED) else listOf(CourierAction.ENTER_PRICE)
+            if (approved == quoted) {
+                listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED)
+            } else {
+                listOf(CourierAction.ENTER_PRICE, CourierAction.APPROVE_PRICE, CourierAction.REJECT_PRICE)
+            }
         OrderState.PURCHASED -> listOf(CourierAction.START_DELIVERY)
         OrderState.ON_THE_WAY -> listOf(CourierAction.ARRIVE_AT_CUSTOMER)
         OrderState.ARRIVED -> listOf(CourierAction.MARK_DELIVERED)
         else -> emptyList()
+    }
+
+    override suspend fun collectFine(orderId: String): Result<Unit> {
+        delay(400)
+        fine = null
+        state = null
+        return Result.success(Unit)
     }
 
     override suspend fun startShift() = Result.success(Unit)
@@ -180,7 +196,7 @@ private class FakeServer(scene: String) : CourierApi {
                 purchasePoint = shop, budgetPiastres = BUDGET, deliveryFeePiastres = 2_000, quotedPricePiastres = quoted,
                 approvedPricePiastres = approved, paymentMethod = PaymentMethod.CASH, paymentState = PaymentState.UNPAID,
                 amountDuePiastres = if (it.ordinal >= OrderState.PURCHASED.ordinal) (price ?: 0) + 2_000 else null,
-                collectedPiastres = null, allowedActions = allowed(),
+                collectedPiastres = null, allowedActions = allowed(), fine = fine,
             )
         }
         return Result.success(CourierCurrent(offer, order))
@@ -207,6 +223,8 @@ private class FakeServer(scene: String) : CourierApi {
             CourierAction.START_DELIVERY -> state = OrderState.ON_THE_WAY
             CourierAction.ARRIVE_AT_CUSTOMER -> state = OrderState.ARRIVED
             CourierAction.MARK_DELIVERED -> state = null
+            CourierAction.APPROVE_PRICE -> approved = quoted
+            CourierAction.REJECT_PRICE -> { state = OrderState.CANCELLED; fine = OrderFine(2_000, FineStatus.DUE) }
         }
         version += 1
         return Result.success(

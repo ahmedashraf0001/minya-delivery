@@ -74,6 +74,7 @@ class OrderDetailViewModelTest {
         allowedActions: List<String> = listOf("cancel"),
         needsClarification: Boolean = false,
         question: String? = null,
+        extra: String = "",
     ): String {
         val actionsJson = allowedActions.joinToString(",") { "\"$it\"" }
         val qJson = if (question != null) "\"$question\"" else "null"
@@ -91,7 +92,7 @@ class OrderDetailViewModelTest {
             "amount_due_piastres":null,"collected_piastres":null,
             "courier_name":"كريم","courier_phone":null,
             "allowed_actions":[$actionsJson],"photos":[],
-            "created_at":"2026-12-11T10:00:00Z","updated_at":"2026-12-11T10:05:00Z"
+            "created_at":"2026-12-11T10:00:00Z","updated_at":"2026-12-11T10:05:00Z"$extra
         }"""
     }
 
@@ -245,5 +246,59 @@ class OrderDetailViewModelTest {
 
         assertEquals(6, vm.uiState.value.order?.version)
         assertEquals(OrderState.PURCHASED, vm.uiState.value.order?.state)
+    }
+
+    @Test
+    fun refusingThePriceAsksFirstThenSendsRejectPrice() = runTest(testDispatcher) {
+        val actions = listOf("approve_price", "reject_price", "cancel")
+        enqueue(200, orderJson("price_pending", 4, actions, extra = ""","cancel_costs_fee":true"""))
+        enqueue(200, commandDone)
+        enqueue(200, orderJson("cancelled", 5, emptyList(), extra = ""","fine":{"amount_piastres":2500,"status":"due"}"""))
+
+        val vm = OrderDetailViewModel(orderId = "o1", orderApi = orderApi)
+        vm.refreshNow()
+        advanceUntilIdle()
+        assertEquals(true, vm.uiState.value.order?.cancelCostsFee)
+
+        vm.onRequestRejectPrice()
+        assertEquals(true, vm.uiState.value.showRejectPriceDialog)
+        vm.onDismissRejectPrice()
+        assertEquals(false, vm.uiState.value.showRejectPriceDialog)
+        assertEquals(1, server.requestCount)
+
+        vm.onRequestRejectPrice()
+        vm.onConfirmRejectPrice()
+        advanceUntilIdle()
+
+        server.takeRequest()
+        val command = server.takeRequest()
+        assertEquals("/v1/orders/o1/commands", command.target)
+        assertEquals(true, command.body?.utf8()?.contains("\"action\":\"reject_price\""))
+        assertEquals(false, vm.uiState.value.showRejectPriceDialog)
+        assertEquals(OrderState.CANCELLED, vm.uiState.value.order?.state)
+        assertEquals(2500L, vm.uiState.value.order?.fine?.amountPiastres)
+    }
+
+    @Test
+    fun rejectPriceIsNotOfferedWhenTheServerDoesNotAllowIt() = runTest(testDispatcher) {
+        enqueue(200, orderJson("price_pending", 4, listOf("approve_price", "cancel")))
+        val vm = OrderDetailViewModel(orderId = "o1", orderApi = orderApi)
+        vm.refreshNow()
+        advanceUntilIdle()
+        vm.onRequestRejectPrice()
+        vm.onConfirmRejectPrice()
+        advanceUntilIdle()
+        assertEquals(false, vm.uiState.value.showRejectPriceDialog)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun anOrderNoCourierTookSaysWhy() = runTest(testDispatcher) {
+        enqueue(200, orderJson("unavailable", 3, emptyList(), extra = ""","reason":"no_courier""""))
+        val vm = OrderDetailViewModel(orderId = "o1", orderApi = orderApi)
+        vm.refreshNow()
+        advanceUntilIdle()
+        assertEquals(OrderState.UNAVAILABLE, vm.uiState.value.order?.state)
+        assertEquals(com.minyadelivery.core.domain.REASON_NO_COURIER, vm.uiState.value.order?.reason)
     }
 }

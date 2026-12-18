@@ -12,6 +12,7 @@ import com.minyadelivery.core.domain.OrderDraftStore
 import com.minyadelivery.core.domain.ServiceAreaCheck
 import com.minyadelivery.core.domain.ServiceInfo
 import com.minyadelivery.core.map.BundledMapStyle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +48,8 @@ data class DeliveryAddressUiState(
     val moveRequestKey: Int = 0,
     val areaCheck: AreaCheckUiState = AreaCheckUiState.Idle,
     val streetInput: String = "",
+    /** The street is shown as a filled line until the customer asks to edit it. */
+    val streetEditing: Boolean = false,
     val landmarkInput: String = "",
     val isSaving: Boolean = false,
     val saveError: Throwable? = null,
@@ -64,6 +67,8 @@ class DeliveryAddressViewModel(
     private val orderApi: OrderApi,
     private val draftStore: OrderDraftStore,
     startInAddMode: Boolean = false,
+    /** The street name at a point (the phone's geocoder); null when it has none. */
+    private val streetAt: suspend (GeoPoint) -> String? = { null },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -78,6 +83,8 @@ class DeliveryAddressViewModel(
     private var streetAutoFilled = false
     private var landmarkAutoFilled = false
     private var pendingAutoFillFallback = false
+    /** The phone's location came with its own street for the current point: the pin need not look it up. */
+    private var locationGaveStreet = false
 
     init {
         loadAddressesAndService()
@@ -119,10 +126,12 @@ class DeliveryAddressViewModel(
         streetAutoFilled = false
         landmarkAutoFilled = false
         pendingAutoFillFallback = false
+        locationGaveStreet = false
         _uiState.update {
             it.copy(
                 mode = AddressScreenMode.ADD_NEW,
                 streetInput = "",
+                streetEditing = false,
                 landmarkInput = "",
                 saveError = null,
                 locationNotice = null,
@@ -148,8 +157,14 @@ class DeliveryAddressViewModel(
             return
         }
         pendingAutoFillFallback = false
+        if (!samePoint) locationGaveStreet = false
         _uiState.update { it.copy(pickedPoint = point, saveError = null) }
         checkArea(point)
+    }
+
+    /** «عدّل»: the filled street becomes a field. */
+    fun onEditStreet() {
+        _uiState.update { it.copy(streetEditing = true) }
     }
 
     fun onLocationPermissionDenied() {
@@ -178,6 +193,7 @@ class DeliveryAddressViewModel(
         val cleanStreet = street?.trim()?.take(MoneyFormatter.MAX_ADDRESS_FIELD_LENGTH)?.takeIf { it.isNotEmpty() }
         val cleanLandmark = landmark?.trim()?.take(MoneyFormatter.MAX_ADDRESS_FIELD_LENGTH)?.takeIf { it.isNotEmpty() }
         pendingAutoFillFallback = cleanStreet == null
+        locationGaveStreet = cleanStreet != null
 
         _uiState.update { state ->
             val nextStreet = if (cleanStreet != null && (state.streetInput.isBlank() || streetAutoFilled)) {
@@ -281,19 +297,34 @@ class DeliveryAddressViewModel(
 
                         ServiceAreaCheck.Outside -> AreaCheckUiState.Outside
                     }
+                    // The pin fills the street (geocoder, else the zone's name) unless the customer typed one.
+                    val current = _uiState.value
+                    val fill = mapped is AreaCheckUiState.Inside &&
+                        (pendingAutoFillFallback || !locationGaveStreet) &&
+                        (current.streetInput.isBlank() || streetAutoFilled)
+                    val filled = if (fill && mapped is AreaCheckUiState.Inside) {
+                        val named = try {
+                            streetAt(point)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }?.trim()?.takeIf { it.isNotEmpty() }
+                        // The zone's name only stands in after the phone's own location had no street.
+                        (named ?: mapped.zoneName.trim().takeIf { pendingAutoFillFallback })?.take(MoneyFormatter.MAX_ADDRESS_FIELD_LENGTH)
+                    } else {
+                        null
+                    }
                     _uiState.update { state ->
-                        val fallbackStreet = if (
-                            mapped is AreaCheckUiState.Inside &&
-                            pendingAutoFillFallback &&
-                            (state.streetInput.isBlank() || streetAutoFilled)
-                        ) {
+                        val stillAuto = state.streetInput.isBlank() || streetAutoFilled
+                        val street = if (filled != null && stillAuto) {
                             streetAutoFilled = true
                             pendingAutoFillFallback = false
-                            mapped.zoneName.trim().take(MoneyFormatter.MAX_ADDRESS_FIELD_LENGTH)
+                            filled
                         } else {
                             state.streetInput
                         }
-                        state.copy(areaCheck = mapped, streetInput = fallbackStreet)
+                        state.copy(areaCheck = mapped, streetInput = street)
                     }
                 },
                 onFailure = { err ->

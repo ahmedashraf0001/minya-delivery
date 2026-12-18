@@ -9,10 +9,11 @@ Contract between the Worker and the customer app. Sign-in, errors, correlation i
 | `GET /v1/addresses` | | `{"addresses":[{"id","street","landmark","point","zone_name","delivery_fee_piastres"}]}`, last used first, at most 20. Outside every active zone: `zone_name` and `delivery_fee_piastres` are null. |
 | `POST /v1/addresses` | exists | unchanged |
 | `POST /v1/uploads` | `{"idempotency_key","content_type","size_bytes"}` | `{"order_id","path","upload_url","expires_at"}` |
-| `POST /v1/orders` | exists | unchanged |
+| `POST /v1/orders` | exists | in a city with `auto_dispatch` the answer is already `approved` (version 2), see `docs/AUTO_DISPATCH.md`. A customer the office blocked: 422 `guard_failed:blocked`. |
 | `GET /v1/orders` | exists | unchanged |
-| `GET /v1/orders/:id` | exists | adds `address_point`, `purchase_point` (null when not given) and `photos`: `[{"kind","url","expires_at"}]`, kind `request`, `price` or `receipt`, for the customer's own order |
-| `POST /v1/orders/:id/commands` | exists | `answer_clarification`, `approve_price`, `cancel` |
+| `GET /v1/orders/:id` | exists | adds `address_point`, `purchase_point` (null when not given) and `photos`: `[{"kind","url","expires_at"}]`, kind `request`, `price` or `receipt`, for the customer's own order. Also `cancel_costs_fee` (true when a cancel or a refused price now would make a fine), `fine` (`null` or `{"amount_piastres","status"}`) and `reason` (the reason written with the latest change, e.g. `no_courier` after the system gave up, `price_refused`). |
+| `POST /v1/orders/:id/commands` | exists | `answer_clarification`, `approve_price`, `reject_price` (cancels, reason `price_refused`), `cancel` |
+| `GET /v1/me/fines` | | `{"due":[{"order_id","amount_piastres","created_at"}]}`: the customer's fines still due. A due fine does not stop new orders; the office decides. |
 | `POST /v1/realtime/ticket` | exists, `{"orderId"}` | unchanged |
 | `GET /v1/app` | no sign-in | `{"min_customer_version","min_courier_version","open_now","opens_at","open_minute","close_minute"}`. Hours are minutes from midnight in Cairo; null hours mean always open. Read with the service key, limited per address. |
 | `POST /v1/orders/:id/rating` | `{"stars":1..5,"tags":["fast","polite","fair_price","problem"]}` | once per delivered order of the customer; again: 422 `guard_failed:already_rated`, before delivery: 422 `guard_failed:not_delivered` |

@@ -3,6 +3,9 @@ package com.minyadelivery.feature.order
 import android.content.res.Resources
 import com.minyadelivery.core.designsystem.components.StateBadgeTone
 import com.minyadelivery.core.domain.ApiError
+import com.minyadelivery.core.domain.MoneyFormatter
+import com.minyadelivery.core.domain.REASON_NO_COURIER
+import com.minyadelivery.core.domain.REASON_PRICE_REFUSED
 import com.minyadelivery.core.domain.OrderAction
 import com.minyadelivery.core.domain.OrderDetail
 import com.minyadelivery.core.domain.OrderState
@@ -27,7 +30,8 @@ data class OrderStatePresentation(
 
 object OrderCopy {
 
-    fun mapApiError(res: Resources, error: Throwable, moneyMoved: Boolean = false): ArabicErrorMessage {
+    /** [finePiastres]: what the customer owes, for a send refused over an unpaid fine (GET /v1/me/fines). */
+    fun mapApiError(res: Resources, error: Throwable, moneyMoved: Boolean = false, finePiastres: Long? = null): ArabicErrorMessage {
         val moneyNote = if (moneyMoved) {
             res.getString(R.string.order_err_money_moved)
         } else {
@@ -69,6 +73,18 @@ object OrderCopy {
                 -> ArabicErrorMessage(
                     title = res.getString(R.string.order_err_budget_exceeds_title),
                     body = res.getString(R.string.order_err_budget_exceeds_body, moneyNote),
+                )
+
+                "fine_unpaid" -> ArabicErrorMessage(
+                    title = finePiastres?.takeIf { it > 0L }
+                        ?.let { res.getString(R.string.order_err_fine_unpaid_amount_title, MoneyFormatter.formatEgp(it)) }
+                        ?: res.getString(R.string.order_err_fine_unpaid_title),
+                    body = res.getString(R.string.order_err_fine_unpaid_body, moneyNote),
+                )
+
+                "blocked" -> ArabicErrorMessage(
+                    title = res.getString(R.string.order_err_blocked_title),
+                    body = res.getString(R.string.order_err_blocked_body, moneyNote),
                 )
 
                 "payment_method_disabled" -> ArabicErrorMessage(
@@ -115,10 +131,19 @@ object OrderCopy {
         PaymentMethod.INSTAPAY -> res.getString(R.string.order_payment_instapay)
     }
 
-    fun cancelMoneyNotice(res: Resources, paymentState: PaymentState): String = when {
-        paymentState.hasMoneyMoved -> res.getString(R.string.order_cancel_notice_refund)
-        else -> res.getString(R.string.order_cancel_notice_no_charge)
+    /** [tripFeePiastres]: set when cancelling now makes a fine (the order's cancel_costs_fee). */
+    fun cancelMoneyNotice(res: Resources, paymentState: PaymentState, tripFeePiastres: Long? = null): String {
+        val fee = tripFeePiastres?.let { res.getString(R.string.order_cancel_notice_fee, MoneyFormatter.formatEgp(it)) }
+        return when {
+            paymentState.hasMoneyMoved -> listOfNotNull(res.getString(R.string.order_cancel_notice_refund), fee).joinToString(" ")
+            fee != null -> fee
+            else -> res.getString(R.string.order_cancel_notice_no_charge)
+        }
     }
+
+    /** What the cancel or refusal confirm says: the trip fee when it would be due, else nothing to pay. */
+    fun cancelMoneyNotice(res: Resources, order: OrderDetail): String =
+        cancelMoneyNotice(res, order.paymentState, order.deliveryFeePiastres.takeIf { order.cancelCostsFee })
 
     fun statePresentation(
         res: Resources,
@@ -127,6 +152,7 @@ object OrderCopy {
         allowedActions: List<OrderAction>,
         courierName: String?,
         paymentState: PaymentState,
+        reason: String? = null,
     ): OrderStatePresentation = when (state) {
         OrderState.SUBMITTED -> OrderStatePresentation(
             badge = res.getString(R.string.order_state_review_badge),
@@ -229,7 +255,9 @@ object OrderCopy {
 
         OrderState.UNAVAILABLE -> OrderStatePresentation(
             badge = res.getString(R.string.order_state_unavailable_badge),
-            title = res.getString(R.string.order_state_unavailable_title),
+            title = res.getString(
+                if (reason == REASON_NO_COURIER) R.string.order_state_no_courier_title else R.string.order_state_unavailable_title,
+            ),
             subtitle = if (paymentState.hasMoneyMoved) {
                 res.getString(R.string.order_state_refund_subtitle)
             } else {
@@ -240,7 +268,9 @@ object OrderCopy {
 
         OrderState.CANCELLED -> OrderStatePresentation(
             badge = res.getString(R.string.order_state_cancelled_badge),
-            title = res.getString(R.string.order_state_cancelled_title),
+            title = res.getString(
+                if (reason == REASON_PRICE_REFUSED) R.string.order_state_price_refused_title else R.string.order_state_cancelled_title,
+            ),
             subtitle = if (paymentState.hasMoneyMoved) {
                 res.getString(R.string.order_state_refund_subtitle)
             } else {
@@ -291,6 +321,7 @@ object OrderCopy {
         allowedActions = order.allowedActions,
         courierName = order.courierName,
         paymentState = order.paymentState,
+        reason = order.reason,
     )
 
     fun statePresentation(res: Resources, order: OrderSummary): OrderStatePresentation = statePresentation(

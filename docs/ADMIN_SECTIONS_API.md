@@ -34,15 +34,16 @@ Query: `period` (default `today`), `state` = `all` (default) | `delivered` | `ca
 
 ```json
 {
-  "order": {"id", "code", "state", "request_text", "purchase_place_text", "customer_name", "customer_phone",
-            "courier_name", "address", "budget_piastres", "delivery_fee_piastres", "quoted_price_piastres",
-            "approved_price_piastres", "amount_due_piastres", "collected_piastres", "payment_method", "created_at"},
-  "events": [{"at", "action", "from_state", "to_state", "actor_role", "actor_name", "reason"}],
+  "order": {"id", "code", "state", "request_text", "purchase_place_text", "customer_id", "customer_name",
+            "customer_phone", "customer_blocked", "courier_name", "address", "budget_piastres", "delivery_fee_piastres",
+            "quoted_price_piastres", "approved_price_piastres", "amount_due_piastres", "collected_piastres",
+            "payment_method", "created_at", "fine": null | {"id", "amount_piastres", "status"}},
+  "events": [{"at", "action", "from_state", "to_state", "actor_role", "actor_name", "reason", "payload"}],
   "shop": {"id", "name"} ,
   "photos": [{"kind": "request" | "price" | "receipt", "url": "signed link, 1 hour"}]
 }
 ```
-- `events` oldest first. `shop` is where the courier said they bought, or null. `address` is street and landmark in one line.
+- `events` oldest first. `payload` is what the command carried, e.g. `{"by":"phone"}` when the courier recorded the customer's answer to the price. System steps (`auto_approve`, `offer`, `expire_offer`, `give_up`) have `actor_role` `system` and no name. `shop` is where the courier said they bought, or null. `address` is street and landmark in one line.
 - Another city's order or an unknown id: 404.
 
 ## GET /v1/admin/couriers/stats
@@ -122,3 +123,21 @@ Query: `period` = `week` (default) | `month` | `quarter`.
 - Moving a shop sets `point` and `origin_point` and leaves `source` as it was. Purchases within 200 m of the new origin may still nudge a shop that is not `person`; the dashboard should not rely on a moved shop staying put.
 - The database function returns photo storage paths; the Worker swaps each for a signed link (1 hour) and leaves out a photo whose file is gone.
 - CORS preflight now allows `PATCH`.
+
+## GET /v1/admin/fines
+
+`?status=due` (default), `paid`, `forgiven` or `all`; anything else 400 `invalid_payload:status`.
+
+```json
+{"fines": [{"id", "order_id", "customer_id", "customer_name", "customer_phone", "customer_blocked", "courier_name",
+            "amount_piastres", "status", "created_at", "settled_at", "settled_role"}]}
+```
+Newest first, the admin's city only. `settled_role` is `courier` (collected) or `admin`.
+
+## POST /v1/admin/fines/:id
+
+`{"status":"paid"|"forgiven"}` → the fine as listed above. Only a `due` fine: else 422 `guard_failed:fine_not_due`. Another city's fine or an unknown id: 404. A bad body: 400 `invalid_payload:status`.
+
+## POST /v1/admin/customers/:id/block
+
+`{"blocked":true|false}` → `{"blocked":...}`. A blocked customer's `POST /v1/orders` is 422 `guard_failed:blocked`. The customer must belong to the admin's city (their profile's city, or any order there): else 404. A bad body: 400 `invalid_payload:blocked`.

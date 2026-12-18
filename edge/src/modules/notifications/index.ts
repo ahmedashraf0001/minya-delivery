@@ -1,10 +1,10 @@
 import type { Env } from "../../env.js";
 import { SupabaseOrderPhotoStorage } from "../orders/index.js";
-import { CityHubEventPublisher } from "./adapters/city-hub-publisher.js";
+import { CityHubEventPublisher, handOrdersToHub } from "./adapters/city-hub-publisher.js";
 import { FcmPushSender } from "./adapters/fcm-push-sender.js";
 import { NoopPushSender } from "./adapters/noop-push-sender.js";
 import { PostgrestOutboxStore } from "./adapters/postgrest-outbox-store.js";
-import type { OrphanPhotoCleaner, PushSender } from "./application/ports.js";
+import type { AutoDispatchFeed, OrphanPhotoCleaner, PushSender } from "./application/ports.js";
 import {
   createCoalescedRelayRunner,
   relayOutboxUseCase,
@@ -17,6 +17,7 @@ export { FcmPushSender, type FcmConfig } from "./adapters/fcm-push-sender.js";
 export { NoopPushSender } from "./adapters/noop-push-sender.js";
 export { PostgrestOutboxStore } from "./adapters/postgrest-outbox-store.js";
 export type {
+  AutoDispatchFeed,
   DeviceTokenRecord,
   DeviceTokenStore,
   NotificationRow,
@@ -25,6 +26,7 @@ export type {
   OutboxDispatch,
   OutboxRow,
   OutboxStore,
+  PendingAutoOrder,
   PushMessage,
   PushSendResult,
   PushSender,
@@ -74,6 +76,10 @@ function buildRelayDeps(env: Env) {
       return photoStorage.deleteObjects(paths);
     },
   };
+  const autoDispatch: AutoDispatchFeed = {
+    pendingAutoOrders: () => store.pendingAutoOrders(),
+    handToHub: (cityId, orderIds) => handOrdersToHub(env.CITY_HUB, cityId, orderIds),
+  };
   return {
     store,
     publisher,
@@ -81,6 +87,7 @@ function buildRelayDeps(env: Env) {
     deviceTokenStore: store,
     notificationStore: store,
     orphanPhotoCleaner,
+    autoDispatch,
   };
 }
 
@@ -99,6 +106,7 @@ export async function runOutboxRelayForEnv(env: Env): Promise<RelaySummary> {
 
 export async function runScheduledForEnv(env: Env): Promise<{
   expiredOffers: number;
+  handedToHubs: number;
   prunedDeviceTokens: number;
   prunedOrphanPhotos: number;
   relay: RelaySummary;

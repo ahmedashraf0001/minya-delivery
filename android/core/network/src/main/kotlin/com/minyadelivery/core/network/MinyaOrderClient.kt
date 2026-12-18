@@ -12,6 +12,9 @@ import com.minyadelivery.core.domain.CreateOrderRequest
 import com.minyadelivery.core.domain.CreatedAddress
 import com.minyadelivery.core.domain.CreatedOrder
 import com.minyadelivery.core.domain.CustomerAddress
+import com.minyadelivery.core.domain.DueFine
+import com.minyadelivery.core.domain.FineStatus
+import com.minyadelivery.core.domain.OrderFine
 import com.minyadelivery.core.domain.GeoPoint
 import com.minyadelivery.core.domain.OrderAction
 import com.minyadelivery.core.domain.OrderApi
@@ -179,6 +182,27 @@ private data class OrderPhotoDto(
 )
 
 @Serializable
+internal data class FineDto(
+    @SerialName("amount_piastres") val amountPiastres: Long,
+    val status: String,
+)
+
+/** A fine with a status this app does not know is left out rather than guessed. */
+internal fun FineDto.toDomain(): OrderFine? = FineStatus.fromWire(status)?.let { OrderFine(amountPiastres, it) }
+
+@Serializable
+internal data class DueFineDto(
+    @SerialName("order_id") val orderId: String,
+    @SerialName("amount_piastres") val amountPiastres: Long,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+internal data class DueFinesDto(val due: List<DueFineDto> = emptyList())
+
+internal fun DueFinesDto.toDomain(): List<DueFine> = due.map { DueFine(it.orderId, it.amountPiastres, it.createdAt) }
+
+@Serializable
 private data class OrderSummaryDto(
     val id: String,
     @SerialName("city_id") val cityId: String,
@@ -239,6 +263,9 @@ private data class OrderDetailDto(
     val photos: List<OrderPhotoDto> = emptyList(),
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
+    @SerialName("cancel_costs_fee") val cancelCostsFee: Boolean = false,
+    val fine: FineDto? = null,
+    val reason: String? = null,
 )
 
 @Serializable
@@ -299,6 +326,11 @@ class MinyaOrderClient(
             decodeOrFail<RatingResponseDto>(body).rating?.let { dto ->
                 OrderRating(dto.stars, dto.tags.mapNotNull(RatingTag::fromWire).toSet())
             }
+        }
+
+    override suspend fun myFines(): Result<List<DueFine>> =
+        apiClient.get("/v1/me/fines").mapCatching { body ->
+            decodeOrFail<DueFinesDto>(body).toDomain()
         }
 
     override suspend fun deleteAccount(): Result<Unit> = apiClient.delete("/v1/me").map { }
@@ -577,6 +609,9 @@ class MinyaOrderClient(
                 photos = dto.photos.map { OrderPhoto(url = it.url, expiresAt = it.expiresAt) },
                 createdAt = dto.createdAt,
                 updatedAt = dto.updatedAt,
+                cancelCostsFee = dto.cancelCostsFee,
+                fine = dto.fine?.toDomain(),
+                reason = dto.reason?.takeIf { it.isNotBlank() },
             )
         }
 

@@ -8,11 +8,11 @@ SELECT has_extension('extensions', 'postgis', 'postgis installed in extensions s
 SELECT has_table('app', 'orders', 'app.orders exists');
 SELECT has_table('app', 'order_transitions', 'app.order_transitions exists');
 
--- Exact row count of app.order_transitions matching docs/ORDER_STATES.md (39 transitions + 4 state-keeping = 43)
+-- Exact row count of app.order_transitions matching docs/ORDER_STATES.md (43 office rows + 6 automatic dispatch and price answer = 49)
 SELECT is(
   (SELECT count(*)::int FROM app.order_transitions),
-  43,
-  'app.order_transitions has all 43 expanded rows from docs/ORDER_STATES.md'
+  49,
+  'app.order_transitions has all 49 expanded rows from docs/ORDER_STATES.md'
 );
 
 -- RLS enabled and forced on EVERY table in app

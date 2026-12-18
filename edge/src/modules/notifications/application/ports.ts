@@ -59,3 +59,15 @@ export interface PushSender {
 export interface OrphanPhotoCleaner {
   cleanupOrphanPhotos(): Promise<number>;
 }
+
+/** An automatic order waiting for a courier. */
+export interface PendingAutoOrder {
+  orderId: string;
+  cityId: string;
+}
+
+/** The minute job hands waiting automatic orders back to their city's hub, so a restarted hub forgets nothing. */
+export interface AutoDispatchFeed {
+  pendingAutoOrders(): Promise<PendingAutoOrder[]>;
+  handToHub(cityId: string, orderIds: string[]): Promise<void>;
+}

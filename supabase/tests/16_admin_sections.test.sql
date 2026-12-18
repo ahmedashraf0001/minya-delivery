@@ -1,6 +1,9 @@
 BEGIN;
 SELECT plan(90);
 
+-- Orders here go through the office; the automatic path is tested in 17_auto_dispatch.
+UPDATE app.settings SET auto_dispatch = false;
+
 CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -324,7 +327,8 @@ SELECT is(
 SELECT is(api.admin_order_timeline(pg_temp.id('tl'))->'events'->1->>'actor_name', 'Dev Admin 1', 'with who did it');
 SELECT is(api.admin_order_timeline(pg_temp.id('tl'))->'events'->0->>'actor_role', 'customer', 'and in what role');
 SELECT is(
-  (api.admin_order_timeline(pg_temp.id('tl'))->'order') - 'created_at',
+  -- customer_id, customer_blocked and fine came with automatic dispatch and are checked in 17_auto_dispatch.
+  (api.admin_order_timeline(pg_temp.id('tl'))->'order') - ARRAY['created_at', 'customer_id', 'customer_blocked', 'fine'],
   jsonb_build_object(
     'id', pg_temp.id('tl'), 'code', upper(left(pg_temp.id('tl')::text, 8)), 'state', 'at_source',
     'request_text', 'عيش وجبنة', 'purchase_place_text', NULL, 'customer_name', 'Dev Customer 2',

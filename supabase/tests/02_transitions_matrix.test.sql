@@ -1,6 +1,9 @@
 BEGIN;
 SELECT plan(56);
 
+-- These checks drive every order through the office; the automatic path has its own rows below and its own file.
+UPDATE app.settings SET auto_dispatch = false;
+
 -- Helpers local to this transaction (pg_temp) to impersonate roles via SET LOCAL ROLE + JWT claims.
 CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
 RETURNS void
@@ -21,7 +24,7 @@ BEGIN
 END;
 $$;
 
--- Literal list of all 43 expected transitions from docs/ORDER_STATES.md (independent of app.order_transitions).
+-- Literal list of all 49 expected transitions from docs/ORDER_STATES.md (independent of app.order_transitions).
 CREATE TEMP TABLE pg_temp.expected_transitions (
   from_state text NOT NULL,
   action text NOT NULL,
@@ -77,13 +80,20 @@ INSERT INTO pg_temp.expected_transitions (from_state, action, to_state, actor_ro
   ('in_review',     'ask_clarification',    'in_review',     'admin',    false),
   ('in_review',     'answer_clarification', 'in_review',     'customer', false),
   ('price_pending', 'enter_price',          'price_pending', 'courier',  false),
-  ('price_pending', 'approve_price',        'price_pending', 'customer', false);
+  ('price_pending', 'approve_price',        'price_pending', 'customer', false),
+  -- Automatic dispatch and the price answer (6 rows)
+  ('submitted',     'auto_approve',         'approved',      'system',   false),
+  ('approved',      'offer',                'offered',       'system',   false),
+  ('approved',      'give_up',              'unavailable',   'system',   true),
+  ('price_pending', 'reject_price',         'cancelled',     'customer', false),
+  ('price_pending', 'approve_price',        'price_pending', 'courier',  false),
+  ('price_pending', 'reject_price',         'cancelled',     'courier',  false);
 
 -- Two-way comparison between literal expected_transitions and app.order_transitions
 SELECT is(
   (SELECT count(*)::int FROM pg_temp.expected_transitions),
-  43,
-  'B3: literal expected_transitions contains all 43 rows from docs/ORDER_STATES.md'
+  49,
+  'B3: literal expected_transitions contains all 49 rows from docs/ORDER_STATES.md'
 );
 
 SELECT is(
@@ -219,8 +229,10 @@ BEGIN
     RETURN QUERY SELECT v_oid, v_ver; RETURN;
   END IF;
 
-  -- purchased
+  -- purchased: the customer agreed to the price on the phone first
   PERFORM pg_temp.act_as(p_courier_id);
+  v_res := api.order_command(v_oid, 'approve_price', v_ver, gen_random_uuid(), '{"by":"phone"}'::jsonb);
+  v_ver := (v_res->>'version')::int;
   v_res := api.order_command(
     v_oid, 'mark_purchased', v_ver, gen_random_uuid(),
     jsonb_build_object('receipt_attachment_path', 'orders/' || v_oid::text || '/r1.jpg')
@@ -317,6 +329,48 @@ BEGIN
         IF (v_res->>'state') <> v_t.to_state THEN
           RAISE EXCEPTION 'Expected state % got %', v_t.to_state, v_res->>'state';
         END IF;
+      ELSIF v_t.actor_role = 'system' AND v_t.action IN ('auto_approve', 'offer', 'give_up') THEN
+        -- The automatic path: a customer's order in a city that dispatches by itself.
+        UPDATE app.settings SET auto_dispatch = true WHERE city_id = v_city_id;
+        PERFORM pg_temp.act_as(v_cust_id);
+        v_res := api.create_order(gen_random_uuid(), v_city_id, v_addr_id, 'Allowed auto order', 10000, 'cash');
+        PERFORM pg_temp.reset_actor();
+        UPDATE app.settings SET auto_dispatch = false WHERE city_id = v_city_id;
+        IF v_t.action = 'auto_approve' THEN
+          IF (v_res->>'state') <> 'approved' OR (v_res->>'version')::int <> 2 THEN
+            RAISE EXCEPTION 'auto_approve failed: state=% version=%', v_res->>'state', v_res->>'version';
+          END IF;
+        ELSIF v_t.action = 'offer' THEN
+          UPDATE app.settings SET auto_dispatch = true WHERE city_id = v_city_id;
+          EXECUTE 'SET LOCAL ROLE service_role';
+          v_res := app.system_offer((v_res->>'id')::uuid, v_cour_id);
+          EXECUTE 'RESET ROLE';
+          IF (v_res->>'state') <> 'offered' THEN
+            RAISE EXCEPTION 'system offer failed: state=%', v_res->>'state';
+          END IF;
+        ELSE
+          BEGIN
+            PERFORM app.apply_order_action((v_res->>'id')::uuid, NULL, 'system', 'give_up', '{}'::jsonb);
+            RAISE EXCEPTION 'Expected guard_failed:reason_required for give_up';
+          EXCEPTION WHEN OTHERS THEN
+            IF SQLSTATE = 'PT422' AND SQLERRM = 'guard_failed:reason_required' THEN
+              v_reason_ok := v_reason_ok + 1;
+            ELSE
+              RAISE;
+            END IF;
+          END;
+          UPDATE app.settings SET auto_dispatch = true WHERE city_id = v_city_id;
+          UPDATE app.order_events SET created_at = now() - interval '11 minutes'
+          WHERE order_id = (v_res->>'id')::uuid;
+          EXECUTE 'SET LOCAL ROLE service_role';
+          IF NOT app.system_give_up((v_res->>'id')::uuid) THEN
+            RAISE EXCEPTION 'give_up did not happen';
+          END IF;
+          EXECUTE 'RESET ROLE';
+          IF (SELECT state FROM app.orders WHERE id = (v_res->>'id')::uuid) <> 'unavailable' THEN
+            RAISE EXCEPTION 'give_up failed';
+          END IF;
+        END IF;
       ELSIF v_t.actor_role = 'system' AND v_t.action = 'expire_offer' THEN
         SELECT * INTO v_o FROM pg_temp.make_order_in_state('offered', v_cour_id);
         EXECUTE 'SET LOCAL ROLE service_role';
@@ -327,6 +381,13 @@ BEGIN
         END IF;
       ELSE
         SELECT * INTO v_o FROM pg_temp.make_order_in_state(v_t.from_state, v_cour_id);
+
+        IF v_t.action = 'mark_purchased' THEN
+          PERFORM pg_temp.act_as(v_cour_id);
+          v_res := api.order_command(v_o.order_id, 'approve_price', v_o.current_version, gen_random_uuid(), '{"by":"phone"}'::jsonb);
+          v_o.current_version := (v_res->>'version')::int;
+          PERFORM pg_temp.reset_actor();
+        END IF;
 
         IF v_t.action = 'answer_clarification' THEN
           PERFORM pg_temp.act_as(v_admin_id);
@@ -368,7 +429,9 @@ BEGIN
           WHEN 'mark_delivered'       THEN '{"collected_piastres": 10500}'::jsonb
           WHEN 'ask_clarification'    THEN '{"question": "Clarify size?"}'::jsonb
           WHEN 'answer_clarification' THEN '{"answer": "Large"}'::jsonb
-          ELSE CASE WHEN v_t.reason_required THEN '{"reason":"valid reason"}'::jsonb ELSE '{}'::jsonb END
+          ELSE CASE WHEN v_t.actor_role = 'courier' AND v_t.action IN ('approve_price', 'reject_price')
+                    THEN '{"by":"phone"}'::jsonb
+               WHEN v_t.reason_required THEN '{"reason":"valid reason"}'::jsonb ELSE '{}'::jsonb END
         END;
 
         PERFORM pg_temp.act_as(v_actor_uid);
@@ -398,8 +461,8 @@ END $$;
 
 SELECT is(
   (SELECT ok_count FROM pg_temp.allowed_results),
-  43,
-  'B3: all 43 literal expected transitions succeed for their actors'
+  49,
+  'B3: all 49 literal expected transitions succeed for their actors'
 );
 
 SELECT is(
@@ -534,14 +597,14 @@ END $$;
 
 SELECT is(
   (SELECT checked || ':' || failures FROM pg_temp.cross_owner_results WHERE kind = 'courier2'),
-  '9:0',
-  'B3: courier2 gets PT404 not_found on all 9 courier actions against courier1 active/offered order'
+  '11:0',
+  'B3: courier2 gets PT404 not_found on all 11 courier actions against courier1 active/offered order'
 );
 
 SELECT is(
   (SELECT checked || ':' || failures FROM pg_temp.cross_owner_results WHERE kind = 'customer2'),
-  '9:0',
-  'B3: customer2 gets PT404 not_found on all 9 customer actions against customer1 order'
+  '10:0',
+  'B3: customer2 gets PT404 not_found on all 10 customer actions against customer1 order'
 );
 
 -- Full negative matrix driven by pg_temp.expected_transitions (NOT app.order_transitions).
@@ -565,7 +628,7 @@ DECLARE
     'decline_offer','expire_offer','arrive_at_source','reassign','enter_price',
     'mark_purchased','start_delivery','arrive_at_customer','mark_delivered',
     'mark_refused','mark_failed','cancel','ask_clarification',
-    'answer_clarification','approve_price'
+    'answer_clarification','approve_price','auto_approve','give_up','reject_price'
   ];
   v_roles   text[] := ARRAY['customer','admin','courier','partner_manager'];
   v_s       text;
@@ -679,8 +742,8 @@ FROM pg_temp.matrix_results ORDER BY state;
 
 SELECT is(
   (SELECT sum(disallowed_checked)::int FROM pg_temp.matrix_results),
-  1160,
-  'full matrix checked all 1160 disallowed cells (15 states x 20 actions x 4 roles minus 40 allowed)'
+  1337,
+  'full matrix checked all 1337 disallowed cells (15 states x 23 actions x 4 roles minus 43 allowed)'
 );
 
 SELECT is(

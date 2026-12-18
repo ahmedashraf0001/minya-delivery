@@ -36,13 +36,14 @@ import kotlinx.coroutines.withContext
 data class OrderRequestUiState(
     val draft: OrderDraft = OrderDraft(idempotencyKey = UUID.randomUUID().toString()),
     val hintText: String? = null,
-    val budgetText: String = "",
     val serviceInfo: ServiceInfo? = null,
     val addresses: List<CustomerAddress> = emptyList(),
     val isLoadingConfig: Boolean = true,
     val configError: Throwable? = null,
     val isSubmitting: Boolean = false,
     val submitError: Throwable? = null,
+    /** What the customer owes when a send was refused over an unpaid fine; null while unknown. */
+    val dueFinePiastres: Long? = null,
     val photoProcessingFailed: Boolean = false,
     val isProcessingPhoto: Boolean = false,
     val showMapPickerInStep2: Boolean = false,
@@ -57,15 +58,6 @@ data class OrderRequestUiState(
             return exact ?: addresses.firstOrNull { it.isInsideServiceArea }
         }
 
-    val isBudgetValid: Boolean
-        get() = draft.budgetPiastres > 0L
-
-    val isBudgetAboveLimit: Boolean
-        get() {
-            val max = serviceInfo?.maxBudgetPiastres ?: return false
-            return draft.budgetPiastres > max
-        }
-
     val canProceedStep1: Boolean
         get() = draft.hasRequest && !isProcessingPhoto
 
@@ -76,8 +68,7 @@ data class OrderRequestUiState(
             return !isSubmitting &&
                 draft.hasRequest &&
                 addr.isInsideServiceArea &&
-                isBudgetValid &&
-                !isBudgetAboveLimit &&
+                svc.maxBudgetPiastres > 0L &&
                 draft.paymentMethod in svc.paymentMethods
         }
 }
@@ -111,7 +102,6 @@ class OrderRequestViewModel(
         return OrderRequestUiState(
             draft = draft,
             hintText = initialHint?.takeIf { it.isNotBlank() },
-            budgetText = budgetText(draft.budgetPiastres),
             showMapPickerInStep2 = draft.purchasePoint != null,
         )
     }
@@ -120,9 +110,6 @@ class OrderRequestViewModel(
         idempotencyKey = UUID.randomUUID().toString(),
         selectedAddressId = draftStore.loadSelectedAddressId(),
     )
-
-    private fun budgetText(piastres: Long): String =
-        if (piastres > 0L) MoneyFormatter.poundsText(piastres) else ""
 
     /** Every change of the draft goes through here: state first, then one save of the result. */
     private fun commit(transform: (OrderRequestUiState) -> OrderRequestUiState) {
@@ -154,19 +141,15 @@ class OrderRequestViewModel(
                 val currentAddrId = state.draft.selectedAddressId ?: draftStore.loadSelectedAddressId()
                 val resolvedAddrId = addrs.firstOrNull { it.id == currentAddrId && it.isInsideServiceArea }?.id
                     ?: addrs.firstOrNull { it.isInsideServiceArea }?.id
-                val clampedBudget = if (state.draft.budgetPiastres > svc.maxBudgetPiastres && svc.maxBudgetPiastres > 0L) {
-                    svc.maxBudgetPiastres
-                } else {
-                    state.draft.budgetPiastres
-                }
+                // The customer is never asked for an amount: the server needs one, so it gets the customer's own limit.
+                val ownLimit = svc.maxBudgetPiastres
                 val updatedDraft = state.draft.copy(
                     paymentMethod = preferredMethod,
                     selectedAddressId = resolvedAddrId,
-                    budgetPiastres = clampedBudget,
+                    budgetPiastres = ownLimit,
                 )
                 state.copy(
                     draft = updatedDraft,
-                    budgetText = budgetText(updatedDraft.budgetPiastres),
                     serviceInfo = svc,
                     addresses = addrs,
                     isLoadingConfig = false,
@@ -198,11 +181,6 @@ class OrderRequestViewModel(
     }
 
     /** Food: the restaurant is the purchase place; empty again means any place nearby. */
-    fun onRestaurantChanged(text: String) {
-        val clipped = text.take(MoneyFormatter.MAX_PLACE_TEXT_LENGTH)
-        updateDraft { it.copy(purchasePlaceText = clipped, anyNearbyPlace = clipped.isBlank() && it.purchasePoint == null) }
-    }
-
     /** Grocery: [index] equal to the list's size adds a line. */
     fun onGroceryItemChanged(index: Int, item: GroceryItem) {
         val clean = GroceryItem(item.name.take(ITEM_MAX_CHARS), item.quantity.take(QUANTITY_MAX_CHARS))
@@ -280,35 +258,6 @@ class OrderRequestViewModel(
         commit { state ->
             val updated = state.draft.copy(purchasePoint = null)
             state.copy(draft = updated, showMapPickerInStep2 = false)
-        }
-    }
-
-    fun onBudgetStep(deltaSteps: Int) {
-        val maxLimit = _uiState.value.serviceInfo?.maxBudgetPiastres ?: Long.MAX_VALUE
-        val current = _uiState.value.draft.budgetPiastres
-        val next = (current + deltaSteps * MoneyFormatter.BUDGET_STEP_PIASTRES)
-            .coerceAtLeast(MoneyFormatter.BUDGET_STEP_PIASTRES)
-            .coerceAtMost(maxLimit)
-        commit { state ->
-            val updated = state.draft.copy(budgetPiastres = next)
-            state.copy(
-                draft = updated,
-                budgetText = MoneyFormatter.poundsText(next),
-                submitError = null,
-            )
-        }
-    }
-
-    fun onBudgetTextChanged(raw: String) {
-        val cleaned = MoneyFormatter.normalizeDigits(raw).filter { it.isDigit() }.take(6)
-        val parsed = MoneyFormatter.parsePoundsToPiastres(cleaned) ?: 0L
-        commit { state ->
-            val updated = state.draft.copy(budgetPiastres = parsed)
-            state.copy(
-                draft = updated,
-                budgetText = cleaned,
-                submitError = null,
-            )
         }
     }
 
@@ -391,7 +340,6 @@ class OrderRequestViewModel(
         _uiState.update { state ->
             state.copy(
                 draft = fresh,
-                budgetText = "",
                 submitError = null,
                 showMapPickerInStep2 = false,
             )
@@ -429,7 +377,7 @@ class OrderRequestViewModel(
                 cityId = svc.cityId,
                 addressId = addr.id,
                 requestText = composeRequestText(draft, labels),
-                budgetPiastres = draft.budgetPiastres,
+                budgetPiastres = svc.maxBudgetPiastres,
                 paymentMethod = draft.paymentMethod,
                 purchasePlaceText = draft.purchasePlaceText.trim().takeIf { it.isNotEmpty() && !draft.anyNearbyPlace },
                 purchasePoint = draft.purchasePoint.takeIf { !draft.anyNearbyPlace },
@@ -449,10 +397,17 @@ class OrderRequestViewModel(
                             commit { it.copy(draft = it.draft.copy(sentRequests = it.draft.sentRequests - request)) }
                         }
                         _uiState.update { it.copy(isSubmitting = false, submitError = err) }
+                        if (err is ApiError.GuardFailed && err.reason == FINE_UNPAID) loadDueFine()
                     }
                 },
             )
         }
+    }
+
+    /** The amount for the «fine unpaid» message; without it the message still says what to do. */
+    private suspend fun loadDueFine() {
+        val due = orderApi.myFines().getOrNull()?.sumOf { it.amountPiastres }?.takeIf { it > 0L }
+        _uiState.update { it.copy(dueFinePiastres = due) }
     }
 
     private fun finishSent(orderId: String) {
@@ -590,3 +545,6 @@ class OrderRequestViewModel(
 
 private const val ITEM_MAX_CHARS = 80
 private const val QUANTITY_MAX_CHARS = 30
+
+/** The server's refusal to take an order while the customer owes a fine (docs/AUTO_DISPATCH.md). */
+internal const val FINE_UNPAID = "fine_unpaid"

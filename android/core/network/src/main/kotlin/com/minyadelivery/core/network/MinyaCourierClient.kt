@@ -6,6 +6,7 @@ import com.minyadelivery.core.domain.CourierApi
 import com.minyadelivery.core.domain.CourierCurrent
 import com.minyadelivery.core.domain.CourierOffer
 import com.minyadelivery.core.domain.CourierOrder
+import com.minyadelivery.core.domain.DueFine
 import com.minyadelivery.core.domain.OrderCommandResult
 import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.PaymentMethod
@@ -108,6 +109,7 @@ private data class CourierOrderDto(
     @SerialName("collected_piastres") val collectedPiastres: Long? = null,
     @SerialName("allowed_actions") val allowedActions: List<String> = emptyList(),
     @SerialName("customer_photo_url") val customerPhotoUrl: String? = null,
+    val fine: FineDto? = null,
 )
 
 @Serializable
@@ -222,6 +224,12 @@ class MinyaCourierClient(
         return apiClient.post("/v1/courier/orders/$orderId/shop", body).mapCatching { decode<RecordedShopDto>(it).name }
     }
 
+    override suspend fun dueFines(): Result<List<DueFine>> =
+        apiClient.get("/v1/courier/fines").mapCatching { decode<DueFinesDto>(it).toDomain() }
+
+    override suspend fun collectFine(orderId: String): Result<Unit> =
+        apiClient.post("/v1/courier/orders/$orderId/fine", "{}").map { }
+
     override suspend fun downloadImage(url: String): Result<ByteArray> = downloader(url)
 
     private fun shopOf(dto: ShopDto): ShopPlace? {
@@ -273,6 +281,7 @@ class MinyaCourierClient(
             // An unknown state gets no buttons: the app never guesses what is allowed.
             allowedActions = if (state == OrderState.UPDATING) emptyList() else dto.allowedActions.mapNotNull(CourierAction::fromWire),
             customerPhotoUrl = dto.customerPhotoUrl,
+            fine = dto.fine?.toDomain(),
         )
     }
 

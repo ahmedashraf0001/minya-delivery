@@ -33,6 +33,8 @@ data class OrderDetailUiState(
     val isSubmittingCommand: Boolean = false,
     val answerInput: String = "",
     val showCancelDialog: Boolean = false,
+    /** The «مش موافق» confirm on the price is open. */
+    val showRejectPriceDialog: Boolean = false,
     val error: Throwable? = null,
     val infoNotice: OrderNotice? = null,
     /** After delivery: the customer's rating once known (null while unknown or not rated). */
@@ -112,6 +114,25 @@ class OrderDetailViewModel(
             action = OrderAction.APPROVE_PRICE,
             expectedVersion = current.version,
         )
+    }
+
+    /** «مش موافق»: asks first, because refusing ends the order (and may make a fine). */
+    fun onRequestRejectPrice() {
+        val current = _uiState.value.order ?: return
+        if (OrderAction.REJECT_PRICE !in current.allowedActions) return
+        _uiState.update { it.copy(showRejectPriceDialog = true) }
+    }
+
+    fun onDismissRejectPrice() {
+        _uiState.update { it.copy(showRejectPriceDialog = false) }
+    }
+
+    fun onConfirmRejectPrice() {
+        val current = _uiState.value.order ?: return
+        if (_uiState.value.isSubmittingCommand) return
+        if (OrderAction.REJECT_PRICE !in current.allowedActions) return
+        _uiState.update { it.copy(showRejectPriceDialog = false) }
+        executeCommand(action = OrderAction.REJECT_PRICE, expectedVersion = current.version)
     }
 
     fun onRequestCancel() {

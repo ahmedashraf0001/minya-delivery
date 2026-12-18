@@ -27,15 +27,18 @@ import com.minyadelivery.core.domain.CreateOrderRequest
 import com.minyadelivery.core.domain.CreatedAddress
 import com.minyadelivery.core.domain.CreatedOrder
 import com.minyadelivery.core.domain.CustomerAddress
+import com.minyadelivery.core.domain.FineStatus
 import com.minyadelivery.core.domain.GeoPoint
 import com.minyadelivery.core.domain.OrderAction
 import com.minyadelivery.core.domain.OrderApi
 import com.minyadelivery.core.domain.OrderCommandResult
 import com.minyadelivery.core.domain.OrderDetail
+import com.minyadelivery.core.domain.OrderFine
 import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.OrderSummary
 import com.minyadelivery.core.domain.PaymentMethod
 import com.minyadelivery.core.domain.PaymentState
+import com.minyadelivery.core.domain.REASON_NO_COURIER
 import com.minyadelivery.core.domain.ServiceAreaCheck
 import com.minyadelivery.core.domain.ServiceInfo
 import com.minyadelivery.core.domain.UploadSlot
@@ -57,7 +60,8 @@ import kotlinx.coroutines.flow.flow
  * Debug builds only: shows the order screen with a made-up ride on the real town map, with no server,
  * so the app can be run on an emulator and looked at. Started by android/scripts/look.sh:
  *   am start -n com.minyadelivery.customer/.look.LookActivity --es scene ride --ei speed 3
- * Scenes: ride (accepted to the door), to_shop, to_customer, lost, arrived, delivered.
+ * Scenes: ride (accepted to the door), to_shop, to_customer, lost, arrived, delivered, review, clarify, finding, price,
+ * price_fee (refusing costs the trip fee), no_courier, fine (cancelled with a fine due).
  */
 class LookActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,7 +112,7 @@ class LookActivity : ComponentActivity() {
                         AccountScreen("010 0000 0011", choice, { choice = it }, "+201000000000", false, {}, {}, onDeleteAccount = { Result.success(Unit) })
                         return@MinyaTheme
                     }
-                    "home", "home_live", "home_review" -> { LookHome(scene); return@MinyaTheme }
+                    "home", "home_live", "home_review", "home_fine" -> { LookHome(scene); return@MinyaTheme }
                     "req1", "req2", "req2_shop", "req3", "sent", "cat_food", "cat_grocery", "cat_parts", "cat_papers" -> { LookRequest(scene); return@MinyaTheme }
                 }
                 val detail = remember { OrderDetailViewModel(ORDER_ID, ride.api) }
@@ -141,7 +145,9 @@ private class FakeRide(private val scene: String, private val speed: Int, privat
         "review" -> OrderState.SUBMITTED
         "clarify" -> OrderState.IN_REVIEW
         "finding" -> OrderState.APPROVED
-        "price" -> OrderState.PRICE_PENDING
+        "price", "price_fee" -> OrderState.PRICE_PENDING
+        "no_courier" -> OrderState.UNAVAILABLE
+        "fine" -> OrderState.CANCELLED
         else -> OrderState.ACCEPTED
     }
     @Volatile private var version = 1
@@ -153,7 +159,7 @@ private class FakeRide(private val scene: String, private val speed: Int, privat
         emit(LiveEvent.Connection(up = true))
         val router = town.streets()
         when (scene) {
-            "review", "clarify", "finding", "price" -> Unit // before a courier: nothing moves
+            "review", "clarify", "finding", "price", "price_fee", "no_courier", "fine" -> Unit // nothing moves
             "arrived", "delivered" -> emit(LiveEvent.Positions(listOf(sampleAt(customer, 0.0))))
             "to_shop" -> drive(router.route(courierStart, shop)?.path ?: return)
             "to_customer" -> drive(router.route(shop, customer)?.path ?: return)
@@ -215,7 +221,7 @@ private class FakeRide(private val scene: String, private val speed: Int, privat
         purchasePoint = shop,
         budgetPiastres = 15_000,
         deliveryFeePiastres = 2_500,
-        quotedPricePiastres = if (scene == "price") 19_000 else 12_000,
+        quotedPricePiastres = if (scene == "price" || scene == "price_fee" || scene == "fine") 19_000 else 12_000,
         approvedPricePiastres = if (state.ordinal >= OrderState.PURCHASED.ordinal) 12_000 else null,
         paymentMethod = PaymentMethod.CASH,
         paymentState = if (state == OrderState.DELIVERED) PaymentState.CONFIRMED else PaymentState.UNPAID,
@@ -229,12 +235,15 @@ private class FakeRide(private val scene: String, private val speed: Int, privat
         allowedActions = when (scene) {
             "review", "finding" -> listOf(OrderAction.CANCEL)
             "clarify" -> listOf(OrderAction.ANSWER_CLARIFICATION, OrderAction.CANCEL)
-            "price" -> listOf(OrderAction.APPROVE_PRICE, OrderAction.CANCEL)
+            "price", "price_fee" -> listOf(OrderAction.APPROVE_PRICE, OrderAction.REJECT_PRICE, OrderAction.CANCEL)
             else -> emptyList()
         },
         photos = emptyList(),
         createdAt = java.time.Instant.ofEpochMilli(startedMs - 200_000L).toString(),
         updatedAt = "2026-12-11T10:00:00Z",
+        cancelCostsFee = scene == "price_fee",
+        fine = if (scene == "fine") OrderFine(2_500, FineStatus.DUE) else null,
+        reason = if (scene == "no_courier") REASON_NO_COURIER else null,
     )
 
     val api = object : OrderApi {

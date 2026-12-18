@@ -56,6 +56,7 @@ import com.minyadelivery.core.designsystem.components.SecondaryButton
 import com.minyadelivery.core.designsystem.components.StateBadge
 import com.minyadelivery.core.designsystem.components.StateBadgeTone
 import com.minyadelivery.core.designsystem.components.StatusMessageBanner
+import com.minyadelivery.core.designsystem.components.TextLinkButton
 import com.minyadelivery.core.designsystem.theme.MinyaRadii
 import com.minyadelivery.core.designsystem.theme.MinyaSpacing
 import com.minyadelivery.core.designsystem.theme.MinyaTheme
@@ -147,6 +148,7 @@ fun DeliveryAddressScreen(
             onMapCenterChanged = viewModel::onMapCenterChanged,
             onMyLocationClick = onMyLocationClick,
             onStreetChanged = viewModel::onStreetChanged,
+            onEditStreet = viewModel::onEditStreet,
             onLandmarkChanged = viewModel::onLandmarkChanged,
             onSaveNewAddress = { viewModel.onSaveNewAddress(onAddressSelected) },
             onDebugSnapToServiceArea = onDebugSnapToServiceArea,
@@ -189,6 +191,7 @@ fun DeliveryAddressContent(
     onSaveNewAddress: () -> Unit,
     modifier: Modifier = Modifier,
     onDebugSnapToServiceArea: (() -> Unit)? = null,
+    onEditStreet: () -> Unit = {},
 ) {
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
@@ -404,13 +407,40 @@ fun DeliveryAddressContent(
                             modifier = Modifier.testTag("address_inside_badge"),
                         )
 
-                        MinyaTextField(
-                            value = state.streetInput,
-                            onValueChange = onStreetChanged,
-                            label = stringResource(R.string.order_address_street_label),
-                            placeholder = stringResource(R.string.order_address_street_placeholder),
-                            inputModifier = Modifier.testTag("address_street_input"),
-                        )
+                        // The pin already named the street: one filled line, edited only when asked.
+                        if (state.streetInput.isNotBlank() && !state.streetEditing) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(MinyaRadii.control))
+                                    .background(colors.paper)
+                                    .padding(start = MinyaSpacing.s16, end = MinyaSpacing.s4)
+                                    .testTag("address_street_line"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(vertical = MinyaSpacing.s8)) {
+                                    Text(
+                                        text = stringResource(R.string.order_address_street_label),
+                                        style = MinyaTheme.typography.secondary,
+                                        color = colors.ink2,
+                                    )
+                                    Text(text = state.streetInput, style = MinyaTheme.typography.bodyBold, color = colors.ink)
+                                }
+                                TextLinkButton(
+                                    stringResource(R.string.order_address_street_edit),
+                                    onEditStreet,
+                                    Modifier.testTag("address_street_edit"),
+                                )
+                            }
+                        } else {
+                            MinyaTextField(
+                                value = state.streetInput,
+                                onValueChange = onStreetChanged,
+                                label = stringResource(R.string.order_address_street_label),
+                                placeholder = stringResource(R.string.order_address_street_placeholder),
+                                inputModifier = Modifier.testTag("address_street_input"),
+                            )
+                        }
 
                         MinyaTextField(
                             value = state.landmarkInput,

@@ -56,6 +56,10 @@ const shopPatchSchema = z
 
 const mergeSchema = z.object({ into: uuid }).strict();
 
+const finesQuerySchema = z.object({ status: z.enum(["due", "paid", "forgiven", "all"]).default("due") }).strict();
+const settleFineSchema = z.object({ status: z.enum(["paid", "forgiven"]) }).strict();
+const blockSchema = z.object({ blocked: z.boolean() }).strict();
+
 function handleError(err: unknown, correlationId: string): Response {
   if (err instanceof DatabaseRpcError) {
     const mapped = mapPgError(err.pgError, correlationId);
@@ -225,6 +229,63 @@ export async function handleAdminMergeShop(
   if (!parsed.success) return jsonError(400, "invalid_payload:into");
   try {
     return jsonOk(await deps.repo.mergeShop(actor.accessToken, shopId, parsed.data.into));
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** GET /v1/admin/fines?status=due|paid|forgiven|all */
+export async function handleAdminFines(
+  request: Request,
+  actor: ReportsActor,
+  deps: ReportsDeps,
+  correlationId: string,
+): Promise<Response> {
+  const raw = queryObject(request);
+  const parsed = raw ? finesQuerySchema.safeParse(raw) : null;
+  if (!parsed?.success) return badQuery(parsed?.error ?? null);
+  try {
+    return jsonOk(await deps.repo.fines(actor.accessToken, parsed.data.status));
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** POST /v1/admin/fines/:id {status: paid|forgiven} */
+export async function handleAdminSettleFine(
+  request: Request,
+  fineId: string,
+  actor: ReportsActor,
+  deps: ReportsDeps,
+  correlationId: string,
+): Promise<Response> {
+  if (!uuid.safeParse(fineId).success) return jsonError(404, "not_found");
+  const body = await readBody(request);
+  if (!body.ok) return body.response;
+  const parsed = settleFineSchema.safeParse(body.value);
+  if (!parsed.success) return jsonError(400, "invalid_payload:status");
+  try {
+    return jsonOk(await deps.repo.settleFine(actor.accessToken, fineId, parsed.data.status));
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** POST /v1/admin/customers/:id/block {blocked} */
+export async function handleAdminBlockCustomer(
+  request: Request,
+  customerId: string,
+  actor: ReportsActor,
+  deps: ReportsDeps,
+  correlationId: string,
+): Promise<Response> {
+  if (!uuid.safeParse(customerId).success) return jsonError(404, "not_found");
+  const body = await readBody(request);
+  if (!body.ok) return body.response;
+  const parsed = blockSchema.safeParse(body.value);
+  if (!parsed.success) return jsonError(400, "invalid_payload:blocked");
+  try {
+    return jsonOk(await deps.repo.blockCustomer(actor.accessToken, customerId, parsed.data.blocked));
   } catch (err) {
     return handleError(err, correlationId);
   }

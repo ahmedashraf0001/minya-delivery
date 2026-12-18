@@ -1,6 +1,9 @@
 BEGIN;
 SELECT plan(11);
 
+-- Orders here go through the office; the automatic path is tested in 17_auto_dispatch.
+UPDATE app.settings SET auto_dispatch = false;
+
 CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -112,9 +115,10 @@ SELECT throws_ok(
 
 -- 8. The receipt path under this order lets the purchase through once the price fits the budget.
 SELECT api.order_command((SELECT v FROM pg_temp.ctx WHERE k = 'oid')::uuid, 'enter_price', 7, gen_random_uuid(), '{"quoted_price_piastres":7000}'::jsonb);
+SELECT api.order_command((SELECT v FROM pg_temp.ctx WHERE k = 'oid')::uuid, 'approve_price', 8, gen_random_uuid(), '{"by":"phone"}'::jsonb);
 SELECT is(
   (api.order_command(
-    (SELECT v FROM pg_temp.ctx WHERE k = 'oid')::uuid, 'mark_purchased', 8, gen_random_uuid(),
+    (SELECT v FROM pg_temp.ctx WHERE k = 'oid')::uuid, 'mark_purchased', 9, gen_random_uuid(),
     jsonb_build_object('receipt_attachment_path', 'orders/' || (SELECT v FROM pg_temp.ctx WHERE k = 'oid') || '/r.jpg')
   ))->>'state',
   'purchased',

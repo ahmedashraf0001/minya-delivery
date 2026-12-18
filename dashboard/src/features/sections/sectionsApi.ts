@@ -29,6 +29,31 @@ export const ordersPageSchema = z.object({
 
 const money = z.number().int().nullable();
 
+export const fineStatusSchema = z.enum(['due', 'paid', 'forgiven']);
+
+/** A cancel fine (docs/AUTO_DISPATCH.md): the order's delivery fee, owed by the customer. */
+export const fineSchema = z.object({
+  id: z.guid(),
+  amount_piastres: z.number().int().positive(),
+  status: fineStatusSchema,
+});
+
+export const adminFinesSchema = z.object({
+  fines: z.array(
+    fineSchema.extend({
+      order_id: z.guid(),
+      customer_id: z.guid().optional(),
+      customer_blocked: z.boolean().optional(),
+      customer_name: z.string().nullable(),
+      customer_phone: z.string().nullable(),
+      courier_name: z.string().nullable(),
+      created_at: iso,
+    })
+  ),
+});
+
+export const blockedSchema = z.object({ blocked: z.boolean() });
+
 export const timelineSchema = z.object({
   order: z.object({
     id: z.guid(),
@@ -38,6 +63,9 @@ export const timelineSchema = z.object({
     purchase_place_text: z.string().nullable(),
     customer_name: z.string().nullable(),
     customer_phone: z.string().nullable(),
+    // Needed to block the customer; older servers leave them out.
+    customer_id: z.guid().optional(),
+    customer_blocked: z.boolean().optional(),
     courier_name: z.string().nullable(),
     address: z.string().nullable(),
     budget_piastres: money,
@@ -58,8 +86,12 @@ export const timelineSchema = z.object({
       actor_role: z.string().nullable(),
       actor_name: z.string().nullable(),
       reason: z.string().nullable(),
+      // What the actor sent, e.g. {"by":"phone"} when the courier recorded the customer's answer.
+      payload: z.record(z.string(), z.unknown()).nullable().optional(),
     })
   ),
+  // Absent on older servers: the panel then looks the fine up in the fines list.
+  fine: fineSchema.nullable().optional(),
   shop: z.object({ id: z.guid(), name: z.string() }).nullable(),
   photos: z.array(z.object({ kind: z.enum(['request', 'price', 'receipt']), url: z.url({ protocol: /^https?$/ }) })),
 });
@@ -135,6 +167,9 @@ export type CourierRow = CourierStats['couriers'][number];
 export type Shop = z.infer<typeof shopSchema>;
 export type ShopsAnswer = z.infer<typeof shopsSchema>;
 export type Numbers = z.infer<typeof numbersSchema>;
+export type Fine = z.infer<typeof fineSchema>;
+export type FineStatus = z.infer<typeof fineStatusSchema>;
+export type AdminFines = z.infer<typeof adminFinesSchema>;
 
 export interface ShopPatch {
   readonly name?: string;
@@ -153,6 +188,9 @@ export interface SectionsApi {
   getNumbers(period: NumbersPeriod, signal?: AbortSignal): Promise<Numbers>;
   patchShop(id: string, patch: ShopPatch): Promise<Shop>;
   mergeShop(id: string, into: string): Promise<Shop>;
+  getFines(status: FineStatus | null, signal?: AbortSignal): Promise<AdminFines>;
+  settleFine(id: string, status: 'paid' | 'forgiven'): Promise<Fine>;
+  setCustomerBlocked(customerId: string, blocked: boolean): Promise<boolean>;
 }
 
 export function createSectionsApi(client: ApiClient): SectionsApi {
@@ -167,5 +205,15 @@ export function createSectionsApi(client: ApiClient): SectionsApi {
       client.patch(`/v1/admin/shops/${encodeURIComponent(id)}`, shopSchema, { body: patch }),
     mergeShop: (id, into) =>
       client.post(`/v1/admin/shops/${encodeURIComponent(id)}/merge`, shopSchema, { body: { into } }),
+    getFines: (status, signal) =>
+      client.get(status ? `/v1/admin/fines?status=${status}` : '/v1/admin/fines', adminFinesSchema, signal),
+    settleFine: (id, status) =>
+      client.post(`/v1/admin/fines/${encodeURIComponent(id)}`, fineSchema, { body: { status } }),
+    setCustomerBlocked: async (customerId, blocked) =>
+      (
+        await client.post(`/v1/admin/customers/${encodeURIComponent(customerId)}/block`, blockedSchema, {
+          body: { blocked },
+        })
+      ).blocked,
   };
 }

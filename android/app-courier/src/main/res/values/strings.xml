@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">مشوار المندوب</string>
     <string name="town_name">منيا القمح</string>
-    <string name="courier_auth_google_subtitle">ادخل بالحساب اللي الإدارة فعّلته.</string>
+    <string name="courier_auth_google_subtitle">ادخل بالحساب اللي المكتب فعّله.</string>
     <string name="courier_auth_google_title">ابدأ ورديتك</string>
     <string name="courier_orders_channel">تحديثات الطلبات</string>
     <string name="courier_notify_title">الطلبات بترن عندك</string>
@@ -14,7 +14,7 @@
     <string name="courier_auth_step_2_body">الزبون بيوافق على السعر قبل ما تدفع.</string>
     <string name="courier_auth_step_3_title">سلّم وخد التوصيل</string>
     <string name="courier_auth_step_3_body">كل مشوار متسجل في حسابك.</string>
-    <string name="courier_auth_fine_print">لو الحساب مش متفعّل، كلّم الإدارة.</string>
+    <string name="courier_auth_fine_print">لو الحساب مش متفعّل، كلّم المكتب.</string>
     <string name="phone_done_body">الزباين هيكلموك على &#x2066;%1$s&#x2069; وأنت في الطريق.</string>
     <string name="phone_done_action">كمّل</string>
     <string name="courier_off_shift_badge">خارج الوردية</string>
@@ -28,7 +28,7 @@
     <string name="courier_location_needed">محتاجين مكانك عشان تبدأ الوردية. اسمح بالموقع الدقيق.</string>
     <string name="courier_service_channel">الوردية</string>
     <string name="courier_service_title">الوردية شغالة</string>
-    <string name="courier_service_body">مكانك بيوصل للإدارة طول الوردية.</string>
+    <string name="courier_service_body">مكانك بيوصل للمكتب طول الوردية.</string>
     <string name="courier_battery_title">خلّي الوردية شغالة والشاشة مقفولة</string>
     <string name="courier_battery_body">موبايلات كتير بتقفل التطبيق عشان توفر بطارية، وساعتها الطلبات مش هتوصلك ومكانك مش هيتبعت. اختار «مشوار المندوب» واسمحله يشتغل من غير قيود.</string>
     <string name="courier_battery_allow">افتح الإعدادات</string>

@@ -49,6 +49,8 @@ const REASON: Record<string, { long: string; short: string }> = {
   unavailable: { long: 'الحاجة مش موجودة', short: 'مش موجودة' },
   refused: { long: 'الزبون رفض يستلم', short: 'الزبون رفض' },
   failed: { long: 'التوصيل فشل', short: 'التوصيل' },
+  price_refused: { long: 'العميل رفض السعر', short: 'رفض السعر' },
+  no_courier: { long: 'مفيش مندوب فاضي', short: 'مفيش مندوب' },
 };
 
 export function reasonLabel(reason: string): string {
@@ -111,11 +113,36 @@ const EVENT_LABEL: Record<string, string> = {
   mark_unavailable: 'الحاجة مش موجودة',
   mark_refused: 'الزبون رفض يستلم',
   mark_failed: 'التوصيل فشل',
+  auto_approve: 'اتقبل تلقائي',
+  give_up: 'مفيش مندوب',
+  reject_price: 'العميل رفض السعر',
 };
 
 export function eventLabel(action: string): string {
   return EVENT_LABEL[action] ?? action;
 }
+
+/** The courier records the customer's answer on the price with {"by":"phone"} or {"by":"whatsapp"}. */
+const RECORDED_ANSWERS = new Set(['approve_price', 'reject_price']);
+
+const ANSWER_CHANNEL: Record<string, string> = {
+  phone: '(بالتليفون)',
+  whatsapp: '(واتساب)',
+};
+
+/** The step's words, with where the customer answered when the courier recorded it for them. */
+export function eventText(action: string, payload?: Readonly<Record<string, unknown>> | null): string {
+  const base = eventLabel(action);
+  const by = payload?.['by'];
+  const channel = RECORDED_ANSWERS.has(action) && typeof by === 'string' ? ANSWER_CHANNEL[by] : undefined;
+  return channel ? `${base} ${channel}` : base;
+}
+
+export const FINE_STATUS_LABEL: Record<'due' | 'paid' | 'forgiven', string> = {
+  due: 'لسه ما اتدفعتش',
+  paid: 'اتدفعت',
+  forgiven: 'اتسامح فيها',
+};
 
 export const PHOTO_LABEL: Record<string, string> = {
   request: 'صورة الطلب',

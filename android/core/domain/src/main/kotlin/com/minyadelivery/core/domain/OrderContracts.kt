@@ -78,6 +78,7 @@ enum class OrderState(val wireValue: String) {
 enum class OrderAction(val wireValue: String) {
     ANSWER_CLARIFICATION("answer_clarification"),
     APPROVE_PRICE("approve_price"),
+    REJECT_PRICE("reject_price"),
     CANCEL("cancel"),
     ;
 
@@ -86,6 +87,29 @@ enum class OrderAction(val wireValue: String) {
             entries.firstOrNull { it.wireValue == value }
     }
 }
+
+enum class FineStatus(val wireValue: String) {
+    DUE("due"),
+    PAID("paid"),
+    FORGIVEN("forgiven"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): FineStatus? = entries.firstOrNull { it.wireValue == value }
+    }
+}
+
+/** A cancel fine (docs/AUTO_DISPATCH.md): the order's delivery fee, owed after too many paid cancels in a day. */
+data class OrderFine(val amountPiastres: Long, val status: FineStatus) {
+    val isDue: Boolean get() = status == FineStatus.DUE
+}
+
+/** One fine the customer still owes, from GET /v1/me/fines. */
+data class DueFine(val orderId: String, val amountPiastres: Long, val createdAt: String)
+
+/** Why the server ended an order as unavailable when no courier took it. */
+const val REASON_NO_COURIER = "no_courier"
+const val REASON_PRICE_REFUSED = "price_refused"
 
 data class ServiceInfo(
     val cityId: String,
@@ -231,6 +255,11 @@ data class OrderDetail(
     val photos: List<OrderPhoto>,
     val createdAt: String,
     val updatedAt: String,
+    /** True when a cancel or a refused price now would make a fine. */
+    val cancelCostsFee: Boolean = false,
+    val fine: OrderFine? = null,
+    /** Why the order ended, when the server says (e.g. [REASON_NO_COURIER]). */
+    val reason: String? = null,
 ) {
     val displayTotalPiastres: Long
         get() = collectedPiastres
@@ -421,6 +450,9 @@ interface OrderApi {
     ): Result<OrderCommandResult>
     /** Once per delivered order. Fakes that do not rate keep the default. */
     suspend fun rateOrder(orderId: String, rating: OrderRating): Result<Unit> = Result.failure(UnsupportedOperationException())
+
+    /** Fines the customer still owes. Fakes keep the empty default. */
+    suspend fun myFines(): Result<List<DueFine>> = Result.success(emptyList())
 
     /** The customer's own rating, or null. */
     suspend fun getRating(orderId: String): Result<OrderRating?> = Result.success(null)

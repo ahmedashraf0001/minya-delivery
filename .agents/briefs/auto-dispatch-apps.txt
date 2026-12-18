@@ -1,0 +1,31 @@
+TASK: app and dashboard side of automatic dispatch, price answer and cancel fines. Repo E:\minya-delivery. Spec: docs/AUTO_DISPATCH.md (the API contract; the server is being built at the same time by another worker, so code against the contract and fake it in tests). Visual rules for every screen: docs/VISUAL_RULES.md. Use existing components and patterns only; no new visual style.
+
+Android (android/, Kotlin/Compose). Rules: ArchitectureTest forbids Arabic literals in feature/app code (strings go in res) and Color imports outside designsystem. Keep test tags stable.
+1. Customer app (feature/order):
+   - Price step (order is price_pending with a price): beside the existing approve, a «مش موافق» action that sends reject_price. Before sending, a confirm sheet; when cancel_costs_fee is true it says the delivery fee will be due (amount from the order's fee).
+   - Cancel confirm: when cancel_costs_fee is true, say the trip fee will be due.
+   - Finding screen (approved/offered): text says we are looking for the nearest courier. Unavailable with reason no_courier: «مفيش مندوب فاضي دلوقتي، جرّب كمان شوية» with the existing new-order action.
+   - Order send refused with guard_failed:fine_unpaid or guard_failed:blocked: a clear message (fine: amount from GET /v1/me/fines, «ادفع الغرامة للمندوب أو كلّم المكتب»; blocked: «حسابك موقوف، كلّم المكتب»). Home shows a small notice when GET /v1/me/fines has a due fine.
+   - Order screen shows the fine when order.fine is not null.
+2. Courier app (feature/courier):
+   - Price pending step: two actions «العميل وافق» (approve_price {"by":"phone"}) and «العميل رفض» (reject_price {"by":"phone"}, confirm first). If the customer answers in the app first, the step moves on by itself as today.
+   - When the current order has fine.status = due (the order ended cancelled): a card «على العميل غرامة N ج.م» with «حصّلتها» → POST /v1/courier/orders/:id/fine, and «بعدين». Keep it out of the way of the next offer.
+   - Offers keep the same look; nothing else changes.
+3. Unit tests for the new view-model logic and API parsing in the style of the existing tests. ArchitectureTest must pass.
+
+Dashboard (dashboard/, React):
+4. Order panel (dashboard/src/features/sections/OrderPanel.tsx): when the order has a fine, show amount and status with «اتدفعت» and «سامحه» (POST /v1/admin/fines/:id). Customer fact gains «أوقف العميل» / «فك الإيقاف» (POST /v1/admin/customers/:id/block) with a confirm. Labels for new timeline actions in labels.ts: auto_approve «اتقبل تلقائي», give_up «مفيش مندوب», reject_price «العميل رفض السعر»; approve_price/reject_price with by=phone add «(بالتليفون)» if the timeline item carries the payload. Extend dashboard/test/sectionLabels.test.ts.
+5. The live screen's review tray will mostly stay empty now; leave it working for admin-created orders.
+
+Gates (all must pass, run them yourself):
+- cd E:/minya-delivery/android && JAVA_HOME=E:/Android/jdk/jdk-17.0.21.1+2 ./gradlew.bat testDebugUnitTest :app-customer:assembleDebug :app-courier:assembleDebug --console=plain -q
+- cd E:/minya-delivery/dashboard && npm run -s typecheck && npm run -s lint && npx vitest run && npx vite build
+Rules: only touch android/ and dashboard/. Not supabase/, edge/ or docs/ (another worker). No emulators, no adb, no installs. No commits. No production commands. No narration; when done return a terse report: files, gate results with counts, anything left or unsure.
+
+ADDITION (owner, 2026-12-18): the customer's order forms ask the same things twice, above all the address. Fix in android/feature/order:
+A. Delivery address is chosen once. If an address is already selected (home card or draft), step 3 shows it as one short line «هنوصّل لـ <street>» with «غيّر»; the address picker opens only from «غيّر» or when no address exists. Never open the picker by itself when one is selected.
+B. Address picker, new address: the pin fills the street by reverse geocode; show the street as a filled line with a small edit action instead of an empty required field asked again. Landmark stays one optional field. Keep the out-of-area check.
+C. Food: remove «من مطعم معيّن؟» from step 1. Step 2 asks it once: «أي مطعم قريب» / «مطعم معيّن» (food wording; other categories keep «أي مكان قريب» / «محل معيّن»), name and optional map pin there only. Keep composeRequestText output the same for the server.
+D. Papers: step 1 «المشوار لفين؟» is the errand kind; rename it to «المشوار إيه؟» so it is not read as the address.
+E. Step 3 shows the attached photos as a small count/thumbnail row only, not the full list with actions again (removal stays in step 1).
+F. Update the look scenes/tests that check these screens. Strings in res only.

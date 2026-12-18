@@ -3,7 +3,7 @@ import type { OrdersQuery, ReportsRepository, ShopPatch } from "../application/r
 
 const DB_TIMEOUT_MS = 8_000;
 
-/** The api.admin_* functions of the admin sections migration, called with the person's own token. */
+/** The api.admin_* functions of the admin sections and auto dispatch migrations, called with the person's own token. */
 export class PostgrestReportsRepository implements ReportsRepository {
   private readonly restBase: string;
 
@@ -54,6 +54,18 @@ export class PostgrestReportsRepository implements ReportsRepository {
 
   numbers(accessToken: string, period: string): Promise<unknown> {
     return this.rpc(accessToken, "admin_numbers", { p_period: period });
+  }
+
+  fines(accessToken: string, status: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_fines", { p_status: status });
+  }
+
+  settleFine(accessToken: string, fineId: string, status: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_settle_fine", { p_fine_id: fineId, p_status: status });
+  }
+
+  blockCustomer(accessToken: string, customerId: string, blocked: boolean): Promise<unknown> {
+    return this.rpc(accessToken, "admin_block_customer", { p_customer_id: customerId, p_blocked: blocked });
   }
 
   private async rpc(accessToken: string, fn: string, body: Record<string, unknown>): Promise<unknown> {

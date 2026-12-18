@@ -8,6 +8,7 @@ import com.minyadelivery.core.domain.AuthRepository
 import com.minyadelivery.core.domain.AuthSession
 import com.minyadelivery.core.domain.CreateAddressRequest
 import com.minyadelivery.core.domain.CreateOrderRequest
+import com.minyadelivery.core.domain.DueFine
 import com.minyadelivery.core.domain.CreatedAddress
 import com.minyadelivery.core.domain.CreatedOrder
 import com.minyadelivery.core.domain.CustomerAddress
@@ -43,7 +44,8 @@ import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Debug only: the signed-in customer app (home and its tabs) on made-up data, no server.
- * Scenes: home (nothing running), home_live (a courier on the way), home_review (an order under review).
+ * Scenes: home (nothing running), home_live (a courier on the way), home_review (an order under review), home_fine
+ * (a cancel fine is due).
  */
 @Composable
 fun LookHome(scene: String) {
@@ -54,7 +56,7 @@ fun LookHome(scene: String) {
         "home_review" -> sampleOrder(OrderState.SUBMITTED)
         else -> null
     }
-    val api = remember(scene) { LookHomeApi(running) }
+    val api = remember(scene) { LookHomeApi(running, dueFine = if (scene == "home_fine") 2_500L else null) }
     CustomerOrderFlow(
         authRepository = remember { LookHomeAuth() },
         orderApi = api,
@@ -132,7 +134,8 @@ private fun sampleOrder(state: OrderState) = OrderSummary(
     updatedAt = "2026-12-15T10:05:00Z",
 )
 
-private class LookHomeApi(private val running: OrderSummary?) : OrderApi {
+private class LookHomeApi(private val running: OrderSummary?, private val dueFine: Long? = null) : OrderApi {
+    override suspend fun myFines() = Result.success(listOfNotNull(dueFine?.let { DueFine("old", it, "2026-12-18T10:00:00Z") }))
     override suspend fun getService() = Result.success(ServiceInfo("qamh", "القمح", listOf(PaymentMethod.CASH), 500_000, 18.0))
     override suspend fun checkServiceArea(cityId: String, point: GeoPoint): Result<ServiceAreaCheck> = none()
     override suspend fun listAddresses() = Result.success(listOf(ADDRESS))

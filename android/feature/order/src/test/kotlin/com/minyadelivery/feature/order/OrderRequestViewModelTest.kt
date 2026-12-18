@@ -113,7 +113,6 @@ class OrderRequestViewModelTest {
         vm.onNextStep()
         vm.onSelectAnyNearby(true)
         vm.onNextStep()
-        vm.onBudgetTextChanged("120")
 
         val keyBeforeSend = draftStore.load()?.idempotencyKey
         assertNotNull(keyBeforeSend)
@@ -183,7 +182,6 @@ class OrderRequestViewModelTest {
         runCurrent()
         vm.onNextStep()
         vm.onNextStep()
-        vm.onBudgetTextChanged("100")
 
         vm.onSubmitOrder()
         advanceUntilIdle()
@@ -209,19 +207,37 @@ class OrderRequestViewModelTest {
     }
 
     @Test
-    fun budgetSteppingAndLimitValidation() = runTest(testDispatcher) {
+    fun theCustomerIsNeverAskedForAnAmountAndTheOwnLimitGoesToTheServer() = runTest(testDispatcher) {
         enqueueServiceAndAddresses()
         val vm = OrderRequestViewModel(orderApi = orderApi, draftStore = draftStore, ioDispatcher = testDispatcher)
         advanceUntilIdle()
 
-        vm.onBudgetTextChanged("100")
-        vm.onBudgetStep(+1)
-        assertEquals(10_500L, vm.uiState.value.draft.budgetPiastres)
-        vm.onBudgetStep(-1)
-        assertEquals(10_000L, vm.uiState.value.draft.budgetPiastres)
+        // 500 EGP is the limit the service answers with.
+        assertEquals(50_000L, vm.uiState.value.draft.budgetPiastres)
+        vm.onRequestTextChanged("عيش")
+        assertTrue(vm.uiState.value.canSubmit)
+    }
 
-        // Exceeds server limit 500 EGP (50_000 piastres)
-        vm.onBudgetTextChanged("600")
-        assertTrue(vm.uiState.value.isBudgetAboveLimit)
+    @Test
+    fun aSendRefusedOverAnUnpaidFineLoadsTheAmount() = runTest(testDispatcher) {
+        enqueueServiceAndAddresses()
+        server.enqueue(MockResponse.Builder().code(422).body("""{"error":{"code":"guard_failed:fine_unpaid"}}""").build())
+        server.enqueue(
+            MockResponse.Builder().code(200).body(
+                """{"due":[{"order_id":"o9","amount_piastres":2500,"created_at":"2026-12-18T10:00:00Z"}]}""",
+            ).build(),
+        )
+
+        val vm = OrderRequestViewModel(orderApi = orderApi, draftStore = draftStore, ioDispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.onRequestTextChanged("عيش")
+        vm.onNextStep()
+        vm.onNextStep()
+        vm.onSubmitOrder()
+        advanceUntilIdle()
+
+        assertEquals("fine_unpaid", (vm.uiState.value.submitError as ApiError.GuardFailed).reason)
+        assertEquals(2500L, vm.uiState.value.dueFinePiastres)
+        assertNull(vm.uiState.value.sentOrderId)
     }
 }

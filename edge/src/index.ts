@@ -17,9 +17,13 @@ import {
   runScheduledForEnv,
 } from "./modules/notifications/index.js";
 import {
+  CityHubDispatchTrigger,
   PostgrestOrderRepository,
   SupabaseOrderPhotoStorage,
   handleCheckServiceZone,
+  handleCollectFine,
+  handleCourierFines,
+  handleMyFines,
   handleCreateAddress,
   handleCreateOrder,
   handleCreateCourierUpload,
@@ -59,11 +63,14 @@ import {
 import {
   PostgrestReportsRepository,
   SupabaseOrderPhotoSigner,
+  handleAdminBlockCustomer,
   handleAdminCourierStats,
+  handleAdminFines,
   handleAdminMergeShop,
   handleAdminNumbers,
   handleAdminOrderTimeline,
   handleAdminOrders,
+  handleAdminSettleFine,
   handleAdminShops,
   handleAdminUpdateShop,
   type ReportsDeps,
@@ -94,6 +101,9 @@ const ORDER_UPLOADS_RE = /^\/v1\/orders\/([^/]+)\/uploads$/;
 const ORDER_RATING_RE = /^\/v1\/orders\/([^/]+)\/rating$/;
 const COURIER_ORDER_SHOPS_RE = /^\/v1\/courier\/orders\/([^/]+)\/shops$/;
 const COURIER_ORDER_SHOP_RE = /^\/v1\/courier\/orders\/([^/]+)\/shop$/;
+const COURIER_ORDER_FINE_RE = /^\/v1\/courier\/orders\/([^/]+)\/fine$/;
+const ADMIN_FINE_RE = /^\/v1\/admin\/fines\/([^/]+)$/;
+const ADMIN_CUSTOMER_BLOCK_RE = /^\/v1\/admin\/customers\/([^/]+)\/block$/;
 const ADMIN_ORDER_TIMELINE_RE = /^\/v1\/admin\/orders\/([^/]+)\/timeline$/;
 const ADMIN_SHOP_RE = /^\/v1\/admin\/shops\/([^/]+)$/;
 const ADMIN_SHOP_MERGE_RE = /^\/v1\/admin\/shops\/([^/]+)\/merge$/;
@@ -178,7 +188,8 @@ function buildOrderDeps(env: Env, ctx: ExecutionContext) {
       );
     },
   };
-  return { repo, rateLimiter, outboxTrigger, photoStorage, uploadRateLimiter };
+  const dispatchTrigger = new CityHubDispatchTrigger(env.CITY_HUB, (work) => ctx.waitUntil(work));
+  return { repo, rateLimiter, outboxTrigger, photoStorage, uploadRateLimiter, dispatchTrigger };
 }
 
 function buildPlacesDeps(env: Env): PlacesDeps {
@@ -278,6 +289,9 @@ export default {
       const adminOrderTimelineMatch = ADMIN_ORDER_TIMELINE_RE.exec(pathname);
       const adminShopMatch = ADMIN_SHOP_RE.exec(pathname);
       const adminShopMergeMatch = ADMIN_SHOP_MERGE_RE.exec(pathname);
+      const courierOrderFineMatch = COURIER_ORDER_FINE_RE.exec(pathname);
+      const adminFineMatch = ADMIN_FINE_RE.exec(pathname);
+      const adminCustomerBlockMatch = ADMIN_CUSTOMER_BLOCK_RE.exec(pathname);
 
       if (pathname === "/v1/me" && method === "DELETE") {
         // Deleting the customer's own account (Google Play requires it in the app).
@@ -438,6 +452,81 @@ export default {
             userId = auth.userId;
             const limited = await checkRateLimit(env.COMMAND_RATE_LIMITER, auth.userId);
             response = limited ?? (await handleStartPhoneCheck(request, auth, env, correlationId));
+          }
+        }
+      } else if (pathname === "/v1/me/fines" || pathname === "/v1/courier/fines") {
+        // Fines still due: the customer's own, or those the courier has to collect.
+        routePattern = pathname;
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.READ_RATE_LIMITER, auth.userId);
+            const deps = buildOrderDeps(env, ctx);
+            response =
+              limited ??
+              (pathname === "/v1/me/fines"
+                ? await handleMyFines(auth, deps, correlationId)
+                : await handleCourierFines(auth, deps, correlationId));
+          }
+        }
+      } else if (courierOrderFineMatch?.[1]) {
+        // The order's courier collected the customer's fine.
+        routePattern = "/v1/courier/orders/:id/fine";
+        const orderId = safeDecodePathParam(courierOrderFineMatch[1]);
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else if (orderId === null) {
+          response = jsonError(400, "invalid_payload:path");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            response = await handleCollectFine(request, orderId, auth, buildOrderDeps(env, ctx), correlationId);
+          }
+        }
+      } else if (pathname === "/v1/admin/fines") {
+        routePattern = "/v1/admin/fines";
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.READ_RATE_LIMITER, auth.userId);
+            response = limited ?? (await handleAdminFines(request, auth, buildReportsDeps(env), correlationId));
+          }
+        }
+      } else if (adminFineMatch?.[1] || adminCustomerBlockMatch?.[1]) {
+        // The office settles a fine or blocks a customer; the database checks the admin and the city.
+        const block = Boolean(adminCustomerBlockMatch?.[1]);
+        routePattern = block ? "/v1/admin/customers/:id/block" : "/v1/admin/fines/:id";
+        const targetId = safeDecodePathParam((adminCustomerBlockMatch?.[1] ?? adminFineMatch?.[1]) as string);
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else if (targetId === null) {
+          response = jsonError(400, "invalid_payload:path");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.COMMAND_RATE_LIMITER, auth.userId);
+            const deps = buildReportsDeps(env);
+            response =
+              limited ??
+              (block
+                ? await handleAdminBlockCustomer(request, targetId, auth, deps, correlationId)
+                : await handleAdminSettleFine(request, targetId, auth, deps, correlationId));
           }
         }
       } else if (pathname === "/v1/hooks/send-sms") {

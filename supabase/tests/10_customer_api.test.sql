@@ -1,6 +1,9 @@
 BEGIN;
 SELECT plan(38);
 
+-- Orders here go through the office; the automatic path is tested in 17_auto_dispatch.
+UPDATE app.settings SET auto_dispatch = false;
+
 CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -323,10 +326,11 @@ DECLARE v_id uuid := (SELECT v::uuid FROM pg_temp.ctx WHERE k = 'o1');
 BEGIN
   PERFORM api.order_command(v_id, 'arrive_at_source', 5, gen_random_uuid(), '{}'::jsonb);
   PERFORM api.order_command(v_id, 'enter_price', 6, gen_random_uuid(), '{"quoted_price_piastres":11000}'::jsonb);
-  PERFORM api.order_command(v_id, 'mark_purchased', 7, gen_random_uuid(), jsonb_build_object('receipt_attachment_path', 'orders/' || v_id::text || '/r.jpg'));
-  PERFORM api.order_command(v_id, 'start_delivery', 8, gen_random_uuid(), '{}'::jsonb);
-  PERFORM api.order_command(v_id, 'arrive_at_customer', 9, gen_random_uuid(), '{}'::jsonb);
-  PERFORM api.order_command(v_id, 'mark_delivered', 10, gen_random_uuid(), '{"collected_piastres":12500}'::jsonb);
+  PERFORM api.order_command(v_id, 'approve_price', 7, gen_random_uuid(), '{"by":"phone"}'::jsonb);
+  PERFORM api.order_command(v_id, 'mark_purchased', 8, gen_random_uuid(), jsonb_build_object('receipt_attachment_path', 'orders/' || v_id::text || '/r.jpg'));
+  PERFORM api.order_command(v_id, 'start_delivery', 9, gen_random_uuid(), '{}'::jsonb);
+  PERFORM api.order_command(v_id, 'arrive_at_customer', 10, gen_random_uuid(), '{}'::jsonb);
+  PERFORM api.order_command(v_id, 'mark_delivered', 11, gen_random_uuid(), '{"collected_piastres":12500}'::jsonb);
 END $$;
 SELECT pg_temp.reset_actor();
 

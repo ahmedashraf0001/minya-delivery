@@ -47,11 +47,14 @@ class CourierContractsTest {
     }
 
     @Test
-    fun priceWaitsOnlyWhenOverBudgetAndNotApproved() {
+    fun everyPriceWaitsUntilTheCustomerAgreesToThatPrice() {
         val order = courierOrder(OrderState.PRICE_PENDING, quoted = 19_000, approved = null)
         assertEquals(true, order.waitsForPriceApproval)
         assertEquals(false, order.copy(approvedPricePiastres = 19_000).waitsForPriceApproval)
-        assertEquals(false, order.copy(quotedPricePiastres = 14_000).waitsForPriceApproval)
+        // Within the budget too (owner rule 2026-12-18), and a new price needs a new yes.
+        assertEquals(true, order.copy(quotedPricePiastres = 14_000).waitsForPriceApproval)
+        assertEquals(true, order.copy(quotedPricePiastres = 14_000, approvedPricePiastres = 19_000).waitsForPriceApproval)
+        assertEquals(false, courierOrder(OrderState.PRICE_PENDING, quoted = null).waitsForPriceApproval)
     }
 }
 

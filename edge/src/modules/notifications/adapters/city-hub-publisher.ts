@@ -8,6 +8,20 @@ interface CityHubPublishStub {
   publishEvent(input: PublishEventInput): Promise<{ sent: number }>;
 }
 
+interface CityHubDispatchStub {
+  dispatchOrders(orderIds: string[]): Promise<{ waiting: number }>;
+}
+
+/** Hands waiting automatic orders to their city's hub, which offers them to couriers. */
+export async function handOrdersToHub(
+  cityHubNamespace: DurableObjectNamespace,
+  cityId: string,
+  orderIds: string[],
+): Promise<void> {
+  const stub = cityHubNamespace.get(cityHubNamespace.idFromName(cityId)) as unknown as CityHubDispatchStub;
+  await stub.dispatchOrders(orderIds);
+}
+
 export class CityHubEventPublisher implements RealtimeEventPublisher {
   constructor(private readonly cityHubNamespace: DurableObjectNamespace) {}
 

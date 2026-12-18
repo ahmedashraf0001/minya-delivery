@@ -157,6 +157,47 @@ class DeliveryAddressViewModelTest {
     }
 
     @Test
+    fun thePinFillsTheStreetOnceAndATypedStreetStays() = runTest(testDispatcher) {
+        enqueueServiceAndEmptyAddresses()
+        repeat(2) {
+            server.enqueue(
+                MockResponse.Builder().code(200).body(
+                    """{"inside":true,"zone_name":"وسط البلد","delivery_fee_piastres":2500}""",
+                ).build(),
+            )
+        }
+        val asked = mutableListOf<GeoPoint>()
+        val vm = DeliveryAddressViewModel(
+            orderApi = orderApi,
+            draftStore = draftStore,
+            startInAddMode = true,
+            streetAt = { point -> asked += point; "شارع الجمهورية" },
+        )
+        advanceUntilIdle()
+        // The pin at its start already names the street: a filled line, not an empty field.
+        assertEquals("شارع الجمهورية", vm.uiState.value.streetInput)
+        assertFalse(vm.uiState.value.streetEditing)
+        assertTrue(vm.uiState.value.canSaveNewAddress)
+
+        vm.onEditStreet()
+        assertTrue(vm.uiState.value.streetEditing)
+        vm.onStreetChanged("شارعي")
+        vm.onMapCenterChanged(GeoPoint(30.52, 31.35))
+        advanceUntilIdle()
+        assertEquals("شارعي", vm.uiState.value.streetInput)
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun aPinWithoutAStreetNameLeavesTheFieldToTheCustomer() = runTest(testDispatcher) {
+        enqueueServiceAndEmptyAddresses()
+        val vm = DeliveryAddressViewModel(orderApi = orderApi, draftStore = draftStore, startInAddMode = true, streetAt = { null })
+        advanceUntilIdle()
+        assertEquals("", vm.uiState.value.streetInput)
+        assertFalse(vm.uiState.value.canSaveNewAddress)
+    }
+
+    @Test
     fun extractAddressPartsIgnoresPlusCodesAndCountryAndCombinesStreet() {
         val (street, landmark) = DeviceLocationHelper.extractAddressParts(
             thoroughfare = "شارع سعد زغلول",

@@ -138,7 +138,6 @@ class RequestCategoryViewModelTest {
         assertTrue(grocery.uiState.value.canProceedStep1)
         grocery.onNextStep()
         grocery.onNextStep()
-        grocery.onBudgetTextChanged("100")
         grocery.onSubmitOrder()
         advanceUntilIdle()
         assertEquals("milk - 2 kg\ntea\nmissing: nearest", api.sent.single().requestText)
@@ -147,18 +146,20 @@ class RequestCategoryViewModelTest {
         api.sent.clear()
         val food = vm(OrderCategory.FOOD)
         advanceUntilIdle()
-        food.onRestaurantChanged("Tahrir koshary")
-        assertFalse(food.uiState.value.draft.anyNearbyPlace)
+        // The restaurant is asked once, on step 2.
         food.onRequestTextChanged("2 medium")
         food.onNextStep()
+        food.onSelectAnyNearby(false)
+        food.onPurchasePlaceTextChanged("Tahrir koshary")
+        assertFalse(food.uiState.value.draft.anyNearbyPlace)
         food.onNextStep()
-        food.onBudgetTextChanged("100")
         food.onSubmitOrder()
         advanceUntilIdle()
         assertEquals("Tahrir koshary", api.sent.single().purchasePlaceText)
         assertEquals("2 medium", api.sent.single().requestText)
-        food.onRestaurantChanged("")
+        food.onSelectAnyNearby(true)
         assertTrue(food.uiState.value.draft.anyNearbyPlace)
+        assertEquals("", food.uiState.value.draft.purchasePlaceText)
     }
 }
 

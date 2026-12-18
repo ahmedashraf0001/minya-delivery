@@ -219,6 +219,20 @@ private fun StartHome(
                     Text(closedNotice, style = MinyaTheme.typography.body, color = colors.ink, modifier = Modifier.weight(1f))
                 }
             }
+            state.dueFinePiastres?.let { due ->
+                Text(
+                    stringResource(R.string.order_home_fine_notice, MoneyFormatter.formatEgp(due)),
+                    style = MinyaTheme.typography.body,
+                    color = colors.ink,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .riseIn(0)
+                        .clip(RoundedCornerShape(MinyaRadii.card))
+                        .background(colors.paper)
+                        .padding(MinyaSpacing.s16)
+                        .testTag("home_fine_notice"),
+                )
+            }
             if (state.error != null) {
                 val msg = OrderCopy.mapApiError(resources, state.error)
                 StatusMessageBanner(
@@ -382,7 +396,7 @@ private fun RunningOrderHome(
 private fun BoxScope.RunningScene(order: OrderSummary, decide: Boolean) {
     when {
         decide -> {
-            SceneReceipt(MoneyFormatter.formatEgp(order.quotedPricePiastres ?: order.budgetPiastres), Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
+            SceneReceipt(MoneyFormatter.formatEgp(order.quotedPricePiastres ?: 0L), Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
             SceneRoad(moving = false)
         }
         order.state == OrderState.SUBMITTED || order.state == OrderState.IN_REVIEW -> {

@@ -399,7 +399,7 @@ describe("W5 Notifications: outbox parsing, relay isolation, push adapters", () 
     const cancel = sends.find((s) => (s.notices?.length ?? 0) > 0)!;
     expect(cancel.notices!.map((n) => n.token).sort()).toEqual(["tok-cour-1", "tok-cust-1"]);
     expect(recorded).toHaveLength(2);
-    expect(recorded).toContainEqual(expect.objectContaining({ user_id: "cust-1", action: "cancel", title: "الإدارة لغت طلبك" }));
+    expect(recorded).toContainEqual(expect.objectContaining({ user_id: "cust-1", action: "cancel", title: "المكتب لغى طلبك" }));
   });
 
   it("G8: several commands at once coalesce into one relay run, not one each", async () => {

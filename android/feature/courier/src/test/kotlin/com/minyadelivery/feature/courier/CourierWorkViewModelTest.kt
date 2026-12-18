@@ -8,6 +8,9 @@ import com.minyadelivery.core.domain.CourierLive
 import com.minyadelivery.core.domain.CourierLiveEvent
 import com.minyadelivery.core.domain.CourierOffer
 import com.minyadelivery.core.domain.CourierOrder
+import com.minyadelivery.core.domain.DueFine
+import com.minyadelivery.core.domain.FineStatus
+import com.minyadelivery.core.domain.OrderFine
 import com.minyadelivery.core.domain.GeoPoint
 import com.minyadelivery.core.domain.LocationFix
 import com.minyadelivery.core.domain.OrderCommandResult
@@ -90,6 +93,18 @@ class CourierWorkViewModelTest {
         override suspend fun recordPurchaseShop(orderId: String, shopId: String?, name: String?, point: GeoPoint?): Result<String> {
             boughtCalls += shopId to name
             return boughtAt
+        }
+        var due: List<DueFine> = emptyList()
+        var dueCalls = 0
+        override suspend fun dueFines(): Result<List<DueFine>> {
+            dueCalls++
+            return Result.success(due)
+        }
+        val fineCalls = mutableListOf<String>()
+        var fineResult: Result<Unit> = Result.success(Unit)
+        override suspend fun collectFine(orderId: String): Result<Unit> {
+            fineCalls += orderId
+            return fineResult
         }
         override suspend fun downloadImage(url: String): Result<ByteArray> {
             faceCalls++
@@ -373,6 +388,151 @@ class CourierWorkViewModelTest {
         advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
         runCurrent()
         assertTrue(offline.suggestCalls >= 2)
+        vm.endShiftForTest()
+        vm2.endShiftForTest()
+    }
+
+    private fun overBudget() = order(
+        OrderState.PRICE_PENDING,
+        listOf(CourierAction.ENTER_PRICE, CourierAction.APPROVE_PRICE, CourierAction.REJECT_PRICE),
+    ).copy(quotedPricePiastres = 19_000)
+
+    @Test
+    fun theCustomersPhoneAnswerIsRecordedByThePhone() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = overBudget() }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        assertEquals(CourierStep.WaitForCustomer, stepOf(vm.uiState.value.order!!))
+
+        vm.customerApproved(AnswerChannel.WHATSAPP)
+        runCurrent()
+        assertEquals(CourierAction.APPROVE_PRICE, api.sent.last().action)
+        assertEquals("whatsapp", api.sent.last().payload["by"])
+        vm.customerApproved(AnswerChannel.PHONE)
+        runCurrent()
+        assertEquals("phone", api.sent.last().payload["by"])
+
+        vm.customerRefusedByPhone()
+        runCurrent()
+        assertEquals(CourierAction.REJECT_PRICE, api.sent.last().action)
+        assertEquals("phone", api.sent.last().payload["by"])
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun aPhoneAnswerTheServerDoesNotAllowIsNotSent() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.PRICE_PENDING, listOf(CourierAction.ENTER_PRICE)).copy(quotedPricePiastres = 19_000) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        vm.customerApproved(AnswerChannel.PHONE)
+        vm.customerRefusedByPhone()
+        runCurrent()
+        assertTrue(api.sent.isEmpty())
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun nothingIsBoughtBeforeTheCustomerAgreesToThePrice() = runTest(dispatcher) {
+        val unapproved = order(OrderState.PRICE_PENDING, listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED))
+            .copy(quotedPricePiastres = 9_000)
+        val api = FakeApi().apply { order = unapproved }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        vm.attachReceipt(byteArrayOf(1))
+        runCurrent()
+        vm.purchase()
+        runCurrent()
+        assertTrue(api.sent.isEmpty())
+        assertEquals(CourierNotice.PRICE_NOT_APPROVED, vm.uiState.value.notice)
+
+        // The server refuses too when the app thought it was approved.
+        api.order = unapproved.copy(approvedPricePiastres = 9_000)
+        advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
+        runCurrent()
+        vm.attachReceipt(byteArrayOf(1))
+        runCurrent()
+        api.failNext = ApiError.GuardFailed("price_not_approved")
+        vm.purchase()
+        runCurrent()
+        assertEquals(CourierAction.MARK_PURCHASED, api.sent.single().action)
+        assertEquals(CourierNotice.PRICE_NOT_APPROVED, vm.uiState.value.notice)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun aDueFineOnTheEndedOrderIsShownNotWorkedAndCollected() = runTest(dispatcher) {
+        val ended = order(OrderState.CANCELLED, emptyList()).copy(fine = OrderFine(2_000, FineStatus.DUE))
+        val api = FakeApi().apply { order = ended }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        // The ended order is not work any more: no order on screen, the shift is free.
+        assertNull(vm.uiState.value.order)
+        assertEquals(FineDue("o", 2_000), vm.uiState.value.fineDue)
+
+        vm.collectFine()
+        runCurrent()
+        assertEquals(listOf("o"), api.fineCalls)
+        assertNull(vm.uiState.value.fineDue)
+
+        // The server still lists it a moment later: it does not come back.
+        advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
+        runCurrent()
+        assertNull(vm.uiState.value.fineDue)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun whenTheOrderEndsAtTheShopItsFineComesFromTheFinesList() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = overBudget() }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        assertEquals(1, api.dueCalls)
+        assertNull(vm.uiState.value.fineDue)
+
+        // The refusal ends the order; the server no longer lists it as current.
+        api.onCommand = { api.order = null; api.due = listOf(DueFine("o", 2_000, "2026-12-18T10:00:00Z")) }
+        vm.customerRefusedByPhone()
+        runCurrent()
+        assertNull(vm.uiState.value.order)
+        assertEquals(FineDue("o", 2_000), vm.uiState.value.fineDue)
+        assertEquals(2, api.dueCalls)
+
+        // Waiting for the next offer does not read the list again.
+        advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
+        runCurrent()
+        assertEquals(2, api.dueCalls)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun laterHidesTheFineAndAFailedCollectionKeepsIt() = runTest(dispatcher) {
+        val ended = order(OrderState.CANCELLED, emptyList()).copy(fine = OrderFine(2_000, FineStatus.DUE))
+        val api = FakeApi().apply { order = ended; fineResult = Result.failure(ApiError.Offline) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        vm.collectFine()
+        runCurrent()
+        assertEquals(FineDue("o", 2_000), vm.uiState.value.fineDue)
+        assertEquals(CourierNotice.OFFLINE, vm.uiState.value.notice)
+
+        vm.fineLater()
+        assertNull(vm.uiState.value.fineDue)
+        advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
+        runCurrent()
+        assertNull(vm.uiState.value.fineDue)
+
+        // A paid fine is never shown.
+        val paid = FakeApi().apply { order = ended.copy(id = "p", fine = OrderFine(2_000, FineStatus.PAID)) }
+        val vm2 = viewModel(paid)
+        vm2.startShift()
+        runCurrent()
+        assertNull(vm2.uiState.value.fineDue)
         vm.endShiftForTest()
         vm2.endShiftForTest()
     }

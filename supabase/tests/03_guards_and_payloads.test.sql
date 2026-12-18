@@ -1,6 +1,9 @@
 BEGIN;
 SELECT plan(91);
 
+-- Orders here go through the office; the automatic path is tested in 17_auto_dispatch.
+UPDATE app.settings SET auto_dispatch = false;
+
 CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN

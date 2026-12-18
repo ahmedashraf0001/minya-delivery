@@ -385,7 +385,7 @@ internal class FakeOrderApi(
                 allowedActions = listOf(OrderAction.CANCEL),
             )
 
-            OrderAction.CANCEL -> current.copy(
+            OrderAction.CANCEL, OrderAction.REJECT_PRICE -> current.copy(
                 state = OrderState.CANCELLED,
                 version = current.version + 1,
                 allowedActions = emptyList(),
@@ -471,9 +471,8 @@ class CustomerOrderUiTest {
         typeInto("request_place_input", "محل قطع غيار الترعة")
         composeRule.onNodeWithTag("request_next_button").performClick()
 
-        // Step 3: Budget & Payment (step by 5 EGP, server fee & limit shown)
+        // Step 3: address and payment; no amount is asked
         composeRule.onNodeWithTag("order_request_root_step_3").assertIsDisplayed()
-        composeRule.onNodeWithTag("budget_plus_button").performClick()
         composeRule.onNodeWithText("كاش عند الاستلام").assertIsDisplayed()
         composeRule.onNodeWithTag("request_submit_button").performClick()
 
@@ -484,7 +483,7 @@ class CustomerOrderUiTest {
                 true
             }.getOrDefault(false)
         }
-        composeRule.onNodeWithText("بنراجع طلبك").assertIsDisplayed()
+        composeRule.onNodeWithText("بنجهّز طلبك").assertIsDisplayed()
     }
 
     @Test
@@ -516,7 +515,7 @@ class CustomerOrderUiTest {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             api.recordedCommands.any { it.first == OrderAction.ANSWER_CLARIFICATION }
         }
-        composeRule.onNodeWithText("بنراجع طلبك").assertIsDisplayed()
+        composeRule.onNodeWithText("بنجهّز طلبك").assertIsDisplayed()
         assertEquals("أيوه مقاس 150 سي سي", api.recordedCommands.first().second["answer"])
     }
 
@@ -583,7 +582,39 @@ class CustomerOrderUiTest {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             apiRefuse.recordedCommands.any { it.first == OrderAction.CANCEL }
         }
-        composeRule.onNodeWithText("تم إلغاء الطلب").assertIsDisplayed()
+        composeRule.onNodeWithText("الطلب اتلغى").assertIsDisplayed()
+    }
+
+    @Test
+    fun notAgreeingToThePriceAsksOnceSayingTheTripFeeAndSendsRejectPrice() {
+        val id = "order-price-reject"
+        val api = FakeOrderApi(
+            detailsById = mutableMapOf(
+                id to sampleOrderDetail(
+                    id = id,
+                    state = OrderState.PRICE_PENDING,
+                    version = 5,
+                    quotedPricePiastres = 16_500L,
+                    courierName = "كريم",
+                    allowedActions = listOf(OrderAction.APPROVE_PRICE, OrderAction.REJECT_PRICE, OrderAction.CANCEL),
+                ).copy(cancelCostsFee = true),
+            ),
+        )
+        val vm = OrderDetailViewModel(orderId = id, orderApi = api, pollIntervalMs = 60_000L)
+        composeRule.setContent {
+            MinyaTheme {
+                DetailScreen(vm)
+            }
+        }
+
+        composeRule.onNodeWithTag("price_refuse_button").performClick()
+        composeRule.onNodeWithTag("reject_price_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("reject_price_notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("reject_price_confirm").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            api.recordedCommands.any { it.first == OrderAction.REJECT_PRICE }
+        }
     }
 
     @Test
@@ -755,8 +786,6 @@ class CustomerOrderUiTest {
                     onToggleMapPicker = {},
                     onPurchasePointPicked = {},
                     onClearPurchasePoint = {},
-                    onBudgetStep = {},
-                    onBudgetTextChanged = {},
                     onSelectPaymentMethod = {},
                     onOpenAddressPicker = {},
                     onRetryConfig = {},
@@ -784,8 +813,6 @@ class CustomerOrderUiTest {
                     onToggleMapPicker = {},
                     onPurchasePointPicked = {},
                     onClearPurchasePoint = {},
-                    onBudgetStep = {},
-                    onBudgetTextChanged = {},
                     onSelectPaymentMethod = {},
                     onOpenAddressPicker = {},
                     onRetryConfig = {},
@@ -797,7 +824,6 @@ class CustomerOrderUiTest {
                 OrderRequestContent(
                     state = OrderRequestUiState(
                         draft = baseDraft.copy(step = 3),
-                        budgetText = "120",
                         serviceInfo = svc,
                         addresses = sampleAddresses(),
                         isLoadingConfig = false,
@@ -813,8 +839,6 @@ class CustomerOrderUiTest {
                     onToggleMapPicker = {},
                     onPurchasePointPicked = {},
                     onClearPurchasePoint = {},
-                    onBudgetStep = {},
-                    onBudgetTextChanged = {},
                     onSelectPaymentMethod = {},
                     onOpenAddressPicker = {},
                     onRetryConfig = {},

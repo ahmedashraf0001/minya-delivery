@@ -203,8 +203,6 @@ fun OrderRequestScreen(
         onToggleMapPicker = viewModel::onToggleStep2MapPicker,
         onPurchasePointPicked = viewModel::onPurchasePointPicked,
         onClearPurchasePoint = viewModel::onClearPurchasePoint,
-        onBudgetStep = viewModel::onBudgetStep,
-        onBudgetTextChanged = viewModel::onBudgetTextChanged,
         onSelectPaymentMethod = viewModel::onPaymentMethodSelected,
         onOpenAddressPicker = onOpenAddressPicker,
         onRetryConfig = viewModel::loadConfig,
@@ -212,7 +210,6 @@ fun OrderRequestScreen(
         onSubmitOrder = viewModel::onSubmitOrder,
         modifier = modifier,
         categoryActions = CategoryActions(
-            onRestaurantChanged = viewModel::onRestaurantChanged,
             onGroceryItemChanged = viewModel::onGroceryItemChanged,
             onAddGroceryItem = viewModel::onAddGroceryItem,
             onRemoveGroceryItem = viewModel::onRemoveGroceryItem,
@@ -288,8 +285,6 @@ fun OrderRequestContent(
     onToggleMapPicker: (Boolean) -> Unit,
     onPurchasePointPicked: (GeoPoint) -> Unit,
     onClearPurchasePoint: () -> Unit,
-    onBudgetStep: (Int) -> Unit,
-    onBudgetTextChanged: (String) -> Unit,
     onSelectPaymentMethod: (PaymentMethod) -> Unit,
     onOpenAddressPicker: () -> Unit,
     onRetryConfig: () -> Unit,
@@ -304,6 +299,7 @@ fun OrderRequestContent(
     // The shop on step 2 is picked on a map that fills the screen, not inside the scroll.
     if (step == 2 && state.showMapPickerInStep2) {
         ShopMapPicker(
+            category = state.draft.category,
             point = state.draft.purchasePoint,
             onPicked = onPurchasePointPicked,
             onDone = { onToggleMapPicker(false) },
@@ -400,15 +396,11 @@ fun OrderRequestContent(
                     onClearPurchasePoint = onClearPurchasePoint,
                 )
 
-                else -> Step3BudgetSection(
+                else -> Step3DeliverySection(
                     state = state,
-                    onBudgetStep = onBudgetStep,
-                    onBudgetTextChanged = onBudgetTextChanged,
                     onSelectPaymentMethod = onSelectPaymentMethod,
                     onOpenAddressPicker = onOpenAddressPicker,
                     onRetryConfig = onRetryConfig,
-                    onRetryAttachment = onRetryAttachment,
-                    onRemoveAttachment = onRemoveAttachment,
                 )
             }
         }
@@ -420,16 +412,11 @@ fun OrderRequestContent(
                 .padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s12),
             verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
         ) {
-            // The fee and the total once, above the send button (only the number lives in the budget card).
+            // The delivery fee once, above the send button. The goods are priced by the courier at the shop.
             val fee = state.selectedAddress?.deliveryFeePiastres
-            val budget = state.draft.budgetPiastres
             if (step == 3 && fee != null) {
                 Text(
-                    if (budget > 0L) {
-                        stringResource(R.string.order_request_totals, MoneyFormatter.formatEgp(fee), MoneyFormatter.formatEgp(budget + fee))
-                    } else {
-                        stringResource(R.string.order_request_fee, MoneyFormatter.formatEgp(fee))
-                    },
+                    stringResource(R.string.order_request_fee, MoneyFormatter.formatEgp(fee)),
                     style = MinyaTheme.typography.secondaryTabular,
                     color = colors.ink2,
                     textAlign = TextAlign.Center,
@@ -461,7 +448,6 @@ fun OrderRequestContent(
 
 /** What a category's own step 1 can change (design/v7). The defaults do nothing, for previews and tests. */
 data class CategoryActions(
-    val onRestaurantChanged: (String) -> Unit = {},
     val onGroceryItemChanged: (Int, GroceryItem) -> Unit = { _, _ -> },
     val onAddGroceryItem: () -> Unit = {},
     val onRemoveGroceryItem: (Int) -> Unit = {},
@@ -470,7 +456,7 @@ data class CategoryActions(
     val onErrandKindChanged: (ErrandKind) -> Unit = {},
 )
 
-/** Step 1 asks in the words of the category: food has its restaurant, grocery a list, parts a photo first, errands a place. */
+/** Step 1 asks in the words of the category: food what to eat, grocery a list, parts a photo first, errands their kind. */
 @Composable
 private fun Step1WhatSection(
     state: OrderRequestUiState,
@@ -526,16 +512,10 @@ private fun Step1WhatSection(
     }
 
     when (draft.category) {
+        // Which restaurant is asked once, on step 2.
         OrderCategory.FOOD -> {
-            MinyaTextField(
-                value = draft.purchasePlaceText,
-                onValueChange = actions.onRestaurantChanged,
-                label = stringResource(R.string.order_req_food_place),
-                placeholder = stringResource(R.string.order_req_food_place_hint),
-                inputModifier = Modifier.testTag("request_restaurant_input"),
-            )
             words(stringResource(R.string.order_req_food_hint), 112.dp)
-            photoRow(R.string.order_request_photo_tile)
+            photoRow(R.string.order_req_food_photo)
         }
 
         OrderCategory.GROCERY -> {
@@ -612,7 +592,7 @@ private fun Step1WhatSection(
         }
 
         null -> {
-            words(state.hintText ?: stringResource(R.string.order_home_cat_parts_hint), 168.dp)
+            words(state.hintText ?: stringResource(R.string.order_request_general_hint), 168.dp)
             photoRow(R.string.order_request_photo_tile)
         }
     }
@@ -788,17 +768,18 @@ private fun Step2WhereSection(
         color = colors.ink,
     )
 
-    // Two choices, one picture and one word each; the second opens the name and the map.
+    // Two choices, one picture and one word each; the second opens the name and the map. Food says restaurant.
     val nearby = state.draft.anyNearbyPlace
+    val copy = placeCopy(state.draft.category)
     ChoiceCard(
-        title = stringResource(R.string.order_any_nearby_place),
-        line = stringResource(R.string.order_request_any_nearby_sub),
+        title = stringResource(copy.anyTitle),
+        line = stringResource(copy.anySub),
         selected = nearby,
         onClick = { onSelectAnyNearby(true) },
         modifier = Modifier.testTag("request_any_nearby_option"),
     ) { GroceryIllustration(it) }
     ChoiceCard(
-        title = stringResource(R.string.order_request_specific_shop),
+        title = stringResource(copy.specificTitle),
         line = stringResource(R.string.order_request_specific_shop_sub),
         selected = !nearby,
         onClick = { onSelectAnyNearby(false) },
@@ -809,8 +790,8 @@ private fun Step2WhereSection(
         MinyaTextField(
             value = state.draft.purchasePlaceText,
             onValueChange = onPurchasePlaceTextChanged,
-            label = stringResource(R.string.order_request_place_label),
-            placeholder = stringResource(R.string.order_request_place_placeholder),
+            label = stringResource(copy.label),
+            placeholder = stringResource(copy.placeholder),
             inputModifier = Modifier.testTag("request_place_input"),
         )
         RowLink(
@@ -822,9 +803,43 @@ private fun Step2WhereSection(
     }
 }
 
+/** The words of step 2 and its map, in the place of the category: a restaurant, a shop, or a place for an errand. */
+private data class PlaceCopy(
+    val anyTitle: Int,
+    val anySub: Int,
+    val specificTitle: Int,
+    val label: Int,
+    val placeholder: Int,
+    val mapTitle: Int,
+    val mapHint: Int,
+)
+
+private fun placeCopy(category: OrderCategory?): PlaceCopy = when (category) {
+    OrderCategory.FOOD -> PlaceCopy(
+        R.string.order_req_food_any_nearby, R.string.order_req_food_any_nearby_sub, R.string.order_req_food_specific,
+        R.string.order_req_food_place, R.string.order_req_food_place_hint,
+        R.string.order_request_map_title_restaurant, R.string.order_request_map_hint_restaurant,
+    )
+    OrderCategory.PAPERS -> PlaceCopy(
+        R.string.order_any_nearby_place, R.string.order_req_papers_any_nearby_sub, R.string.order_req_papers_specific,
+        R.string.order_req_papers_place, R.string.order_req_papers_place_hint,
+        R.string.order_request_map_title_place, R.string.order_request_map_hint_place,
+    )
+    OrderCategory.GROCERY -> shopCopy(R.string.order_req_grocery_any_nearby_sub, R.string.order_req_grocery_place_hint)
+    OrderCategory.PARTS -> shopCopy(R.string.order_req_parts_any_nearby_sub, R.string.order_req_parts_place_hint)
+    null -> shopCopy(R.string.order_request_any_nearby_sub, R.string.order_req_general_place_hint)
+}
+
+private fun shopCopy(sub: Int, placeholder: Int) = PlaceCopy(
+    R.string.order_request_any_nearby_shop, sub, R.string.order_request_specific_shop,
+    R.string.order_request_place_label, placeholder,
+    R.string.order_request_map_title, R.string.order_request_map_hint,
+)
+
 /** The shop on the town map, full screen: move the map under the pin, then confirm. */
 @Composable
 private fun ShopMapPicker(
+    category: OrderCategory?,
     point: GeoPoint?,
     onPicked: (GeoPoint) -> Unit,
     onDone: () -> Unit,
@@ -834,9 +849,10 @@ private fun ShopMapPicker(
     val colors = MinyaTheme.colors
     BackHandler(onBack = onDone)
     Column(modifier.fillMaxSize().background(colors.bg).navigationBarsPadding().testTag("request_map_picker")) {
-        MinyaTopBar(title = stringResource(R.string.order_request_map_title), onBack = onDone)
+        val copy = placeCopy(category)
+        MinyaTopBar(title = stringResource(copy.mapTitle), onBack = onDone)
         Text(
-            stringResource(R.string.order_request_map_hint),
+            stringResource(copy.mapHint),
             style = MinyaTheme.typography.secondary,
             color = colors.ink2,
             modifier = Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin, vertical = MinyaSpacing.s8),
@@ -966,15 +982,11 @@ private fun CashMark() {
 }
 
 @Composable
-private fun Step3BudgetSection(
+private fun Step3DeliverySection(
     state: OrderRequestUiState,
-    onBudgetStep: (Int) -> Unit,
-    onBudgetTextChanged: (String) -> Unit,
     onSelectPaymentMethod: (PaymentMethod) -> Unit,
     onOpenAddressPicker: () -> Unit,
     onRetryConfig: () -> Unit,
-    onRetryAttachment: (String) -> Unit,
-    onRemoveAttachment: (String) -> Unit,
 ) {
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
@@ -1004,82 +1016,42 @@ private fun Step3BudgetSection(
         )
     }
 
-    // The card holds only the number and its − and + (design/v6 req-3). Fee and total sit above the send button.
-    val isLargeFont = LocalDensity.current.fontScale > 1.35f
-    val numberStyle = if (isLargeFont) MinyaTheme.typography.screenQuestion.copy(fontFeatureSettings = "tnum") else MinyaTheme.typography.largeNumber
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MinyaRadii.card))
-            .background(colors.paper)
-            .padding(MinyaSpacing.s16),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        BudgetStepButton("−", { onBudgetStep(-1) }, Modifier.testTag("budget_minus_button"))
-        // The number and «ج.م» are one group: the sign's baseline is moved onto the number's baseline.
-        var numberLine by remember { mutableStateOf<Pair<Float, Float>?>(null) }
-        var signLine by remember { mutableStateOf<Pair<Float, Float>?>(null) }
-        val density = LocalDensity.current
-        val signLift = with(density) {
-            val n = numberLine
-            val g = signLine
-            if (n == null || g == null) 0.dp else ((n.first - n.second) - (g.first - g.second)).coerceAtLeast(0f).toDp()
-        }
+    // The address was chosen before (home or the draft): one line, and only «غيّر» opens the picker again.
+    if (addr != null) {
         Row(
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.weight(1f).padding(horizontal = MinyaSpacing.s8),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clip(RoundedCornerShape(MinyaRadii.control))
+                .background(colors.surface)
+                .padding(start = 14.dp, end = MinyaSpacing.s4)
+                .testTag("request_address_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
         ) {
-            BasicTextField(
-                value = state.budgetText,
-                onValueChange = onBudgetTextChanged,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                textStyle = numberStyle.copy(
-                    color = if (state.isBudgetAboveLimit) colors.red else colors.ink,
-                    textAlign = TextAlign.Center,
-                ),
-                onTextLayout = { numberLine = it.size.height.toFloat() to it.getLineBaseline(0) },
-                cursorBrush = SolidColor(colors.teal),
-                decorationBox = { field -> BudgetField(isEmpty = state.budgetText.isEmpty(), style = numberStyle, field = field) },
-                modifier = Modifier
-                    .width(IntrinsicSize.Min)
-                    .widthIn(min = 28.dp, max = 124.dp)
-                    .testTag("budget_input"),
-            )
+            PinMark()
             Text(
-                text = stringResource(R.string.order_currency_egp),
-                style = MinyaTheme.typography.titleButton,
+                stringResource(R.string.order_request_deliver_to, addr.street),
+                style = MinyaTheme.typography.body,
                 color = colors.ink,
-                onTextLayout = { signLine = it.size.height.toFloat() to it.getLineBaseline(0) },
-                modifier = Modifier.padding(bottom = signLift),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextLinkButton(
+                stringResource(R.string.order_request_change),
+                onOpenAddressPicker,
+                Modifier.testTag("request_address_change"),
             )
         }
-        BudgetStepButton("+", { onBudgetStep(+1) }, Modifier.testTag("budget_plus_button"))
+    } else {
+        RowLink(
+            text = stringResource(R.string.order_request_select_address_prompt),
+            end = stringResource(R.string.order_request_choose),
+            onClick = onOpenAddressPicker,
+            modifier = Modifier.testTag("request_address_row"),
+        ) { PinMark() }
     }
-
-    // The ceiling only when it is passed.
-    if (state.isBudgetAboveLimit && svc != null) {
-        StatusMessageBanner(
-            tone = MessageTone.ERROR,
-            title = stringResource(R.string.order_err_budget_exceeds_title),
-            body = stringResource(
-                R.string.order_request_max_budget_body,
-                MoneyFormatter.formatEgp(svc.maxBudgetPiastres),
-            ),
-            modifier = Modifier.testTag("budget_limit_error"),
-        )
-    }
-
-    // Address and payment: two short rows, each with a picture.
-    RowLink(
-        text = addr?.let { "${it.street}${it.landmark?.let { l -> " · $l" }.orEmpty()}" }
-            ?: stringResource(R.string.order_request_select_address_prompt),
-        end = stringResource(if (addr == null) R.string.order_request_choose else R.string.order_request_change),
-        onClick = onOpenAddressPicker,
-        modifier = Modifier.testTag("request_address_row"),
-    ) { PinMark() }
 
     // Payment methods strictly from server: one is a plain row, more are choices.
     val methods = svc?.paymentMethods.orEmpty()
@@ -1102,16 +1074,13 @@ private fun Step3BudgetSection(
             }
         }
     }
+    // The photos were handled on step 1: here only how many go with the order.
     if (state.draft.attachments.isNotEmpty()) {
-        AttachmentListSection(
-            attachments = state.draft.attachments,
-            onRemove = onRemoveAttachment,
-            onRetry = onRetryAttachment,
-        )
+        AttachmentSummaryRow(state.draft.attachments)
     }
 
     if (state.submitError != null) {
-        val msg = OrderCopy.mapApiError(resources, state.submitError)
+        val msg = OrderCopy.mapApiError(resources, state.submitError, finePiastres = state.dueFinePiastres)
         StatusMessageBanner(
             tone = if (msg.isOffline) MessageTone.OFFLINE else MessageTone.ERROR,
             title = msg.title,
@@ -1121,27 +1090,45 @@ private fun Step3BudgetSection(
     }
 }
 
+/** Step 3: small thumbnails and the count; a photo that failed is sent again with the order. */
 @Composable
-private fun BudgetField(isEmpty: Boolean, style: TextStyle, field: @Composable () -> Unit) {
-    Box(contentAlignment = Alignment.Center) {
-        if (isEmpty) {
-            Text(text = "0", style = style, color = MinyaTheme.colors.ink2)
-        }
-        field()
-    }
-}
-
-@Composable
-private fun BudgetStepButton(sign: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(56.dp)
+private fun AttachmentSummaryRow(attachments: List<DraftAttachment>) {
+    val colors = MinyaTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(MinyaRadii.control))
-            .background(MinyaTheme.colors.surface)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .background(colors.surface)
+            .padding(horizontal = 14.dp, vertical = MinyaSpacing.s8)
+            .testTag("request_attachments_summary"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s8),
     ) {
-        Text(text = sign, style = MinyaTheme.typography.screenQuestion, color = MinyaTheme.colors.ink)
+        attachments.forEach { att ->
+            val bitmap = remember(att.localFilePath) {
+                runCatching {
+                    val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+                    BitmapFactory.decodeFile(att.localFilePath, opts)?.asImageBitmap()
+                }.getOrNull()
+            }
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(colors.paper)) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = stringResource(R.string.order_request_attached_photo_cd),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        val failed = attachments.any { it.status == UploadStatus.FAILED }
+        Text(
+            stringResource(if (failed) R.string.order_request_photos_retry_on_send else R.string.order_request_photos_count, attachments.size),
+            style = MinyaTheme.typography.secondary,
+            color = if (failed) colors.red else colors.ink2,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

@@ -23,6 +23,8 @@ data class CustomerOrderHomeUiState(
     val isLoading: Boolean = true,
     val error: Throwable? = null,
     val isSigningOut: Boolean = false,
+    /** What the customer still owes in cancel fines; null when nothing is due (or it could not be read). */
+    val dueFinePiastres: Long? = null,
 )
 
 class CustomerOrderHomeViewModel(
@@ -47,8 +49,11 @@ class CustomerOrderHomeViewModel(
 
             val addrDeferred = async { orderApi.listAddresses() }
             val ordersDeferred = async { orderApi.listOrders() }
+            val finesDeferred = async { orderApi.myFines() }
             val addrRes = addrDeferred.await()
             val ordersRes = ordersDeferred.await()
+            // A notice only: a failed read never blocks the home screen.
+            val dueFine = finesDeferred.await().getOrNull()?.sumOf { it.amountPiastres }?.takeIf { it > 0L }
 
             val err = addrRes.exceptionOrNull() ?: ordersRes.exceptionOrNull()
             val addresses = addrRes.getOrNull().orEmpty()
@@ -74,6 +79,7 @@ class CustomerOrderHomeViewModel(
                     hasSavedDraft = draftStore.load()?.requestText?.isNotBlank() == true,
                     isLoading = false,
                     error = err,
+                    dueFinePiastres = dueFine,
                 )
             }
         }

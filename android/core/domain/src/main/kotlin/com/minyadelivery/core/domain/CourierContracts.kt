@@ -8,6 +8,10 @@ enum class CourierAction(val wireValue: String) {
     DECLINE_OFFER("decline_offer"),
     ARRIVE_AT_SOURCE("arrive_at_source"),
     ENTER_PRICE("enter_price"),
+
+    /** The customer's answer on the price, recorded by the courier after a call (payload by=phone). */
+    APPROVE_PRICE("approve_price"),
+    REJECT_PRICE("reject_price"),
     MARK_PURCHASED("mark_purchased"),
     START_DELIVERY("start_delivery"),
     ARRIVE_AT_CUSTOMER("arrive_at_customer"),
@@ -66,13 +70,20 @@ data class CourierOrder(
     val collectedPiastres: Long?,
     val allowedActions: List<CourierAction>,
     val customerPhotoUrl: String? = null,
+    /** The customer's cancel fine on this order; the courier collects a due one. */
+    val fine: OrderFine? = null,
 ) {
-    /** Over the budget and not approved yet: the customer has to say yes before the purchase. */
+    /**
+     * A price is saved and the customer has not agreed to it yet (owner rule 2026-12-18: every price, within the
+     * budget or not). Nothing is bought until they say yes; a new price needs a new yes.
+     */
     val waitsForPriceApproval: Boolean
         get() = state == OrderState.PRICE_PENDING &&
             quotedPricePiastres != null &&
-            quotedPricePiastres > budgetPiastres &&
             approvedPricePiastres != quotedPricePiastres
+
+    val isOverBudget: Boolean
+        get() = (quotedPricePiastres ?: 0L) > budgetPiastres
 }
 
 data class CourierCurrent(
@@ -121,6 +132,13 @@ interface CourierApi {
      */
     suspend fun recordPurchaseShop(orderId: String, shopId: String?, name: String?, point: GeoPoint?): Result<String> =
         Result.failure(UnsupportedOperationException("recordPurchaseShop"))
+
+    /** Fines still due on orders this courier carried (the order itself is over). */
+    suspend fun dueFines(): Result<List<DueFine>> = Result.success(emptyList())
+
+    /** The courier collected the due fine of [orderId] from the customer. */
+    suspend fun collectFine(orderId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("collectFine"))
 
     /** The bytes of a photo link (a customer's face). */
     suspend fun downloadImage(url: String): Result<ByteArray> =

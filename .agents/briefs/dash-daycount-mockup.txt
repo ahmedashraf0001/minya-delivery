@@ -1,0 +1,17 @@
+TASK: mockup for a new dashboard section «الجرد» (end-of-day count), for the owner to approve before it is built. Repo E:\minya-delivery. Make design/dashboard-v4/index.html: one static HTML file (inline CSS/JS, no build), Arabic RTL, in exactly the look of the approved design/dashboard-v3/index.html (same rail, tokens, type, colours, density; copy its CSS) and docs/VISUAL_RULES.md. No new visual style, no template look.
+
+Owner decisions:
+- The courier pays the shop from their own money and collects the goods price and the delivery fee from the customer.
+- The office decides its share of each delivery fee and must have freedom there: a city default (percent of the fee, OR a fixed amount per order, OR none) plus an optional per-courier override. Show where this is set (a small «نصيب المكتب» control in the section header opening a side sheet; per-courier overrides listed in it).
+- Closing the day only saves a report: it locks nothing and carries nothing over.
+- Fines (docs/AUTO_DISPATCH.md): a paid cancel after the first one in a day makes the trip fee a fine; the courier collects it and marks it paid; the office can mark paid or forgive.
+
+Screen «الجرد» (rail item between الأرقام and the bottom), with sample data for one realistic day in منيا القمح (about 40 orders, 6 couriers; amounts in ج.م):
+1. Header: day picker (today by default, Cairo day), «نصيب المكتب: 20% من التوصيل» control, and «اقفل اليوم» (primary). After closing: «اتقفل 11:42 م · بواسطة …» and «اطبع» / «نزّل Excel (CSV)»; closing again replaces the saved report.
+2. Totals row: طلبات (اتسلّم / اتلغى / مفيش مندوب / لسه مفتوح), مشتريات المناديب, التوصيل, نصيب المكتب, الغرامات (اتحصّلت / لسه).
+3. Per courier table: المندوب, طلبات اتسلّمت, اشترى بـ, حصّل من العملا (price + fee), التوصيل, نصيب المكتب (= what the courier owes the office), غرامات حصّلها, الإجمالي المطلوب منه. A totals line at the bottom. A row opens that courier's orders of the day.
+4. «محتاج مراجعة» (sorting): grouped lists with counts: سعر اتوافق عليه بالتليفون، العميل رفض السعر، اتلغى بعد ما المندوب وصل المحل، غرامات لسه ما اتدفعتش، طلبات لسه مفتوحة، طلب من غير صورة فاتورة. Each item: order short id, customer, courier, amount, and a «اتراجع» tick; a filter «اللي لسه» / «الكل».
+5. Show one state with the side sheet «نصيب المكتب» open (as a second frame or toggle on the page) and one closed-day state.
+
+Save also screenshots of the page (headless Chrome via playwright-core from E:/minya-delivery/dashboard/node_modules, channel 'chrome', 1440x900, full page plus the sheet open) to C:/Users/lyr1csan/AppData/Local/Temp/claude/s/054064074773/scratchpad/daycount-shots/ (main.png, sheet.png, closed.png). Check the screenshots yourself and fix overlaps, clipped Arabic, crowded tables.
+Rules: only touch design/dashboard-v4/. No commits. Port 8787 belongs to another program; never use it. Stop anything you start. No narration; return a terse report: file, screenshot paths, anything unsure.

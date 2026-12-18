@@ -1,6 +1,7 @@
 import { courierNotice, customerNotice, type NoticeCopy } from "../domain/notification-copy.js";
 import { parseOutboxDispatch, type OutboxDispatch } from "../domain/outbox-event.js";
 import type {
+  AutoDispatchFeed,
   DeviceTokenStore,
   NotificationStore,
   OrphanPhotoCleaner,
@@ -16,6 +17,7 @@ export interface RelayDeps {
   deviceTokenStore?: DeviceTokenStore;
   notificationStore?: NotificationStore;
   orphanPhotoCleaner?: OrphanPhotoCleaner;
+  autoDispatch?: AutoDispatchFeed;
 }
 
 export interface RelayOptions {
@@ -62,11 +64,11 @@ function noticesFor(dispatch: OutboxDispatch): Map<string, NoticeCopy> {
   const notices = new Map<string, NoticeCopy>();
   const action = dispatch.frame.k;
   for (const courierId of dispatch.courierIds) {
-    const copy = courierNotice(action, dispatch.actorRole, courierId === dispatch.courierId);
+    const copy = courierNotice(action, dispatch.actorRole, courierId === dispatch.courierId, dispatch.finePiastres);
     if (copy) notices.set(courierId, copy);
   }
   if (dispatch.customerId) {
-    const copy = customerNotice(action, dispatch.actorRole);
+    const copy = customerNotice(action, dispatch.actorRole, dispatch.finePiastres);
     if (copy) notices.set(dispatch.customerId, copy);
   }
   return notices;
@@ -232,6 +234,7 @@ export async function runScheduledMaintenanceUseCase(
   options: RelayOptions = {},
 ): Promise<{
   expiredOffers: number;
+  handedToHubs: number;
   prunedDeviceTokens: number;
   prunedOrphanPhotos: number;
   relay: RelaySummary;
@@ -241,6 +244,26 @@ export async function runScheduledMaintenanceUseCase(
     expiredOffers = await deps.store.expireOffers();
   } catch {
     // Still run outbox relay even if expire_offers fails transiently
+  }
+
+  let handedToHubs = 0;
+  if (deps.autoDispatch) {
+    try {
+      const byCity = new Map<string, string[]>();
+      for (const p of await deps.autoDispatch.pendingAutoOrders()) {
+        byCity.set(p.cityId, [...(byCity.get(p.cityId) ?? []), p.orderId]);
+      }
+      for (const [cityId, orderIds] of byCity) {
+        try {
+          await deps.autoDispatch.handToHub(cityId, orderIds);
+          handedToHubs += orderIds.length;
+        } catch {
+          // Other cities still get theirs; this one is tried again next minute.
+        }
+      }
+    } catch {
+      // Still run outbox relay even if the waiting list cannot be read
+    }
   }
 
   let prunedDeviceTokens = 0;
@@ -270,5 +293,5 @@ export async function runScheduledMaintenanceUseCase(
   }
 
   const relay = await relayOutboxUseCase(deps, batchLimit, options);
-  return { expiredOffers, prunedDeviceTokens, prunedOrphanPhotos, relay };
+  return { expiredOffers, handedToHubs, prunedDeviceTokens, prunedOrphanPhotos, relay };
 }

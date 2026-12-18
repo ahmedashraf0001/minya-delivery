@@ -4,6 +4,8 @@ import {
   InvalidAttachmentPathError,
   RateLimitExceededError,
   checkServiceZoneUseCase,
+  collectFineUseCase,
+  courierFinesUseCase,
   createAddressUseCase,
   createOrderUseCase,
   createUploadUseCase,
@@ -21,6 +23,7 @@ import {
   getOrderUseCase,
   listCustomerAddressesUseCase,
   listOrdersUseCase,
+  myFinesUseCase,
   startShiftUseCase,
   type AuthenticatedActor,
   type OrderUseCaseDeps,
@@ -484,6 +487,56 @@ export async function handleCreateCourierUpload(
   try {
     const data = await createCourierUploadUseCase(actor, orderId, parsed.data, deps);
     return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** GET /v1/me/fines: the customer's fines still due. */
+export async function handleMyFines(
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    return jsonOk(await myFinesUseCase(actor, deps.repo), 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** GET /v1/courier/fines: fines still due on orders the courier carried. */
+export async function handleCourierFines(
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  try {
+    return jsonOk(await courierFinesUseCase(actor, deps.repo), 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** POST /v1/courier/orders/:id/fine {}: the order's courier collected its fine. */
+export async function handleCollectFine(
+  request: Request,
+  orderId: string,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const idParsed = uuidSchema.safeParse(orderId);
+  if (!idParsed.success) {
+    return jsonError(400, "invalid_payload:order_id");
+  }
+  const body = await readJsonPayload(request, true);
+  if (!body.ok) return body.response;
+  if (!emptyBodySchema.safeParse(body.value).success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+  try {
+    return jsonOk(await collectFineUseCase(actor, idParsed.data, deps), 200);
   } catch (err) {
     return handleError(err, correlationId);
   }

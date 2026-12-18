@@ -449,7 +449,6 @@ private fun Details(order: OrderDetail) {
             stringResource(R.string.order_delivery_address_title),
             listOfNotNull(order.addressStreet, order.addressLandmark).filter { it.isNotBlank() }.joinToString("، "),
         )
-        Fact(stringResource(R.string.order_detail_approx_budget), MoneyFormatter.formatEgp(order.budgetPiastres))
         Fact(stringResource(R.string.order_detail_delivery_fee), MoneyFormatter.formatEgp(order.deliveryFeePiastres))
         Fact(
             stringResource(R.string.order_detail_payment_method),

@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
-import { useEffect, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ApiError } from '../../shared/api/apiClient';
 import { formatCairoDateTime, formatMoneyPiastres, formatPaymentMethod } from '../../shared/ui/format';
 import type { PaymentMethod } from '../orders/types';
-import { eventLabel, PHOTO_LABEL, reasonShort, ROLE_LABEL, stateLabel } from './labels';
-import type { OrderTimeline, SectionsApi } from './sectionsApi';
+import { eventText, FINE_STATUS_LABEL, PHOTO_LABEL, reasonShort, ROLE_LABEL, stateLabel } from './labels';
+import type { Fine, OrderTimeline, SectionsApi } from './sectionsApi';
 import { QueryGate } from './SectionUi';
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -24,8 +25,110 @@ function payment(method: string | null): string {
   return method ?? '—';
 }
 
-function Body({ data }: { data: OrderTimeline }) {
+/** What went wrong with a fine or a block, and that nothing changed. */
+function actionErrorText(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.kind !== 'server') return 'مفيش اتصال، ومفيش حاجة اتغيّرت. حاول تاني.';
+    if (err.status === 403) return 'مش مسموح لك بده.';
+    if (err.status === 404 || err.code.startsWith('guard_failed')) return 'الحالة اتغيّرت. حدّث الصفحة.';
+  }
+  return 'مفيش حاجة اتغيّرت. حاول تاني.';
+}
+
+/** The order's cancel fine: amount and status; a due one can be marked paid or forgiven. */
+function FineBlock({ api, orderId, fine }: { api: SectionsApi; orderId: string; fine: Fine }) {
+  const queryClient = useQueryClient();
+  const settle = useMutation({
+    mutationFn: (status: 'paid' | 'forgiven') => api.settleFine(fine.id, status),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['order-timeline', orderId] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-fines'] });
+    },
+  });
+  const status = settle.data?.status ?? fine.status;
+  return (
+    <>
+      <h3 className="panel__h">غرامة الإلغاء</h3>
+      <dl className="facts">
+        <Fact label="المبلغ">{formatMoneyPiastres(fine.amount_piastres)}</Fact>
+        <Fact label="الحالة">{FINE_STATUS_LABEL[status]}</Fact>
+      </dl>
+      {status === 'due' ? (
+        <div className="shop-actions__row">
+          <button type="button" className="btn btn--ink" disabled={settle.isPending} onClick={() => settle.mutate('paid')}>
+            اتدفعت
+          </button>
+          <button type="button" className="btn" disabled={settle.isPending} onClick={() => settle.mutate('forgiven')}>
+            سامحه
+          </button>
+        </div>
+      ) : null}
+      {settle.isError ? (
+        <p className="sec-error-text" role="alert">
+          {actionErrorText(settle.error)}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** Stop or allow a customer's orders, after a confirm. */
+function BlockCustomer({ api, customerId, blocked }: { api: SectionsApi; customerId: string; blocked: boolean }) {
+  const [asking, setAsking] = useState(false);
+  const block = useMutation({
+    mutationFn: (next: boolean) => api.setCustomerBlocked(customerId, next),
+    onSuccess: () => setAsking(false),
+  });
+  const now = block.data ?? blocked;
+  if (!asking) {
+    return (
+      <>
+        {now ? <span className="sub">موقوف</span> : null}
+        <button type="button" className={now ? 'btn btn--text' : 'btn btn--danger-text'} onClick={() => setAsking(true)}>
+          {now ? 'فك الإيقاف' : 'أوقف العميل'}
+        </button>
+      </>
+    );
+  }
+  return (
+    <div className="shop-form">
+      <p>{now ? 'العميل هيقدر يطلب تاني. أكيد؟' : 'العميل مش هيقدر يبعت طلبات لحد ما تفك الإيقاف. أكيد؟'}</p>
+      <div className="shop-actions__row">
+        <button
+          type="button"
+          className={now ? 'btn btn--ink' : 'btn btn--danger'}
+          disabled={block.isPending}
+          onClick={() => block.mutate(!now)}
+        >
+          {now ? 'فك الإيقاف' : 'أوقفه'}
+        </button>
+        <button type="button" className="btn" disabled={block.isPending} onClick={() => setAsking(false)}>
+          رجوع
+        </button>
+      </div>
+      {block.isError ? (
+        <p className="sec-error-text" role="alert">
+          {actionErrorText(block.error)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function Body({ api, data }: { api: SectionsApi; data: OrderTimeline }) {
   const { order, events, shop, photos } = data;
+  // A timeline without the fine or the customer's id: the city's fines list has both for an order with a fine.
+  const needList = data.fine === undefined || !order.customer_id;
+  const fines = useQuery({
+    queryKey: ['admin-fines', 'all'],
+    queryFn: ({ signal }) => api.getFines(null, signal),
+    enabled: needList,
+    staleTime: 60_000,
+  });
+  const listed = needList ? fines.data?.fines.find((f) => f.order_id === order.id) : undefined;
+  const fine = data.fine === undefined ? (listed ?? null) : data.fine;
+  const customerId = order.customer_id ?? listed?.customer_id;
+  const customerBlocked = order.customer_blocked ?? listed?.customer_blocked ?? false;
   return (
     <>
       <h2 className="panel__title">{order.request_text}</h2>
@@ -44,7 +147,7 @@ function Body({ data }: { data: OrderTimeline }) {
             return (
               <li key={`${e.at}-${i}`}>
                 <time className="tabular-nums">{formatCairoDateTime(e.at)}</time>
-                <b>{eventLabel(e.action)}</b>
+                <b>{eventText(e.action, e.payload)}</b>
                 {who || why ? (
                   <span className="sub">{[who, why].filter(Boolean).join(' · ')}</span>
                 ) : null}
@@ -65,6 +168,14 @@ function Body({ data }: { data: OrderTimeline }) {
             </>
           ) : null}
         </Fact>
+        {customerId ? (
+          <div className="fact">
+            <dt>إيقاف العميل</dt>
+            <dd>
+              <BlockCustomer api={api} customerId={customerId} blocked={customerBlocked} />
+            </dd>
+          </div>
+        ) : null}
         <Fact label="العنوان">{order.address ?? '—'}</Fact>
         <Fact label="المندوب">{order.courier_name ?? '—'}</Fact>
         <Fact label="المحل">{shop ? shop.name : (order.purchase_place_text ?? '—')}</Fact>
@@ -76,6 +187,8 @@ function Body({ data }: { data: OrderTimeline }) {
         <Fact label="المطلوب">{money(order.amount_due_piastres)}</Fact>
         <Fact label="اتحصّل">{money(order.collected_piastres)}</Fact>
       </dl>
+
+      {fine ? <FineBlock api={api} orderId={order.id} fine={fine} /> : null}
 
       {photos.length > 0 ? (
         <>
@@ -118,7 +231,7 @@ export function OrderPanel({ api, orderId, onClose }: { api: SectionsApi; orderI
           اقفل
         </button>
         <QueryGate query={query} rows={6}>
-          {(data) => <Body data={data} />}
+          {(data) => <Body api={api} data={data} />}
         </QueryGate>
       </aside>
     </>

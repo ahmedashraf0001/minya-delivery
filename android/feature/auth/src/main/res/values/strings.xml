@@ -29,13 +29,13 @@
     <string name="auth_err_too_many_body_generic">متسجلش أي دخول أو طلب. استنى شوية وجرّب تاني.</string>
 
     <string name="auth_err_courier_not_registered_title">الرقم ده مش متسجّل كمندوب</string>
-    <string name="auth_err_courier_not_registered_body">مفيش حساب اتعمل ولا رسالة اتبعتت. تواصل مع الشركة عشان تسجّل رقمك كمندوب.</string>
+    <string name="auth_err_courier_not_registered_body">مفيش حساب اتعمل ولا رسالة اتبعتت. كلّم المكتب عشان يسجّل رقمك كمندوب.</string>
 
     <string name="auth_err_wrong_role_courier_title">الحساب ده مش حساب مندوب</string>
-    <string name="auth_err_wrong_role_courier_body">تم تسجيل الخروج ومفيش أي طلبات اتغيرت. ادخل برقم مندوب متسجّل أو تواصل مع الشركة.</string>
+    <string name="auth_err_wrong_role_courier_body">تم تسجيل الخروج ومفيش أي طلبات اتغيرت. ادخل برقم مندوب متسجّل أو كلّم المكتب.</string>
 
-    <string name="auth_err_wrong_role_customer_title">الحساب ده مش حساب عميل</string>
-    <string name="auth_err_wrong_role_customer_body">تم تسجيل الخروج ومفيش أي طلبات اتغيرت. استخدم تطبيق المندوب أو ادخل برقم عميل.</string>
+    <string name="auth_err_wrong_role_customer_title">الحساب ده مش حساب زبون</string>
+    <string name="auth_err_wrong_role_customer_body">تم تسجيل الخروج ومفيش أي طلبات اتغيرت. استخدم تطبيق المندوب أو ادخل برقم زبون.</string>
 
     <string name="auth_err_offline_title">مفيش اتصال بالإنترنت</string>
     <string name="auth_err_offline_body">متبعتش أي حاجة واللي كتبته لسه محفوظ. شغّل النت وجرّب تاني.</string>
@@ -54,14 +54,14 @@
     <string name="auth_role_check_sign_out">تسجيل الخروج</string>
     <string name="auth_google_title">أهلاً بيك</string>
     <string name="auth_google_button">كمّل بحساب جوجل</string>
-    <string name="auth_err_google_courier_body">تم تسجيل الخروج. ابعت إيميل حسابك للإدارة عشان تفعّله كمندوب، وبعدها ادخل تاني.</string>
+    <string name="auth_err_google_courier_body">تم تسجيل الخروج. ابعت إيميل حسابك للمكتب عشان يفعّله كمندوب، وبعدها ادخل تاني.</string>
     <string name="auth_err_google_offline_body">مفيش حاجة اتسجلت. شغّل النت وجرّب تاني.</string>
     <string name="auth_err_google_rejected_title">مقدرناش ندخلك بالحساب ده</string>
     <string name="auth_err_google_rejected_body">متسجلش أي دخول. جرّب تاني أو اختار حساب جوجل تاني.</string>
     <string name="auth_err_no_google_account_title">مفيش حساب جوجل متاح</string>
     <string name="auth_err_no_google_account_body">تأكد إن موبايلك عليه حساب جوجل شغال، أو ضيف حساب في الإعدادات وجرّب تاني.</string>
     <string name="phone_title">رقم موبايلك إيه؟</string>
-    <string name="phone_subtitle">المندوب هيكلمك عليه. هنأكده برسالة واتساب منك، من غير ما ندفعك حاجة.</string>
+    <string name="phone_subtitle">المندوب هيكلمك عليه. هنأكده برسالة واتساب منك، من غير ما تدفع حاجة.</string>
     <string name="phone_submit">كمّل</string>
     <string name="phone_send_title">ابعت الكود على واتساب</string>
     <string name="phone_send_body">افتح واتساب من نفس الرقم ده وابعت الرسالة زي ما هي. هنأكد رقمك أول ما توصل.</string>

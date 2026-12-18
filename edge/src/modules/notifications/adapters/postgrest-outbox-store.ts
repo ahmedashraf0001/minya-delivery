@@ -71,6 +71,15 @@ export class PostgrestOutboxStore implements OutboxStore, DeviceTokenStore, Noti
     return typeof res === "number" ? res : 0;
   }
 
+  /** Automatic orders waiting for a courier (api.pending_auto_orders). */
+  async pendingAutoOrders(): Promise<{ orderId: string; cityId: string }[]> {
+    const res = await this.rpc("pending_auto_orders", {});
+    if (!Array.isArray(res)) return [];
+    return res
+      .filter((r): r is { order_id: string; city_id: string } => typeof r?.order_id === "string" && typeof r?.city_id === "string")
+      .map((r) => ({ orderId: r.order_id, cityId: r.city_id }));
+  }
+
   async listOrphanOrderPhotos(limit = 100): Promise<string[]> {
     const res = await this.rpc("list_orphan_order_photos", { p_limit: limit });
     return Array.isArray(res)

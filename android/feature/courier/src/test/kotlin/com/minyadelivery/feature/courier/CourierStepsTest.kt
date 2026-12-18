@@ -28,7 +28,7 @@ class CourierStepsTest {
         assertEquals(CourierStep.EnterPrice, stepOf(order(OrderState.AT_SOURCE, listOf(CourierAction.ENTER_PRICE))))
         assertEquals(
             CourierStep.Purchase,
-            stepOf(order(OrderState.PRICE_PENDING, listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED), quoted = 9_000)),
+            stepOf(order(OrderState.PRICE_PENDING, listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED), quoted = 9_000, approved = 9_000)),
         )
         assertEquals(CourierStep.Go(CourierAction.START_DELIVERY), stepOf(order(OrderState.PURCHASED, listOf(CourierAction.START_DELIVERY))))
         assertEquals(CourierStep.Go(CourierAction.ARRIVE_AT_CUSTOMER), stepOf(order(OrderState.ON_THE_WAY, listOf(CourierAction.ARRIVE_AT_CUSTOMER))))
@@ -41,6 +41,15 @@ class CourierStepsTest {
         assertEquals(CourierStep.WaitForCustomer, stepOf(waiting))
         val approved = waiting.copy(approvedPricePiastres = 12_000, allowedActions = listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED))
         assertEquals(CourierStep.Purchase, stepOf(approved))
+    }
+
+    @Test
+    fun aPriceWithinTheBudgetAlsoWaitsAndANewPriceNeedsANewYes() {
+        val within = order(OrderState.PRICE_PENDING, listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED), quoted = 9_000)
+        assertEquals(CourierStep.WaitForCustomer, stepOf(within))
+        assertEquals(CourierStep.Purchase, stepOf(within.copy(approvedPricePiastres = 9_000)))
+        // The courier entered another price after the yes: the old yes does not cover it.
+        assertEquals(CourierStep.WaitForCustomer, stepOf(within.copy(quotedPricePiastres = 9_500, approvedPricePiastres = 9_000)))
     }
 
     @Test

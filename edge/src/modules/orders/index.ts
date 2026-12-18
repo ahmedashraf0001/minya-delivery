@@ -1,7 +1,9 @@
+export { CityHubDispatchTrigger } from "./adapters/city-hub-dispatch-trigger.js";
 export { PostgrestOrderRepository } from "./adapters/postgrest-order-repo.js";
 export { SupabaseOrderPhotoStorage } from "./adapters/supabase-order-photo-storage.js";
 export type {
   CommandRateLimiter,
+  DispatchTrigger,
   OrderPhotoStorage,
   OrderRepository,
   OutboxTrigger,
@@ -16,6 +18,8 @@ export {
 } from "./domain/pg-error.js";
 export {
   handleCheckServiceZone,
+  handleCollectFine,
+  handleCourierFines,
   handleCreateAddress,
   handleCreateOrder,
   handleCreateCourierUpload,
@@ -34,6 +38,7 @@ export {
   handleGetOrder,
   handleListCustomerAddresses,
   handleListOrders,
+  handleMyFines,
   handleOrderCommand,
   handleStartShift,
 } from "./http/orders-routes.js";

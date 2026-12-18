@@ -80,6 +80,12 @@ export interface OrderRepository {
   readNotifications?(accessToken: string): Promise<unknown>;
   /** Called with the service key: what an app needs before sign-in. */
   getAppConfig(serviceKey: string): Promise<unknown>;
+  /** The customer's own fines still due. */
+  myFines(accessToken: string): Promise<unknown>;
+  /** Fines still due on orders the courier carried. */
+  courierFines(accessToken: string): Promise<unknown>;
+  /** The order's courier records its fine as collected. */
+  collectFine(accessToken: string, orderId: string): Promise<unknown>;
 }
 
 export interface CommandRateLimiter {
@@ -88,4 +94,9 @@ export interface CommandRateLimiter {
 
 export interface OutboxTrigger {
   triggerAfterCommand(): void;
+}
+
+/** Tells the city's live hub that an order waits for a courier. Best effort: the minute job catches up. */
+export interface DispatchTrigger {
+  dispatchOrder(cityId: string, orderId: string): void;
 }

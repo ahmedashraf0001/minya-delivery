@@ -6,6 +6,7 @@ import type {
   PublishEventInput,
   SocketAttachment,
 } from "../application/ports.js";
+import { DISPATCH_TICK_MS, Dispatcher, type WaitingOrderStore } from "../application/dispatcher.js";
 import { TrackingHub } from "../application/tracking-hub.js";
 import type { CourierRecord } from "../domain/courier-registry.js";
 import {
@@ -13,6 +14,7 @@ import {
   type CourierState,
 } from "../domain/frames.js";
 import { parseTicketPayload, type Role } from "../domain/ticket.js";
+import { PostgrestDispatchDatabase } from "./postgrest-dispatch-db.js";
 
 const TICKET_HEADER = "X-Minya-Ticket";
 
@@ -67,6 +69,10 @@ export class CityHub extends DurableObject<Env> {
   private readonly hub: TrackingHub;
   private scheduledAlarmAt: number | null | undefined = undefined;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly dispatcher: Dispatcher;
+  /** When the dispatcher wants to look again; null while no order waits. */
+  private dispatchDueAt: number | null = null;
+  private dispatching = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -76,6 +82,9 @@ export class CityHub extends DurableObject<Env> {
         state_json TEXT NOT NULL,
         last_seen_ms INTEGER NOT NULL
       )`,
+    );
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS dispatch_waiting (order_id TEXT PRIMARY KEY, added_ms INTEGER NOT NULL)",
     );
 
     const port: HubPort = {
@@ -147,29 +156,92 @@ export class CityHub extends DurableObject<Env> {
           this.hub.onAdminFlushTimer(Date.now());
         }, delayMs);
       },
-      ensureAlarm: async (atMs: number) => {
-        if (this.scheduledAlarmAt === undefined) {
-          this.scheduledAlarmAt = await this.ctx.storage.getAlarm();
-        }
-        if (this.scheduledAlarmAt === null || atMs < this.scheduledAlarmAt) {
-          await this.ctx.storage.setAlarm(atMs);
-          this.scheduledAlarmAt = atMs;
-        }
-      },
+      ensureAlarm: (atMs: number) => this.ensureAlarmAt(atMs),
       resetAlarm: async (atMs: number | null) => {
-        if (atMs === null) {
+        // The hub and the dispatcher share the one alarm: the earlier of the two wins.
+        const due =
+          atMs === null ? this.dispatchDueAt : this.dispatchDueAt === null ? atMs : Math.min(atMs, this.dispatchDueAt);
+        if (due === null) {
           if (this.scheduledAlarmAt !== null) {
             await this.ctx.storage.deleteAlarm();
           }
           this.scheduledAlarmAt = null;
           return;
         }
-        await this.ctx.storage.setAlarm(atMs);
-        this.scheduledAlarmAt = atMs;
+        await this.ctx.storage.setAlarm(due);
+        this.scheduledAlarmAt = due;
       },
     };
 
     this.hub = new TrackingHub(port, Date.now());
+
+    const sql = this.ctx.storage.sql;
+    const waiting: WaitingOrderStore = {
+      list: () =>
+        sql
+          .exec<{ order_id: string }>("SELECT order_id FROM dispatch_waiting ORDER BY added_ms, order_id")
+          .toArray()
+          .map((r) => r.order_id),
+      add: (orderIds: string[]) => {
+        const now = Date.now();
+        for (const id of orderIds) {
+          sql.exec("INSERT OR IGNORE INTO dispatch_waiting (order_id, added_ms) VALUES (?, ?)", id, now);
+        }
+      },
+      remove: (orderId: string) => {
+        sql.exec("DELETE FROM dispatch_waiting WHERE order_id = ?", orderId);
+      },
+    };
+    this.dispatcher = new Dispatcher(
+      new PostgrestDispatchDatabase(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY),
+      waiting,
+      (courierId) => this.hub.courierPosition(courierId),
+    );
+    // After a restart the stored waiting orders are looked at again straight away.
+    if (this.dispatcher.hasWaiting()) {
+      this.dispatchDueAt = Date.now();
+      void this.ensureAlarmAt(this.dispatchDueAt).catch(() => {});
+    }
+  }
+
+  private async ensureAlarmAt(atMs: number): Promise<void> {
+    if (this.scheduledAlarmAt === undefined) {
+      this.scheduledAlarmAt = await this.ctx.storage.getAlarm();
+    }
+    if (this.scheduledAlarmAt === null || atMs < this.scheduledAlarmAt) {
+      await this.ctx.storage.setAlarm(atMs);
+      this.scheduledAlarmAt = atMs;
+    }
+  }
+
+  /** Orders of this city that wait for a courier (from a new order, a reassignment, or the minute job). */
+  async dispatchOrders(orderIds: string[]): Promise<{ waiting: number }> {
+    const ids = orderIds.filter((id) => typeof id === "string" && id.length > 0 && id.length <= 64).slice(0, 200);
+    this.dispatcher.add(ids);
+    if (this.dispatcher.hasWaiting()) {
+      const now = Date.now();
+      this.dispatchDueAt = this.dispatchDueAt === null ? now : Math.min(this.dispatchDueAt, now);
+      await this.ensureAlarmAt(this.dispatchDueAt);
+    }
+    return { waiting: this.ctx.storage.sql.exec("SELECT order_id FROM dispatch_waiting").toArray().length };
+  }
+
+  private async runDispatch(nowMs: number): Promise<void> {
+    if (this.dispatching) return;
+    this.dispatching = true;
+    try {
+      const result = await this.dispatcher.tick(nowMs);
+      if (result.offered > 0 || result.gaveUp > 0) {
+        console.log(JSON.stringify({ event: "dispatch_tick", ...result }));
+      }
+    } catch (err) {
+      console.error(
+        JSON.stringify({ level: "error", event: "dispatch_tick_failed", error: err instanceof Error ? err.message : "unknown" }),
+      );
+    } finally {
+      this.dispatching = false;
+      this.dispatchDueAt = this.dispatcher.hasWaiting() ? Date.now() + DISPATCH_TICK_MS : null;
+    }
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -247,6 +319,10 @@ export class CityHub extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     this.scheduledAlarmAt = null;
+    if (this.dispatchDueAt !== null && Date.now() >= this.dispatchDueAt) {
+      await this.runDispatch(Date.now());
+    }
+    // The hub sets the next alarm, taking the dispatcher's next look into account.
     await this.hub.onAlarm(Date.now());
   }
 

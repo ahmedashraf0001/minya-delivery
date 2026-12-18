@@ -330,6 +330,7 @@ fun CustomerOrderFlow(
         }
 
         OrderRoute.ADDRESS -> {
+            val geoContext = LocalContext.current.applicationContext
             val addrVm: DeliveryAddressViewModel = viewModel(
                 key = "delivery_address_${addressReturnRoute.name}",
                 factory = object : ViewModelProvider.Factory {
@@ -338,6 +339,7 @@ fun CustomerOrderFlow(
                         DeliveryAddressViewModel(
                             orderApi = orderApi,
                             draftStore = draftStore,
+                            streetAt = { point -> DeviceLocationHelper.reverseGeocode(geoContext, point).first },
                         ) as T
                 },
             )

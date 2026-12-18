@@ -44,6 +44,8 @@ enum class CourierNotice {
     OFFLINE,
     OFFER_EXPIRED,
     OFFER_TAKEN,
+    /** The server refused the purchase: the customer has not agreed to the price yet. */
+    PRICE_NOT_APPROVED,
     SHIFT_HAS_ORDER,
     INACTIVE,
     RECEIPT_REQUIRED,
@@ -84,7 +86,16 @@ data class CourierWorkUiState(
     val shopNotice: ShopNotice? = null,
     /** Where the courier said they bought, for one order. */
     val boughtAt: BoughtAt? = null,
+    /** The customer owes a fine on the order that just ended; null once collected or put off. */
+    val fineDue: FineDue? = null,
+    val collectingFine: Boolean = false,
 )
+
+/** Where the customer gave their answer on the price when the courier records it for them. */
+enum class AnswerChannel(val wire: String) { PHONE("phone"), WHATSAPP("whatsapp") }
+
+/** A fine the customer owes on an order that ended; the courier collects it. */
+data class FineDue(val orderId: String, val amountPiastres: Long)
 
 /** [name] is null while it is being saved. */
 data class BoughtAt(val orderId: String, val name: String?)
@@ -126,6 +137,11 @@ class CourierWorkViewModel(
     private var suggestedFor: String? = null
     private val faceTried = mutableSetOf<String>()
     private var deliveredCount = 0
+    /** Orders whose fine the courier put off with «بعدين» or collected. */
+    private val finesLater = mutableSetOf<String>()
+    /** Fines still due on orders this courier carried, as last read; read at the shift's start and when an order ends. */
+    private var owed: List<FineDue> = emptyList()
+    private var finesRead = false
 
     init {
         viewModelScope.launch { motion.streets = streets() }
@@ -255,6 +271,10 @@ class CourierWorkViewModel(
     fun purchase() {
         val state = _uiState.value
         val order = state.order ?: return
+        if (order.waitsForPriceApproval) {
+            _uiState.update { it.copy(notice = CourierNotice.PRICE_NOT_APPROVED) }
+            return
+        }
         val receipt = state.receiptPath
         if (receipt == null) {
             _uiState.update { it.copy(notice = CourierNotice.RECEIPT_REQUIRED) }
@@ -267,6 +287,46 @@ class CourierWorkViewModel(
         val order = _uiState.value.order ?: return
         val collected = order.amountDuePiastres ?: return
         send(Press(CourierAction.MARK_DELIVERED, order.id, order.version, mapOf("collected_piastres" to collected)))
+    }
+
+    /** The customer agreed to the price outside the app ([via]: on the phone or on WhatsApp); the courier records it. */
+    fun customerApproved(via: AnswerChannel) = priceAnswer(CourierAction.APPROVE_PRICE, via)
+
+    /** The customer refused the price on the phone; the order ends (the screen asks first). */
+    fun customerRefusedByPhone() = priceAnswer(CourierAction.REJECT_PRICE, AnswerChannel.PHONE)
+
+    private fun priceAnswer(action: CourierAction, via: AnswerChannel) {
+        val order = _uiState.value.order ?: return
+        if (action !in order.allowedActions) return
+        send(Press(action, order.id, order.version, mapOf("by" to via.wire)))
+    }
+
+    /** The courier took the fine from the customer. */
+    fun collectFine() {
+        val due = _uiState.value.fineDue ?: return
+        if (_uiState.value.collectingFine) return
+        _uiState.update { it.copy(collectingFine = true, notice = null) }
+        viewModelScope.launch {
+            val result = api.collectFine(due.orderId)
+            val error = result.exceptionOrNull()
+            // Already settled by the office: nothing left to collect.
+            val settled = error is ApiError.GuardFailed || error is ApiError.NotFound
+            _uiState.update {
+                if (result.isSuccess || settled) {
+                    finesLater += due.orderId
+                    it.copy(collectingFine = false, fineDue = null)
+                } else {
+                    it.copy(collectingFine = false, notice = noticeOf(error))
+                }
+            }
+        }
+    }
+
+    /** «بعدين»: the card goes away; the fine stays due for the office. */
+    fun fineLater() {
+        val due = _uiState.value.fineDue ?: return
+        finesLater += due.orderId
+        _uiState.update { it.copy(fineDue = null) }
     }
 
     fun dismissNotice() = _uiState.update { it.copy(notice = null) }
@@ -379,7 +439,16 @@ class CourierWorkViewModel(
         }
         skewMs = current.serverSkewMs
         val before = _uiState.value
-        val newOrder = current.order
+        // An order that ended stays only for its fine; it is not work any more.
+        val newOrder = current.order?.takeIf { !it.state.isTerminal }
+        // An order that was in hand is gone (cancelled at the shop, refused price): its fine may be due now.
+        if (!finesRead || (before.order != null && newOrder == null)) {
+            api.dueFines().onSuccess { due ->
+                finesRead = true
+                owed = due.map { FineDue(it.orderId, it.amountPiastres) }
+            }
+        }
+        val fineDue = fineDueOf(current.order) ?: owed.firstOrNull { it.orderId !in finesLater }
         session.busy = newOrder != null
         // Something new arrived: old news and the delivery thanks make way for it.
         val somethingNew = (current.offer != null && current.offer?.orderId != before.offer?.orderId) ||
@@ -393,6 +462,7 @@ class CourierWorkViewModel(
                 notice = if (it.notice == CourierNotice.OFFLINE || somethingNew) null else it.notice,
                 // A receipt belongs to one order's purchase only.
                 receiptPath = if (newOrder?.id == before.order?.id && newOrder?.state == before.order?.state) it.receiptPath else null,
+                fineDue = if (it.collectingFine) it.fineDue else fineDue,
             )
         }
         loadExtras()
@@ -448,6 +518,7 @@ class CourierWorkViewModel(
                 press = null
                 val notice = when {
                     error is ApiError.VersionConflict -> CourierNotice.CHANGED_ON_SERVER
+                    error is ApiError.GuardFailed && error.reason.contains("price_not_approved") -> CourierNotice.PRICE_NOT_APPROVED
                     current.action == CourierAction.ACCEPT_OFFER -> CourierNotice.OFFER_TAKEN
                     else -> CourierNotice.FAILED
                 }
@@ -527,6 +598,12 @@ class CourierWorkViewModel(
                 }
             }
         }
+    }
+
+    private fun fineDueOf(order: CourierOrder?): FineDue? {
+        val fine = order?.fine?.takeIf { it.isDue } ?: return null
+        if (order.id in finesLater) return null
+        return FineDue(order.id, fine.amountPiastres)
     }
 
     private fun isNetwork(error: Throwable?) = error is ApiError.Offline || error is ApiError.Timeout

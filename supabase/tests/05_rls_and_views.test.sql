@@ -1,6 +1,9 @@
 BEGIN;
 SELECT plan(57);
 
+-- Orders here go through the office; the automatic path is tested in 17_auto_dispatch.
+UPDATE app.settings SET auto_dispatch = false;
+
 CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -355,6 +358,7 @@ BEGIN
       ('accept_offer',       '{}'::jsonb,                                        'accepted'),
       ('arrive_at_source',   '{}'::jsonb,                                        'at_source'),
       ('enter_price',        '{"quoted_price_piastres":9000}'::jsonb,            'price_pending'),
+      ('approve_price',      '{"by":"phone"}'::jsonb,                            'price_pending'),
       ('mark_purchased',     jsonb_build_object('receipt_attachment_path', 'orders/' || v_oa::text || '/v.jpg'), 'purchased'),
       ('start_delivery',     '{}'::jsonb,                                        'on_the_way'),
       ('arrive_at_customer', '{}'::jsonb,                                        'arrived')
@@ -382,7 +386,10 @@ BEGIN
     FROM api.my_orders WHERE id = v_oa;
     PERFORM pg_temp.reset_actor();
 
-    INSERT INTO pg_temp.vis_active VALUES (v_step.expected_state, COALESCE(v_cust_ok, false), COALESCE(v_cour_ok, false));
+    -- The recorded price agreement keeps price_pending; that state is checked once.
+    INSERT INTO pg_temp.vis_active
+    SELECT v_step.expected_state, COALESCE(v_cust_ok, false), COALESCE(v_cour_ok, false)
+    WHERE NOT EXISTS (SELECT 1 FROM pg_temp.vis_active va WHERE va.state = v_step.expected_state);
   END LOOP;
 END $$;
 
@@ -394,10 +401,10 @@ SELECT is(
 FROM pg_temp.vis_active
 ORDER BY array_position(ARRAY['accepted','at_source','price_pending','purchased','on_the_way','arrived'], state);
 
--- Deliver Order A (v12 -> v13) and verify visibility[delivered]: BOTH hidden!
+-- Deliver Order A (v13 -> v14) and verify visibility[delivered]: BOTH hidden!
 SELECT pg_temp.act_as('30000000-0000-4000-8000-000000000021');
 SELECT is(
-  (api.order_command((SELECT v::uuid FROM pg_temp.ctx WHERE k = 'oa'), 'mark_delivered', 12, gen_random_uuid(), '{"collected_piastres":10500}'::jsonb))->>'state',
+  (api.order_command((SELECT v::uuid FROM pg_temp.ctx WHERE k = 'oa'), 'mark_delivered', 13, gen_random_uuid(), '{"collected_piastres":10500}'::jsonb))->>'state',
   'delivered',
   'move oa to delivered'
 );
@@ -457,20 +464,21 @@ BEGIN
     ELSE
       PERFORM pg_temp.act_as(v_cour);
       PERFORM api.order_command(v_oid, 'enter_price', 6, gen_random_uuid(), '{"quoted_price_piastres":7000}'::jsonb);
-      PERFORM api.order_command(v_oid, 'mark_purchased', 7, gen_random_uuid(), jsonb_build_object('receipt_attachment_path', 'orders/' || v_oid::text || '/t.jpg'));
-      PERFORM api.order_command(v_oid, 'start_delivery', 8, gen_random_uuid(), '{}'::jsonb);
+      PERFORM api.order_command(v_oid, 'approve_price', 7, gen_random_uuid(), '{"by":"phone"}'::jsonb);
+      PERFORM api.order_command(v_oid, 'mark_purchased', 8, gen_random_uuid(), jsonb_build_object('receipt_attachment_path', 'orders/' || v_oid::text || '/t.jpg'));
+      PERFORM api.order_command(v_oid, 'start_delivery', 9, gen_random_uuid(), '{}'::jsonb);
       PERFORM pg_temp.reset_actor();
 
       IF v_t = 'failed' THEN
         PERFORM pg_temp.act_as(v_admin);
-        PERFORM api.order_command(v_oid, 'mark_failed', 9, gen_random_uuid(), '{"reason":"no answer"}'::jsonb);
+        PERFORM api.order_command(v_oid, 'mark_failed', 10, gen_random_uuid(), '{"reason":"no answer"}'::jsonb);
         PERFORM pg_temp.reset_actor();
       ELSE
         PERFORM pg_temp.act_as(v_cour);
-        PERFORM api.order_command(v_oid, 'arrive_at_customer', 9, gen_random_uuid(), '{}'::jsonb);
+        PERFORM api.order_command(v_oid, 'arrive_at_customer', 10, gen_random_uuid(), '{}'::jsonb);
         PERFORM pg_temp.reset_actor();
         PERFORM pg_temp.act_as(v_admin);
-        PERFORM api.order_command(v_oid, 'mark_refused', 10, gen_random_uuid(), '{"reason":"refused"}'::jsonb);
+        PERFORM api.order_command(v_oid, 'mark_refused', 11, gen_random_uuid(), '{"reason":"refused"}'::jsonb);
         PERFORM pg_temp.reset_actor();
       END IF;
     END IF;

@@ -121,7 +121,7 @@ Asked for by the owner on 2026-12-11: the map should feel like a game, in the da
 
 Egyptian Arabic, short and concrete, RTL. A button says what happens. Errors say what happened, whether money moved, and what to do. No slogans, no exclamation marks, no emoji.
 
-The admin reviews every request first, so after sending the customer reads "بنراجع طلبك", not that a courier is being chosen.
+Since 2026-12-18 a request goes straight to the nearest free courier (`docs/AUTO_DISPATCH.md`), so after sending the customer reads that we are looking for the nearest courier. The office reviews the day afterwards in «الجرد».
 
 ## Every screen has
 

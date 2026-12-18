@@ -13,7 +13,6 @@
     <string name="courier_payment_cash">كاش</string>
     <string name="courier_payment_prepaid">مدفوع مقدمًا</string>
     <string name="courier_offer_dropoff">التوصيل لـ%1$s</string>
-    <string name="courier_offer_budget">الميزانية %1$s · %2$s</string>
     <string name="courier_place_unknown">المحل اللي يناسبك في %1$s</string>
 
     <!-- Order -->
@@ -36,8 +35,22 @@
     <string name="courier_change_price">تعديل السعر</string>
     <string name="courier_price_label">السعر الفعلي بالجنيه</string>
     <string name="courier_price_hint">0</string>
-    <string name="courier_price_over">أكتر من الميزانية (%1$s): الزبون لازم يوافق الأول.</string>
     <string name="courier_wait_customer">مستني موافقة الزبون</string>
+    <string name="courier_price_phone_hint">كلّم الزبون على السعر. لو رد عليك بالتليفون أو على واتساب سجّل رده هنا.</string>
+    <string name="courier_price_needs_ok">الزبون لازم يوافق على السعر قبل ما تشتري.</string>
+    <string name="courier_price_approved_how">وافق إزاي؟</string>
+    <string name="courier_price_by_phone">بالتليفون</string>
+    <string name="courier_price_by_whatsapp">على واتساب</string>
+    <string name="courier_notice_price_not_approved">الزبون لسه ما وافقش على السعر. متشتريش قبل موافقته.</string>
+    <string name="courier_price_phone_yes">الزبون وافق</string>
+    <string name="courier_price_phone_no">الزبون رفض</string>
+    <string name="courier_price_refuse_confirm">الزبون رفض السعر؟ الطلب هيتلغي.</string>
+    <string name="courier_price_refuse_yes">أيوه، رفض</string>
+    <string name="courier_price_refuse_back">رجوع</string>
+    <string name="courier_fine_title">على الزبون غرامة %1$s</string>
+    <string name="courier_fine_body">الطلب اتلغى. لو حصّلت الغرامة من الزبون سجّلها.</string>
+    <string name="courier_fine_collected">حصّلتها</string>
+    <string name="courier_fine_later">بعدين</string>
     <string name="courier_receipt_add">صوّر الفاتورة</string>
     <string name="courier_receipt_change">غيّر صورة الفاتورة</string>
     <string name="courier_receipt_ready">الفاتورة اتصورت</string>
@@ -59,17 +72,17 @@
 
     <!-- Notices -->
     <string name="courier_notice_offline">مفيش نت. اللي دوست عليه هيتبعت أول ما النت يرجع.</string>
-    <string name="courier_notice_offer_expired">وقت العرض خلص، والطلب رجع للإدارة.</string>
+    <string name="courier_notice_offer_expired">وقت العرض خلص، والطلب راح لمندوب تاني.</string>
     <string name="courier_notice_offer_taken">العرض ده مبقاش متاح.</string>
-    <string name="courier_notice_shift_has_order">مينفعش تنهي الوردية وانت معاك طلب.</string>
-    <string name="courier_notice_inactive">حسابك متوقف. كلّم الإدارة.</string>
+    <string name="courier_notice_shift_has_order">مينفعش تنهي الوردية وأنت معاك طلب.</string>
+    <string name="courier_notice_inactive">حسابك متوقف. كلّم المكتب.</string>
     <string name="courier_notice_receipt_required">صوّر الفاتورة الأول.</string>
     <string name="courier_notice_photo_failed">الصورة مترفعتش. جرّب تاني.</string>
-    <string name="courier_notice_changed">الطلب اتغير من عند الإدارة، وده آخر شكل ليه.</string>
+    <string name="courier_notice_changed">الطلب اتغير من عند المكتب، وده آخر شكل ليه.</string>
     <string name="courier_notice_failed">محصلش. جرّب تاني، ولو فضلت المشكلة كلّم الإدارة.</string>
     <string name="courier_problem">فيه مشكلة؟</string>
-    <string name="courier_problem_body">المحل مقفول، الحاجة مش موجودة، الزبون مش بيرد، أو العنوان مش واضح: كلّم الإدارة. هي اللي بتقرر تستنى، تغيّر المحل، أو تلغي الطلب.</string>
-    <string name="courier_problem_call">اتصل بالإدارة</string>
+    <string name="courier_problem_body">المحل مقفول، الحاجة مش موجودة، الزبون مش بيرد، أو العنوان مش واضح: كلّم المكتب. هو اللي بيقرر تستنى، تغيّر المحل، أو تلغي الطلب.</string>
+    <string name="courier_problem_call">اتصل بالمكتب</string>
 
     <!-- Offer on the map -->
 

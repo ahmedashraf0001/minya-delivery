@@ -1,5 +1,6 @@
-// A made-up town at work, against the LOCAL stack only: customers order, an office reviews and offers, couriers ride
-// and deliver. It follows the same HTTP and socket contracts as the apps, so the real apps and dashboard can join in.
+// A made-up town at work, against the LOCAL stack only: customers order, the Worker offers each order to the nearest
+// free courier (or, in a city with auto_dispatch off, an office reviews and offers), couriers ride and deliver. It
+// follows the same HTTP and socket contracts as the apps, so the real apps and dashboard can join in.
 //
 //   npx tsx sim/world.ts                                 run until every planned order is finished, then check the books
 //     --customers 12 --couriers 5 --admins 1 --orders 30
@@ -34,6 +35,12 @@ const SMS_HOOK_PORT = 8799;
 /** The active zone of supabase/seed.sql. */
 const ZONE = { west: 31.321, east: 31.359, south: 30.501, north: 30.539 };
 const OPEN_STATES = "('submitted','in_review','approved','offered','accepted','at_source','price_pending','purchased','on_the_way','arrived')";
+/** The seeded city offers customers' orders by itself (docs/AUTO_DISPATCH.md); the office then only steps in. */
+const AUTO = execFileSync(
+  "docker",
+  ["exec", "-i", "supabase_db_minya-delivery", "psql", "-U", "postgres", "-d", "postgres", "-qtA"],
+  { encoding: "utf8", input: `SELECT auto_dispatch FROM app.settings WHERE city_id = '${CITY}';` },
+).trim() === "t";
 
 const { values: args } = parseArgs({
   options: {
@@ -388,22 +395,30 @@ const cornerNear = (p: Point) => corners.reduce((a, b) => (metres(nodeAt(b), p) 
 
 // ---------------------------------------------------------------- the town
 
-/** What happens to an order, and the state it must end in. */
+/**
+ * What happens to an order, and the state it must end in. A dearer price waits for the customer's answer: in the app
+ * (dearer_*) or told to the courier on the phone (price_by_phone, phone_refused). A clarification needs the office's
+ * review, so it only happens where the office reviews orders.
+ */
 const STORIES = {
-  plain: { ends: "delivered", weight: 8 },
-  dearer_approved: { ends: "delivered", weight: 3 },
-  dearer_refused: { ends: "cancelled", weight: 1 },
-  clarification: { ends: "delivered", weight: 2 },
-  courier_declines: { ends: "delivered", weight: 2 },
-  offer_expires: { ends: "delivered", weight: 1 },
-  reassigned: { ends: "delivered", weight: 1 },
-  customer_cancels: { ends: "cancelled", weight: 1 },
-  not_available: { ends: "unavailable", weight: 1 },
-  refused_at_door: { ends: "refused", weight: 1 },
-  ride_failed: { ends: "failed", weight: 1 },
+  plain: { ends: "delivered", weight: 8, auto: true, office: true },
+  dearer_approved: { ends: "delivered", weight: 3, auto: true, office: true },
+  dearer_refused: { ends: "cancelled", weight: 1, auto: true, office: true },
+  price_by_phone: { ends: "delivered", weight: 1, auto: true, office: true },
+  phone_refused: { ends: "cancelled", weight: 1, auto: true, office: true },
+  clarification: { ends: "delivered", weight: 2, auto: false, office: true },
+  courier_declines: { ends: "delivered", weight: 2, auto: true, office: true },
+  offer_expires: { ends: "delivered", weight: 1, auto: true, office: true },
+  reassigned: { ends: "delivered", weight: 1, auto: true, office: true },
+  customer_cancels: { ends: "cancelled", weight: 1, auto: true, office: true },
+  not_available: { ends: "unavailable", weight: 1, auto: true, office: true },
+  refused_at_door: { ends: "refused", weight: 1, auto: true, office: true },
+  ride_failed: { ends: "failed", weight: 1, auto: true, office: true },
 } as const;
 type Story = keyof typeof STORIES;
-const STORY_NAMES = Object.keys(STORIES) as Story[];
+const STORY_NAMES = (Object.keys(STORIES) as Story[]).filter((s) => (AUTO ? STORIES[s].auto : STORIES[s].office));
+/** Stories where the courier waits for the customer's answer to the price before buying. */
+const ASKS_PRICE = new Set<Story>(["dearer_approved", "dearer_refused", "price_by_phone", "phone_refused"]);
 const STORY_BAG = STORY_NAMES.flatMap((s) => Array<Story>(STORIES[s].weight).fill(s));
 
 interface Order {
@@ -419,6 +434,8 @@ interface Order {
   turned: boolean;
   shop: number;
   door: number;
+  /** Where the dispatcher measures from: the named shop, else the door. */
+  pickAt: Point;
 }
 const orders = new Map<string, Order>();
 const DONE = new Set(["delivered", "cancelled", "unavailable", "refused", "failed"]);
@@ -430,6 +447,10 @@ const fail = (text: string) => {
   say(`FAILED  ${text}`);
 };
 const seenByOffice = new Map<string, number>();
+/** Couriers with nothing in hand, and how often an offer went to the nearest of them. */
+const idleCouriers = new Set<string>();
+const offerStats = { seen: 0, toNearestIdle: 0 };
+let finesCollected = 0;
 
 /** One command with the newest version; a lost race is read again and tried once more, like a person would. */
 async function command(who: Person, orderId: string, action: string, payload: Json = {}): Promise<Answer> {
@@ -496,13 +517,14 @@ async function placeOrder(customer: Person, story: Story): Promise<void> {
   if (!address.data?.id) return fail(`address refused: ${address.status} ${address.code}`);
   const budget = Math.round(between(40, 150)) * 100;
   const buy = nodeAt(shop);
+  const named = Math.random() < 0.6;
   const body = {
     city_id: CITY,
     address_id: address.data.id,
     request_text: pick(REQUESTS),
     budget_piastres: budget,
     payment_method: "cash",
-    ...(Math.random() < 0.6 ? { purchase_place_text: "محل السوق", purchase_lng: buy.lng, purchase_lat: buy.lat } : {}),
+    ...(named ? { purchase_place_text: "محل السوق", purchase_lng: buy.lng, purchase_lat: buy.lat } : {}),
   };
   const key = randomUUID();
   // A shaky network sends the same order twice; it must stay one order.
@@ -526,6 +548,7 @@ async function placeOrder(customer: Person, story: Story): Promise<void> {
     turned: false,
     shop,
     door,
+    pickAt: named ? buy : at,
   });
   void customerFollows(orders.get(id)!).catch((err: unknown) => fail(`customer of ${id}: ${String(err)}`));
 }
@@ -550,9 +573,15 @@ async function customerFollows(o: Order): Promise<void> {
       if (can.includes("answer_clarification")) {
         await think(4, 15);
         await command(who, o.id, "answer_clarification", { answer: "أيوه، النوع العادي" });
-      } else if (state === "price_pending" && can.includes("approve_price") && (now.data.quoted_price_piastres as number) > o.budget) {
+      } else if (
+        // Every price needs the customer's yes before the courier buys; some customers answer on the phone instead.
+        state === "price_pending" &&
+        can.includes("approve_price") &&
+        o.story !== "price_by_phone" &&
+        o.story !== "phone_refused"
+      ) {
         await think(4, 15);
-        if (o.story === "dearer_refused") await command(who, o.id, "cancel", {});
+        if (o.story === "dearer_refused") await command(who, o.id, "reject_price");
         else if (now.data.approved_price_piastres !== now.data.quoted_price_piastres) await command(who, o.id, "approve_price");
       }
       const riding = ["accepted", "at_source", "price_pending", "purchased", "on_the_way", "arrived"].includes(state);
@@ -645,6 +674,8 @@ async function handle(admin: Person, row: Json, o: Order | undefined, fleet: Cou
       } else expect("approve", await command(admin, id, "approve", { budget_piastres: row.budget_piastres, delivery_fee_piastres: row.delivery_fee_piastres }));
       return;
     case "approved": {
+      // The Worker offers customers' orders by itself; the office does not step in.
+      if (AUTO) return;
       const free = fleet.filter((c) => c.on_shift && !c.current_order_id && !asked.has(c.courier_id));
       const bots = free.filter((c) => c.courier_id !== APP_COURIER);
       const person = args.apps && story === "plain" ? free.find((c) => c.courier_id === APP_COURIER) : undefined;
@@ -664,6 +695,14 @@ async function handle(admin: Person, row: Json, o: Order | undefined, fleet: Cou
       expect("offer", res);
       return;
     }
+    case "at_source":
+    case "price_pending":
+      // Where the office never reviewed the order, it learns at the shop that the item is not there.
+      if (AUTO && story === "not_available" && o && !o.turned) {
+        o.turned = true;
+        expect("mark_unavailable", await command(admin, id, "mark_unavailable", { reason: "الصنف مش موجود" }));
+      }
+      return;
     case "accepted":
       if (story === "reassigned" && o && !o.turned) {
         o.turned = true;
@@ -759,6 +798,12 @@ async function courier(who: Person): Promise<void> {
     if (now.status === 200 && now.data.offer) {
       const id = now.data.offer.id as string;
       const o = orders.get(id);
+      if (o && idleCouriers.has(who.id)) {
+        offerStats.seen++;
+        const mine = metres(at, o.pickAt);
+        if ([...idleCouriers].every((c) => c === who.id || metres(position.get(c) ?? at, o.pickAt) >= mine)) offerStats.toNearestIdle++;
+      }
+      idleCouriers.delete(who.id);
       await think(3, 10);
       if (o && !o.turned && o.story === "offer_expires") {
         o.turned = true; // looks away until the server takes the offer back
@@ -779,11 +824,21 @@ async function courier(who: Person): Promise<void> {
       continue;
     }
     if (now.status === 200 && now.data.order) {
+      idleCouriers.delete(who.id);
       busy = true;
       idleSince = Date.now();
       await carryOrder(now.data.order);
       busy = false;
       continue;
+    }
+    if (now.status === 200) idleCouriers.add(who.id);
+    // A customer who refused a price may owe the trip: the courier collects it and says so.
+    const fines = await call<{ due: { order_id: string }[] }>(who.token, "GET", "/v1/courier/fines");
+    for (const fine of fines.status === 200 ? fines.data.due : []) {
+      await think(5, 15);
+      const paid = await call(who.token, "POST", `/v1/courier/orders/${fine.order_id}/fine`, {});
+      if (paid.status === 200) finesCollected++;
+      else if (paid.code !== "guard_failed:fine_not_due") fail(`collect fine ${fine.order_id}: ${paid.status} ${paid.code}`);
     }
     if (Date.now() - idleSince > 40_000 / SPEED) {
       idleSince = Date.now();
@@ -818,7 +873,8 @@ async function courier(who: Person): Promise<void> {
     const id = row.id as string;
     const o = orders.get(id);
     const price = row.quoted_price_piastres as number | null;
-    const budget = row.budget_piastres as number;
+    // What the customer said they would spend; an automatic order's budget is their whole limit.
+    const budget = o?.budget ?? (row.budget_piastres as number);
     const mine = () => !o || !DONE.has(o.state);
     const step = async (action: string, payload: Json = {}) => {
       const res = await command(who, id, action, payload);
@@ -837,13 +893,23 @@ async function courier(who: Person): Promise<void> {
         return;
       case "at_source": {
         await think(20, 60);
-        const dearer = o?.story === "dearer_approved" || o?.story === "dearer_refused";
+        const dearer = o !== undefined && ASKS_PRICE.has(o.story);
         await step("enter_price", { quoted_price_piastres: Math.round((budget * (dearer ? between(1.1, 1.3) : between(0.7, 1))) / 100) * 100 });
         await tellShop(id);
         return;
       }
       case "price_pending": {
-        if (price! > budget && row.approved_price_piastres !== price) {
+        // Nothing is bought before the customer agreed to this price.
+        if (row.approved_price_piastres !== price) {
+          // The customer answered on WhatsApp or the phone; the courier records it.
+          if (o && !o.turned && (o.story === "price_by_phone" || o.story === "phone_refused")) {
+            o.turned = true;
+            await think(10, 30);
+            await step(o.story === "price_by_phone" ? "approve_price" : "reject_price", {
+              by: o.story === "price_by_phone" ? "whatsapp" : "phone",
+            });
+            return;
+          }
           await Promise.race([sleep(3_000), new Promise<void>((r) => (wake = r))]);
           return;
         }
@@ -935,7 +1001,13 @@ function checkBooks(): void {
   const real = new Map(psql(`SELECT id || '|' || state FROM app.orders WHERE id IN (${ids})`).split("\n").map((l) => l.split("|") as [string, string]));
   for (const o of orders.values()) {
     const state = real.get(o.id);
-    if (!args.live && state !== STORIES[o.story].ends) fail(`${o.story} ${o.id} ended as ${state}, not ${STORIES[o.story].ends}`);
+    // A live town stops mid-way: only the orders that finished are judged there.
+    if ((!args.live || o.endedAt) && state !== STORIES[o.story].ends) fail(`${o.story} ${o.id} ended as ${state}, not ${STORIES[o.story].ends}`);
+  }
+  if (AUTO && !args.apps) {
+    mustBeEmpty("the office approved or offered an automatic order", `SELECT order_id || ' ' || action FROM app.order_events WHERE order_id IN (${ids}) AND action IN ('start_review', 'approve', 'offer') AND actor_role <> 'system'`);
+    mustBeEmpty("an order the system did not approve", `SELECT o.id FROM app.orders o WHERE o.id IN (${ids}) AND NOT EXISTS (SELECT 1 FROM app.order_events e WHERE e.order_id = o.id AND e.action = 'auto_approve')`);
+    mustBeEmpty("a delivered order that never reached a courier by the system", `SELECT o.id FROM app.orders o WHERE o.id IN (${ids}) AND o.state = 'delivered' AND NOT EXISTS (SELECT 1 FROM app.order_events e WHERE e.order_id = o.id AND e.action = 'offer' AND e.actor_role = 'system')`);
   }
   mustBeEmpty("history does not match the version", `SELECT o.id FROM app.orders o WHERE o.id IN (${ids}) AND o.version <> (SELECT count(*) FROM app.order_events e WHERE e.order_id = o.id)`);
   mustBeEmpty("history with a gap", `SELECT order_id FROM (SELECT order_id, version, lag(version) OVER (PARTITION BY order_id ORDER BY version) AS before FROM app.order_events WHERE order_id IN (${ids})) x WHERE before IS NOT NULL AND version <> before + 1`);
@@ -982,6 +1054,10 @@ function report(startedAt: number): void {
     socketFramesOut: socketOut,
     retriedAfterBusy: retried,
     offersToApp,
+    auto: AUTO,
+    offersSeenWhileIdle: offerStats.seen,
+    offersToNearestIdle: offerStats.toNearestIdle,
+    finesCollected,
     refusals: Object.fromEntries(refusals),
     brokenCalls: brokenCalls.slice(0, 50),
     failures,
@@ -995,6 +1071,9 @@ function report(startedAt: number): void {
   console.log(`${calls} calls (${summary.callsPerSecond}/s), p50 ${summary.p50} ms, p95 ${summary.p95} ms, p99 ${summary.p99} ms; socket frames ${socketOut} up, ${socketIn} down`);
   console.log(`inside the Worker: p50 ${summary.serverP50} ms, p95 ${summary.serverP95} ms`);
   console.log(`refusals: ${[...refusals].map(([k, n]) => `${k} x${n}`).join(", ") || "none"}`);
+  console.log(
+    `dispatch: ${AUTO ? "automatic" : "by the office"}; ${offerStats.toNearestIdle} of ${offerStats.seen} offers went to the nearest idle courier; ${finesCollected} fines collected`,
+  );
   console.log(`details: ${path.relative(REPO, file)}`);
 }
 
@@ -1010,7 +1089,10 @@ async function main(): Promise<void> {
     UPDATE app.dispatch_offers SET status = 'cancelled', responded_at = now() WHERE status = 'pending';
     UPDATE app.orders SET state = 'cancelled', courier_id = NULL WHERE state IN ${OPEN_STATES};
     UPDATE app.shifts SET ended_at = now() WHERE ended_at IS NULL;
-    UPDATE app.outbox SET delivered_at = now() WHERE delivered_at IS NULL;`);
+    UPDATE app.outbox SET delivered_at = now() WHERE delivered_at IS NULL;
+    UPDATE app.customer_fines f SET status = 'forgiven', settled_at = now(), settled_role = 'admin'
+    FROM auth.users u WHERE u.id = f.customer_id AND u.email LIKE 'sim-%@sim.local' AND f.status = 'due';
+    UPDATE app.profiles p SET blocked = false FROM auth.users u WHERE u.id = p.id AND u.email LIKE 'sim-%@sim.local';`);
   const password = randomBytes(18).toString("base64url");
   const [customers, couriers, admins] = [
     await people(sb, "customer", num(args.customers), password),

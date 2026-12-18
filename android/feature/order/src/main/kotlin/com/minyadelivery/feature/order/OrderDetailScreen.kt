@@ -74,6 +74,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -89,7 +91,9 @@ import com.minyadelivery.core.designsystem.theme.MinyaSpacing
 import com.minyadelivery.core.designsystem.theme.MinyaTheme
 import com.minyadelivery.core.domain.MoneyFormatter
 import com.minyadelivery.core.domain.OrderAction
+import com.minyadelivery.core.domain.FineStatus
 import com.minyadelivery.core.domain.OrderDetail
+import com.minyadelivery.core.domain.OrderFine
 import com.minyadelivery.core.domain.OrderPhoto
 import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.PhoneRules
@@ -163,7 +167,7 @@ fun OrderDetailScreen(
         )
         if (state.showCancelDialog) {
             CancelOrderDialog(
-                moneyNotice = OrderCopy.cancelMoneyNotice(resources, order.paymentState),
+                moneyNotice = OrderCopy.cancelMoneyNotice(resources, order),
                 onConfirm = viewModel::onConfirmCancel,
                 onDismiss = viewModel::onDismissCancelDialog,
             )
@@ -184,6 +188,9 @@ fun OrderDetailScreen(
         onOrderAgain = onOrderAgain,
         rating = RatingActions(viewModel::onRatingStars, viewModel::onRatingTag, viewModel::onSendRating),
         modifier = modifier,
+        onRequestRejectPrice = viewModel::onRequestRejectPrice,
+        onDismissRejectPrice = viewModel::onDismissRejectPrice,
+        onConfirmRejectPrice = viewModel::onConfirmRejectPrice,
     )
 }
 
@@ -209,6 +216,9 @@ fun OrderDetailContent(
     onOrderAgain: (OrderDetail) -> Unit,
     modifier: Modifier = Modifier,
     rating: RatingActions? = null,
+    onRequestRejectPrice: () -> Unit = {},
+    onDismissRejectPrice: () -> Unit = {},
+    onConfirmRejectPrice: () -> Unit = {},
 ) {
     val colors = MinyaTheme.colors
     val resources = LocalResources.current
@@ -258,6 +268,7 @@ fun OrderDetailContent(
     val canAnswer = OrderAction.ANSWER_CLARIFICATION in order.allowedActions
     val canApprovePrice = OrderAction.APPROVE_PRICE in order.allowedActions
     val canCancel = OrderAction.CANCEL in order.allowedActions
+    val canRejectPrice = OrderAction.REJECT_PRICE in order.allowedActions
     val quoted = order.quotedPricePiastres
     val isPriceDecision = order.state == OrderState.PRICE_PENDING && quoted != null && canApprovePrice
     val asking = order.needsClarification && !order.question.isNullOrBlank()
@@ -382,11 +393,18 @@ fun OrderDetailContent(
                         verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
                     ) {
                         Row(Modifier.fillMaxWidth().testTag("price_approval_card"), horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12)) {
-                            PriceBox(stringResource(R.string.order_detail_your_budget), MoneyFormatter.formatEgp(order.budgetPiastres), over = false, Modifier.weight(1f))
-                            PriceBox(stringResource(R.string.order_detail_shop_price), MoneyFormatter.formatEgp(quoted), over = quoted > order.budgetPiastres, Modifier.weight(1f))
+                            PriceBox(stringResource(R.string.order_detail_shop_price), MoneyFormatter.formatEgp(quoted), Modifier.weight(1f))
                         }
                         val courier = order.courierName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.order_courier_default_name)
-                        Text(stringResource(R.string.order_detail_price_wait, courier), style = MinyaTheme.typography.secondary, color = colors.ink2)
+                        Text(
+                            if (order.cancelCostsFee) {
+                                stringResource(R.string.order_detail_price_wait_fee, courier, MoneyFormatter.formatEgp(order.deliveryFeePiastres))
+                            } else {
+                                stringResource(R.string.order_detail_price_wait, courier)
+                            },
+                            style = MinyaTheme.typography.secondary,
+                            color = colors.ink2,
+                        )
                     }
 
                     beforeCourier -> Column(Modifier.riseIn(1), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s16)) {
@@ -415,17 +433,15 @@ fun OrderDetailContent(
                         Column(Modifier.weight(1f)) {
                             Text(order.requestText, style = MinyaTheme.typography.body, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
-                                stringResource(
-                                    R.string.order_detail_budget_line,
-                                    MoneyFormatter.formatEgp(order.budgetPiastres),
-                                    OrderCopy.paymentMethodLabel(resources, order.paymentMethod),
-                                ),
+                                OrderCopy.paymentMethodLabel(resources, order.paymentMethod),
                                 style = MinyaTheme.typography.secondaryTabular,
                                 color = colors.ink2,
                             )
                         }
                     }
                 }
+
+                order.fine?.let { FineCard(it) }
 
                 if (rating != null && order.state == OrderState.DELIVERED && state.ratingKnown) {
                     RatingCard(state, rating)
@@ -481,10 +497,11 @@ fun OrderDetailContent(
                         loading = state.isSubmittingCommand,
                         modifier = Modifier.fillMaxWidth().testTag("price_approve_button"),
                     )
-                    if (canCancel) {
+                    if (canRejectPrice || canCancel) {
                         SecondaryButton(
                             text = stringResource(R.string.order_detail_refuse_price),
-                            onClick = onRequestCancel,
+                            // An older server knows no reject_price: refusing is then a cancel.
+                            onClick = if (canRejectPrice) onRequestRejectPrice else onRequestCancel,
                             enabled = !state.isSubmittingCommand,
                             destructive = true,
                             modifier = Modifier.fillMaxWidth().testTag("price_refuse_button"),
@@ -518,9 +535,83 @@ fun OrderDetailContent(
 
     if (state.showCancelDialog) {
         CancelOrderDialog(
-            moneyNotice = OrderCopy.cancelMoneyNotice(resources, order.paymentState),
+            moneyNotice = OrderCopy.cancelMoneyNotice(resources, order),
             onConfirm = onConfirmCancel,
             onDismiss = onDismissCancelDialog,
+        )
+    }
+    if (state.showRejectPriceDialog) {
+        RejectPriceSheet(
+            moneyNotice = if (order.cancelCostsFee) {
+                stringResource(R.string.order_reject_price_fee, MoneyFormatter.formatEgp(order.deliveryFeePiastres))
+            } else {
+                stringResource(R.string.order_reject_price_free)
+            },
+            onConfirm = onConfirmRejectPrice,
+            onDismiss = onDismissRejectPrice,
+        )
+    }
+}
+
+/** «مش موافق»: refusing the price ends the order, so it is asked once more, with what it costs. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RejectPriceSheet(moneyNotice: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val colors = MinyaTheme.colors
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface, scrimColor = colors.scrim) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MinyaSpacing.screenMargin)
+                .padding(bottom = MinyaSpacing.s24)
+                .testTag("reject_price_sheet"),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
+        ) {
+            Text(stringResource(R.string.order_reject_price_title), style = MinyaTheme.typography.screenQuestion, color = colors.ink)
+            Text(moneyNotice, style = MinyaTheme.typography.body, color = colors.ink2, modifier = Modifier.testTag("reject_price_notice"))
+            SecondaryButton(
+                text = stringResource(R.string.order_reject_price_confirm),
+                onClick = onConfirm,
+                destructive = true,
+                modifier = Modifier.fillMaxWidth().testTag("reject_price_confirm"),
+            )
+            SecondaryButton(
+                text = stringResource(R.string.order_reject_price_back),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth().testTag("reject_price_back"),
+            )
+        }
+    }
+}
+
+/** The cancel fine on this order: the amount, and whether it is still owed. */
+@Composable
+private fun FineCard(fine: OrderFine) {
+    val colors = MinyaTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MinyaRadii.card))
+            .background(colors.paper)
+            .padding(MinyaSpacing.s16)
+            .testTag("order_fine"),
+        verticalArrangement = Arrangement.spacedBy(MinyaSpacing.s4),
+    ) {
+        Text(
+            stringResource(R.string.order_fine_title, MoneyFormatter.formatEgp(fine.amountPiastres)),
+            style = MinyaTheme.typography.titleButton,
+            color = colors.ink,
+        )
+        Text(
+            stringResource(
+                when (fine.status) {
+                    FineStatus.DUE -> R.string.order_fine_due
+                    FineStatus.PAID -> R.string.order_fine_paid
+                    FineStatus.FORGIVEN -> R.string.order_fine_forgiven
+                },
+            ),
+            style = MinyaTheme.typography.body,
+            color = if (fine.isDue) colors.red else colors.ink2,
         )
     }
 }
@@ -530,10 +621,9 @@ fun OrderDetailContent(
 private fun BoxScope.StateScene(order: OrderDetail, isPriceDecision: Boolean) {
     when {
         isPriceDecision -> {
-            val over = (order.quotedPricePiastres ?: 0L) - order.budgetPiastres
             SceneReceipt(
-                price = if (over > 0L) "+" + MoneyFormatter.formatEgp(over) else MoneyFormatter.formatEgp(order.quotedPricePiastres ?: 0L),
-                over = over > 0L,
+                price = MoneyFormatter.formatEgp(order.quotedPricePiastres ?: 0L),
+                over = false,
                 modifier = Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 110.dp, bottom = 26.dp),
             )
             SceneRoad(moving = false)
@@ -564,18 +654,17 @@ private fun BoxScope.StateScene(order: OrderDetail, isPriceDecision: Boolean) {
     }
 }
 
-/** Budget or shop price, side by side; above the budget the box gets a red edge and the word says so in red. */
+/** The price the courier found, for the customer to answer. */
 @Composable
-private fun PriceBox(label: String, amount: String, over: Boolean, modifier: Modifier = Modifier) {
+private fun PriceBox(label: String, amount: String, modifier: Modifier = Modifier) {
     val colors = MinyaTheme.colors
     Column(
         modifier
             .clip(RoundedCornerShape(MinyaRadii.control))
-            .background(if (over) colors.surface else colors.paper)
-            .then(if (over) Modifier.border(2.dp, colors.red, RoundedCornerShape(MinyaRadii.control)) else Modifier)
+            .background(colors.paper)
             .padding(horizontal = 14.dp, vertical = MinyaSpacing.s12),
     ) {
-        Text(label, style = MinyaTheme.typography.secondary, color = if (over) colors.red else colors.ink2)
+        Text(label, style = MinyaTheme.typography.secondary, color = colors.ink2)
         Text(amount, style = MinyaTheme.typography.titleButton.copy(fontFeatureSettings = "tnum"), color = colors.ink)
     }
 }
@@ -635,7 +724,6 @@ private fun OrderFacts(order: OrderDetail) {
                 label = stringResource(R.string.order_delivery_address_title),
                 value = listOfNotNull(order.addressStreet.takeIf { it.isNotBlank() }, order.addressLandmark?.takeIf { it.isNotBlank() }).joinToString(" · "),
             )
-            FactRow(stringResource(R.string.order_detail_approx_budget), MoneyFormatter.formatEgp(order.budgetPiastres))
             FactRow(stringResource(R.string.order_detail_delivery_fee), MoneyFormatter.formatEgp(order.deliveryFeePiastres))
             val amountDue = order.amountDuePiastres
             if (amountDue != null && !order.state.isTerminal) {
@@ -903,14 +991,7 @@ private fun ReviewOrderCard(order: OrderDetail) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FactRow(
-                stringResource(R.string.order_detail_your_budget),
-                stringResource(
-                    R.string.order_detail_budget_payment,
-                    MoneyFormatter.formatEgp(order.budgetPiastres),
-                    OrderCopy.paymentMethodLabel(resources, order.paymentMethod),
-                ),
-            )
+            FactRow(stringResource(R.string.order_detail_payment_method), OrderCopy.paymentMethodLabel(resources, order.paymentMethod))
             FactRow(stringResource(R.string.order_detail_delivery_fee), MoneyFormatter.formatEgp(order.deliveryFeePiastres))
             FactRow(
                 stringResource(R.string.order_detail_to),

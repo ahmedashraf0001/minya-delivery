@@ -379,6 +379,12 @@ export class TrackingHub {
     this.flushAdmins(this.port.getSocketsByRole("admin"), nowMs);
   }
 
+  /** The courier's last known position in degrees, for dispatch; null when the hub has none. */
+  courierPosition(courierId: string): { lat: number; lng: number } | null {
+    const record = this.registry.get(courierId);
+    return record ? { lat: record.state[3] / 1e6, lng: record.state[4] / 1e6 } : null;
+  }
+
   async onAlarm(nowMs: number): Promise<void> {
     let earliestSocketDueMs: number | null = null;
     const liveAdmins: HubSocket[] = [];
