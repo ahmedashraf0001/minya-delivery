@@ -71,7 +71,7 @@ internal fun OrderCard(
 ) {
     val colors = MinyaTheme.colors
     val busy = state.sending != null
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(CourierSpace.betweenGroups)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.betweenGroups)) {
         CardTop(state, viewModel)
         TrackerBar(trackerStopOf(order), state.pendingSteps)
         when (val step = stepOf(order)) {
@@ -89,7 +89,7 @@ internal fun OrderCard(
             CourierStep.Deliver -> CollectCard(order, state, viewModel, busy)
             CourierStep.Nothing -> Text(
                 stringResource(stateTitle(order.state)),
-                style = CourierText.headline,
+                style = MinyaTheme.typography.cardHeadline,
                 color = colors.ink,
                 modifier = Modifier.testTag("courier_state"),
             )
@@ -104,7 +104,7 @@ internal fun CardTop(state: CourierWorkUiState, viewModel: CourierWorkViewModel)
     val notice = state.notice?.takeIf { it != CourierNotice.OFFLINE }?.let { noticeText(it) }
     val showsSomething = state.offline || state.pendingSteps > 0 || state.undo != null || notice != null || state.refusal != null
     if (!showsSomething) return
-    Column(verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
         state.refusal?.let { RefusalCard(it, viewModel::dismissRefusal) }
         if (state.offline || state.queued) OfflineStrip(state.pendingSteps)
         state.undo?.let { UndoBar(it, viewModel::undo) }
@@ -118,10 +118,10 @@ internal fun RefusalCard(action: CourierAction, onOk: () -> Unit) {
     val colors = MinyaTheme.colors
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(MinyaRadii.card)).background(colors.redSoft).padding(MinyaSpacing.s16).testTag("courier_refusal"),
-        verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup),
+        verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup),
     ) {
-        Text(stringResource(R.string.courier_refusal_title, stringResource(stepWord(action))), style = CourierText.headline, color = colors.red)
-        Text(stringResource(R.string.courier_refusal_body), style = CourierText.body, color = colors.ink)
+        Text(stringResource(R.string.courier_refusal_title, stringResource(stepWord(action))), style = MinyaTheme.typography.cardHeadline, color = colors.red)
+        Text(stringResource(R.string.courier_refusal_body), style = MinyaTheme.typography.cardBody, color = colors.ink)
         SecondaryButton(stringResource(R.string.courier_ok), onOk, Modifier.fillMaxWidth().testTag("courier_refusal_ok"))
     }
 }
@@ -183,30 +183,30 @@ private fun DriveCard(
     } else {
         listOf(firstName(order), order.zoneName).filter { it.isNotBlank() }.joinToString(" · ")
     }
-    Column(verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
         val eta = state.eta
         if (eta != null) {
             Text(
                 stringResource(R.string.courier_eta, arrivalClock(eta.arrivesAtMs), eta.minutes),
-                style = CourierText.figure,
+                style = MinyaTheme.typography.cardFigure,
                 color = colors.ink,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("courier_eta"),
             )
             state.remainingM?.let {
-                Text(stringResource(R.string.courier_way_left, distanceText(it), place), style = CourierText.body, color = colors.ink2)
+                Text(stringResource(R.string.courier_way_left, distanceText(it), place), style = MinyaTheme.typography.cardBody, color = colors.ink2)
             }
         } else {
             Text(
                 stringResource(if (toShop) R.string.courier_state_accepted else R.string.courier_state_on_the_way),
-                style = CourierText.headline,
+                style = MinyaTheme.typography.cardHeadline,
                 color = colors.ink,
                 modifier = Modifier.testTag("courier_state"),
             )
-            Text(place, style = CourierText.body, color = colors.ink2)
+            Text(place, style = MinyaTheme.typography.cardBody, color = colors.ink2)
         }
     }
     val action = order.allowedActions.firstOrNull { it == CourierAction.ARRIVE_AT_SOURCE || it == CourierAction.ARRIVE_AT_CUSTOMER } ?: return
-    Column(verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
         val locked = state.lockedBy
         when {
             toShop && locked != null -> {
@@ -253,24 +253,24 @@ private fun PriceCard(order: CourierOrder, state: CourierWorkUiState, viewModel:
     var digits by rememberSaveable(order.id, order.version) { mutableStateOf("") }
     val piastres = digits.toLongOrNull()?.times(100)
     val takePhoto = rememberPhotoTaker(viewModel::attachPrice)
-    Column(verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
-        Text(stringResource(R.string.courier_shop_price), style = CourierText.body, color = colors.ink2)
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
+        Text(stringResource(R.string.courier_shop_price), style = MinyaTheme.typography.cardBody, color = colors.ink2)
         Text(
             MoneyFormatter.formatEgp((piastres ?: 0L)),
-            style = CourierText.figure,
+            style = MinyaTheme.typography.cardFigure,
             color = if (piastres == null) colors.ink2 else colors.ink,
             modifier = Modifier.testTag("courier_price_input"),
         )
         if (piastres != null) {
-            Text(totalLine(order, piastres), style = CourierText.headline, color = colors.tealDark, modifier = Modifier.testTag("courier_total"))
-            Text(breakdown(order, piastres), style = CourierText.body, color = colors.ink2)
+            Text(totalLine(order, piastres), style = MinyaTheme.typography.cardHeadline, color = colors.tealDark, modifier = Modifier.testTag("courier_total"))
+            Text(breakdown(order, piastres), style = MinyaTheme.typography.cardBody, color = colors.ink2)
         }
     }
     NumberPad(
         onDigit = { d -> if (digits.length < MAX_PRICE_DIGITS && !(digits.isEmpty() && d == 0)) digits += d },
         onBackspace = { digits = digits.dropLast(1) },
     )
-    Column(verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
         PrimaryButton(
             stringResource(R.string.courier_send_price, firstName(order)),
             onClick = { piastres?.let(viewModel::enterPrice) },
@@ -296,12 +296,12 @@ private fun WaitCard(order: CourierOrder, state: CourierWorkUiState, actions: Ca
     val context = LocalContext.current
     val waited = state.priceWaitSeconds ?: 0
     val goods = order.quotedPricePiastres ?: 0L
-    Column(verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
-        Text(stringResource(R.string.courier_waiting_for, firstName(order)), style = CourierText.headline, color = colors.ink, modifier = Modifier.testTag("courier_state"))
-        Text(stringResource(R.string.courier_price_sent, MoneyFormatter.formatEgp(goods + order.deliveryFeePiastres)), style = CourierText.body, color = colors.ink2)
-        Text(clockOf(waited), style = CourierText.figure, color = colors.ink, modifier = Modifier.testTag("courier_wait_timer"))
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
+        Text(stringResource(R.string.courier_waiting_for, firstName(order)), style = MinyaTheme.typography.cardHeadline, color = colors.ink, modifier = Modifier.testTag("courier_state"))
+        Text(stringResource(R.string.courier_price_sent, MoneyFormatter.formatEgp(goods + order.deliveryFeePiastres)), style = MinyaTheme.typography.cardBody, color = colors.ink2)
+        Text(clockOf(waited), style = MinyaTheme.typography.cardFigure, color = colors.ink, modifier = Modifier.testTag("courier_wait_timer"))
     }
-    Column(verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
         PrimaryButton(
             stringResource(R.string.courier_buy_locked, firstName(order)),
             onClick = {},
@@ -336,11 +336,11 @@ private fun ApprovedCard(order: CourierOrder, amount: Long, viewModel: CourierWo
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(MinyaRadii.card)).background(colors.tealSoft).padding(MinyaSpacing.s16)
             .semantics { liveRegion = LiveRegionMode.Assertive }.testTag("courier_approved"),
-        verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup),
+        verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup),
     ) {
-        Text(stringResource(R.string.courier_approved, firstName(order), MoneyFormatter.formatEgp(amount + order.deliveryFeePiastres)), style = CourierText.headline, color = colors.tealDark)
+        Text(stringResource(R.string.courier_approved, firstName(order), MoneyFormatter.formatEgp(amount + order.deliveryFeePiastres)), style = MinyaTheme.typography.cardHeadline, color = colors.tealDark)
     }
-    Text(order.requestText, style = CourierText.body, color = colors.ink)
+    Text(order.requestText, style = MinyaTheme.typography.cardBody, color = colors.ink)
     PrimaryButton(stringResource(R.string.courier_ok), viewModel::ackAnswer, Modifier.fillMaxWidth().testTag("courier_main"))
 }
 
@@ -353,11 +353,11 @@ private fun PurchaseCard(order: CourierOrder, state: CourierWorkUiState, viewMod
     val takeReceipt = rememberPhotoTaker(viewModel::attachReceipt)
     val takeGoods = rememberPhotoTaker(viewModel::attachGoods)
     val ready = if (noReceipt) state.goodsPath != null else state.receiptPath != null
-    Column(verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
-        Text(stringResource(R.string.courier_buy_and_pay, MoneyFormatter.formatEgp(price)), style = CourierText.headline, color = colors.ink, modifier = Modifier.testTag("courier_state"))
-        Text(order.requestText, style = CourierText.body, color = colors.ink2)
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
+        Text(stringResource(R.string.courier_buy_and_pay, MoneyFormatter.formatEgp(price)), style = MinyaTheme.typography.cardHeadline, color = colors.ink, modifier = Modifier.testTag("courier_state"))
+        Text(order.requestText, style = MinyaTheme.typography.cardBody, color = colors.ink2)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
         PhotoTile(
             text = stringResource(
                 when {
@@ -402,8 +402,8 @@ private fun PhotoTile(text: String, done: Boolean, enabled: Boolean, onClick: ()
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(text, style = CourierText.bodyStrong, color = if (done) colors.tealDark else colors.ink)
-        Text(if (done) "✓" else "＋", style = CourierText.headline, color = if (done) colors.tealDark else colors.ink)
+        Text(text, style = MinyaTheme.typography.cardBodyStrong, color = if (done) colors.tealDark else colors.ink)
+        Text(if (done) "✓" else "＋", style = MinyaTheme.typography.cardHeadline, color = if (done) colors.tealDark else colors.ink)
     }
 }
 
@@ -413,11 +413,11 @@ private fun CollectCard(order: CourierOrder, state: CourierWorkUiState, viewMode
     val colors = MinyaTheme.colors
     val due = order.amountDuePiastres ?: 0L
     val goods = order.approvedPricePiastres ?: order.quotedPricePiastres ?: 0L
-    Column(verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
-        Text(stringResource(R.string.courier_collect, MoneyFormatter.formatEgp(due)), style = CourierText.figure, color = colors.ink, modifier = Modifier.testTag("courier_amount_due"))
+    Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
+        Text(stringResource(R.string.courier_collect, MoneyFormatter.formatEgp(due)), style = MinyaTheme.typography.cardFigure, color = colors.ink, modifier = Modifier.testTag("courier_amount_due"))
         Text(
             stringResource(R.string.courier_breakdown_collect, pounds(order.deliveryFeePiastres), pounds(goods)),
-            style = CourierText.body,
+            style = MinyaTheme.typography.cardBody,
             color = colors.ink2,
         )
     }
@@ -438,15 +438,15 @@ private fun AbsentPanel(order: CourierOrder, state: CourierWorkUiState, viewMode
     var reported by rememberSaveable(order.id) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(MinyaRadii.card)).background(colors.paper).padding(MinyaSpacing.s16).testTag("courier_absent"),
-        verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup),
+        verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup),
     ) {
         if (reported) {
-            Text(stringResource(R.string.courier_absent_reported), style = CourierText.headline, color = colors.tealDark)
+            Text(stringResource(R.string.courier_absent_reported), style = MinyaTheme.typography.cardHeadline, color = colors.tealDark)
         } else if (waited < ABSENT_WAIT_S) {
-            Text(stringResource(R.string.courier_absent_waiting, clockOf(ABSENT_WAIT_S - waited)), style = CourierText.headline, color = colors.ink)
+            Text(stringResource(R.string.courier_absent_waiting, clockOf(ABSENT_WAIT_S - waited)), style = MinyaTheme.typography.cardHeadline, color = colors.ink)
             TextLinkButton(stringResource(R.string.courier_back), viewModel::stopAbsentWait, Modifier.fillMaxWidth())
         } else {
-            Text(stringResource(R.string.courier_absent_done), style = CourierText.body, color = colors.ink)
+            Text(stringResource(R.string.courier_absent_done), style = MinyaTheme.typography.cardBody, color = colors.ink)
             PrimaryButton(
                 stringResource(R.string.courier_absent_tell),
                 { reported = true; viewModel.reportProblem("customer_absent"); viewModel.stopAbsentWait() },

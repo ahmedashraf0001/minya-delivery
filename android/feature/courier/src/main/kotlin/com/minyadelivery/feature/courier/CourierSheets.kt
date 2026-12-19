@@ -77,7 +77,8 @@ internal fun problemsFor(stop: TrackerStop, waitingForPrice: Boolean): List<Prob
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProblemSheet(rows: List<Problem>, onPick: (Problem, String?) -> Unit, onClose: () -> Unit) {
+internal fun ProblemSheet(rows: List<Problem>, officePhone: String?, onPick: (Problem, String?) -> Unit, onClose: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val colors = MinyaTheme.colors
     var closing by rememberSaveable { mutableStateOf<Problem?>(null) }
     var writing by rememberSaveable { mutableStateOf(false) }
@@ -87,17 +88,17 @@ internal fun ProblemSheet(rows: List<Problem>, onPick: (Problem, String?) -> Uni
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = MinyaSpacing.screenMargin)
-                .padding(bottom = CourierSpace.betweenGroups)
+                .padding(bottom = MinyaSpacing.betweenGroups)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .testTag("courier_problem_sheet"),
-            verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup),
         ) {
             val asking = closing
             when {
                 asking != null -> {
-                    Text(stringResource(R.string.courier_problem_close_title), style = CourierText.headline, color = colors.ink)
-                    Text(stringResource(R.string.courier_problem_close_body, stringResource(asking.title)), style = CourierText.body, color = colors.ink2)
+                    Text(stringResource(R.string.courier_problem_close_title), style = MinyaTheme.typography.cardHeadline, color = colors.ink)
+                    Text(stringResource(R.string.courier_problem_close_body, stringResource(asking.title)), style = MinyaTheme.typography.cardBody, color = colors.ink2)
                     PrimaryButton(
                         stringResource(R.string.courier_problem_close_yes),
                         { onPick(asking, null) },
@@ -106,7 +107,7 @@ internal fun ProblemSheet(rows: List<Problem>, onPick: (Problem, String?) -> Uni
                     SecondaryButton(stringResource(R.string.courier_back), { closing = null }, Modifier.fillMaxWidth())
                 }
                 writing -> {
-                    Text(stringResource(R.string.courier_problem_other), style = CourierText.headline, color = colors.ink)
+                    Text(stringResource(R.string.courier_problem_other), style = MinyaTheme.typography.cardHeadline, color = colors.ink)
                     MinyaTextField(
                         value = note,
                         onValueChange = { note = it.take(200) },
@@ -124,7 +125,7 @@ internal fun ProblemSheet(rows: List<Problem>, onPick: (Problem, String?) -> Uni
                     )
                 }
                 else -> {
-                    Text(stringResource(R.string.courier_problem), style = CourierText.headline, color = colors.ink)
+                    Text(stringResource(R.string.courier_problem), style = MinyaTheme.typography.cardHeadline, color = colors.ink)
                     for (row in rows) {
                         Row(
                             Modifier
@@ -142,9 +143,23 @@ internal fun ProblemSheet(rows: List<Problem>, onPick: (Problem, String?) -> Uni
                                 .testTag("courier_problem_${row.name.lowercase()}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(stringResource(row.title), style = CourierText.body, color = colors.ink, modifier = Modifier.weight(1f))
-                            Text("‹", style = CourierText.headline, color = colors.ink2)
+                            Text(stringResource(row.title), style = MinyaTheme.typography.cardBody, color = colors.ink, modifier = Modifier.weight(1f))
+                            Text("‹", style = MinyaTheme.typography.cardHeadline, color = colors.ink2)
                         }
+                    }
+                    if (officePhone != null) {
+                        PrimaryButton(
+                            stringResource(R.string.courier_call_office),
+                            {
+                                onClose()
+                                try {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", officePhone, null)))
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    // No dialer on this device.
+                                }
+                            },
+                            Modifier.fillMaxWidth().testTag("courier_problem_call"),
+                        )
                     }
                 }
             }
@@ -168,13 +183,13 @@ internal fun FarReasonSheet(onSend: (String) -> Unit, onClose: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = MinyaSpacing.screenMargin)
-                .padding(bottom = CourierSpace.betweenGroups)
+                .padding(bottom = MinyaSpacing.betweenGroups)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .testTag("courier_far_sheet"),
-            verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup),
         ) {
-            Text(stringResource(R.string.courier_far_title), style = CourierText.headline, color = colors.ink)
+            Text(stringResource(R.string.courier_far_title), style = MinyaTheme.typography.cardHeadline, color = colors.ink)
             for ((key, label) in options) {
                 val on = key == chosen
                 Row(
@@ -186,7 +201,7 @@ internal fun FarReasonSheet(onSend: (String) -> Unit, onClose: () -> Unit) {
                         .testTag("courier_far_$key"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label, style = CourierText.body, color = colors.ink, modifier = Modifier.weight(1f))
+                    Text(label, style = MinyaTheme.typography.cardBody, color = colors.ink, modifier = Modifier.weight(1f))
                     Box(
                         Modifier
                             .size(22.dp)
@@ -238,18 +253,18 @@ internal fun PhoneAnswerSheet(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = MinyaSpacing.screenMargin)
-                .padding(bottom = CourierSpace.betweenGroups)
+                .padding(bottom = MinyaSpacing.betweenGroups)
                 .testTag("courier_phone_sheet"),
-            verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup),
         ) {
             if (!refusing) {
-                Text(stringResource(R.string.courier_phone_confirm, customer, total), style = CourierText.headline, color = colors.ink)
-                Text(stringResource(R.string.courier_price_approved_how), style = CourierText.body, color = colors.ink2)
+                Text(stringResource(R.string.courier_phone_confirm, customer, total), style = MinyaTheme.typography.cardHeadline, color = colors.ink)
+                Text(stringResource(R.string.courier_price_approved_how), style = MinyaTheme.typography.cardBody, color = colors.ink2)
                 PrimaryButton(stringResource(R.string.courier_price_by_phone), { onApproved(AnswerChannel.PHONE) }, Modifier.fillMaxWidth().testTag("courier_price_by_phone"))
                 PrimaryButton(stringResource(R.string.courier_price_by_whatsapp), { onApproved(AnswerChannel.WHATSAPP) }, Modifier.fillMaxWidth().testTag("courier_price_by_whatsapp"))
                 TextLinkButton(stringResource(R.string.courier_price_phone_no), { refusing = true }, Modifier.fillMaxWidth().testTag("courier_price_phone_no"), destructive = true)
             } else {
-                Text(stringResource(R.string.courier_price_refuse_confirm), style = CourierText.headline, color = colors.ink, modifier = Modifier.testTag("courier_price_refuse_ask"))
+                Text(stringResource(R.string.courier_price_refuse_confirm), style = MinyaTheme.typography.cardHeadline, color = colors.ink, modifier = Modifier.testTag("courier_price_refuse_ask"))
                 SecondaryButton(stringResource(R.string.courier_price_refuse_yes), onRefused, Modifier.fillMaxWidth().testTag("courier_price_refuse_yes"), destructive = true)
                 SecondaryButton(stringResource(R.string.courier_back), { refusing = false }, Modifier.fillMaxWidth().testTag("courier_price_refuse_back"))
             }
@@ -264,11 +279,11 @@ internal fun NoAnswerSheet(onGiveUp: () -> Unit, onClose: () -> Unit) {
     val colors = MinyaTheme.colors
     ModalBottomSheet(onDismissRequest = onClose, containerColor = colors.surface, scrimColor = colors.scrim) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin).padding(bottom = CourierSpace.betweenGroups),
-            verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup),
+            Modifier.fillMaxWidth().padding(horizontal = MinyaSpacing.screenMargin).padding(bottom = MinyaSpacing.betweenGroups),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup),
         ) {
-            Text(stringResource(R.string.courier_no_answer_title), style = CourierText.headline, color = colors.ink)
-            Text(stringResource(R.string.courier_no_answer_body), style = CourierText.body, color = colors.ink2)
+            Text(stringResource(R.string.courier_no_answer_title), style = MinyaTheme.typography.cardHeadline, color = colors.ink)
+            Text(stringResource(R.string.courier_no_answer_body), style = MinyaTheme.typography.cardBody, color = colors.ink2)
             SecondaryButton(stringResource(R.string.courier_no_answer_yes), onGiveUp, Modifier.fillMaxWidth().testTag("courier_no_answer_yes"), destructive = true)
             SecondaryButton(stringResource(R.string.courier_back), onClose, Modifier.fillMaxWidth())
         }
@@ -295,10 +310,10 @@ internal fun ShopPicker(
     var kind by rememberSaveable { mutableStateOf<ShopCategory?>(null) }
     val kindWords = ShopCategory.entries.associateWith { categoryLabel(it) }
     val found = remember(shops, query, kind, kindWords) { matchingShops(shops, query, kind, kindWords) }
-    Column(modifier.testTag("courier_shop_picker"), verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+    Column(modifier.testTag("courier_shop_picker"), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
         if (picked != null) {
-            Text(picked.name, style = CourierText.headline, color = colors.ink, modifier = Modifier.testTag("courier_shop_card_name"))
-            Text(categoryLabel(picked.category), style = CourierText.body, color = colors.ink2)
+            Text(picked.name, style = MinyaTheme.typography.cardHeadline, color = colors.ink, modifier = Modifier.testTag("courier_shop_card_name"))
+            Text(categoryLabel(picked.category), style = MinyaTheme.typography.cardBody, color = colors.ink2)
             PrimaryButton(stringResource(R.string.courier_buy_here), { onBuyHere(picked) }, Modifier.fillMaxWidth().testTag("courier_buy_here"))
             TextLinkButton(stringResource(R.string.courier_back), { onPick(null) }, Modifier.fillMaxWidth())
         } else {
@@ -311,12 +326,12 @@ internal fun ShopPicker(
                 modifier = Modifier.fillMaxWidth(),
                 inputModifier = Modifier.testTag("courier_shop_search"),
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(CourierSpace.inGroup), verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
                 for ((option, word) in kindWords) {
                     val on = option == kind
                     Text(
                         word,
-                        style = CourierText.bodyStrong,
+                        style = MinyaTheme.typography.cardBodyStrong,
                         color = colors.ink,
                         modifier = Modifier
                             .clip(RoundedCornerShape(18.dp))
@@ -338,8 +353,8 @@ internal fun ShopPicker(
                             .testTag("courier_shop_result"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(shop.name, style = CourierText.body, color = colors.ink, modifier = Modifier.weight(1f), maxLines = 1)
-                        Text(categoryLabel(shop.category), style = CourierText.body, color = colors.ink2, maxLines = 1)
+                        Text(shop.name, style = MinyaTheme.typography.cardBody, color = colors.ink, modifier = Modifier.weight(1f), maxLines = 1)
+                        Text(categoryLabel(shop.category), style = MinyaTheme.typography.cardBody, color = colors.ink2, maxLines = 1)
                     }
                 }
             }

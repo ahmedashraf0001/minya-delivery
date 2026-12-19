@@ -134,4 +134,15 @@ class CourierStepsTest {
         val many = List(50) { ShopPlace("s$it", "محل $it", ShopCategory.OTHER, GeoPoint(1.0, 1.0)) }
         assertEquals(MAX_RESULTS, matchingShops(many, "", null, words).size)
     }
+
+    @Test
+    fun theShopBoughtFromIsThePickedOneElseTheListedOneNextToTheCourier() {
+        val here = GeoPoint(30.5086, 31.348)
+        val next = ShopPlace("next", "فرن الأمل", ShopCategory.BAKERY, GeoPoint(30.5087, 31.3481))
+        val far = ShopPlace("far", "فرن النور", ShopCategory.BAKERY, GeoPoint(30.52, 31.36))
+        assertEquals("far", boughtAtShop(far, here, listOf(next))!!.id)
+        assertEquals("next", boughtAtShop(null, here, listOf(far, next))!!.id)
+        assertNull(boughtAtShop(null, here, listOf(far)))
+        assertNull(boughtAtShop(null, null, listOf(next)))
+    }
 }

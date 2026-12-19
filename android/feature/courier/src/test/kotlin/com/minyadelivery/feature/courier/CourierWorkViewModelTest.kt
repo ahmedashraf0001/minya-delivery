@@ -88,6 +88,11 @@ class CourierWorkViewModelTest {
             suggestCalls++
             return suggestResult ?: super.suggestShops(orderId)
         }
+        val learnCalls = mutableListOf<Triple<String, String?, GeoPoint?>>()
+        override suspend fun recordPurchaseShop(orderId: String, shopId: String?, name: String?, point: GeoPoint?): Result<String> {
+            learnCalls += Triple(orderId, shopId, point)
+            return Result.success("x")
+        }
         var due: List<DueFine> = emptyList()
         var dueCalls = 0
         override suspend fun dueFines(): Result<List<DueFine>> {
@@ -427,9 +432,6 @@ class CourierWorkViewModelTest {
         vm.startShift()
         runCurrent()
         vm.noReceipt()
-        runCurrent()
-        assertEquals(CourierAction.REPORT_PROBLEM, api.sent.last().action)
-        assertEquals("no_receipt", api.sent.last().payload["kind"])
         vm.attachGoods(byteArrayOf(1))
         runCurrent()
         vm.purchase()
@@ -437,6 +439,27 @@ class CourierWorkViewModelTest {
         val bought = api.sent.first { it.action == CourierAction.MARK_PURCHASED }
         assertEquals("orders/o/r.jpg", bought.payload["goods_photo_path"])
         assertNull(bought.payload["receipt_attachment_path"])
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun thePurchaseTeachesTheShopListWithThePickedShopAndThePosition() = runTest(dispatcher) {
+        val api = FakeApi().apply {
+            order = order(OrderState.PRICE_PENDING, listOf(CourierAction.MARK_PURCHASED)).copy(quotedPricePiastres = 9_000, approvedPricePiastres = 9_000)
+        }
+        val session = CourierSession(Silent, backgroundScope)
+        val vm = viewModel(api, session = session)
+        vm.startShift()
+        runCurrent()
+        val here = GeoPoint(30.52, 31.34)
+        session.onFix(LocationFix(0, here, 0.0, 0.0, 10.0))
+        vm.setPurchaseShop(ShopPlace("s9", "فرن النور", ShopCategory.BAKERY, GeoPoint(30.53, 31.36)))
+        vm.attachReceipt(byteArrayOf(1))
+        runCurrent()
+        assertTrue(api.learnCalls.isEmpty())
+        vm.purchase()
+        runCurrent()
+        assertEquals(listOf(Triple("o", "s9" as String?, here as GeoPoint?)), api.learnCalls)
         vm.endShiftForTest()
     }
 

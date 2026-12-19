@@ -120,8 +120,10 @@ fun CourierWorkScreen(
     town: BundledTown,
     offShift: @Composable (starting: Boolean, notice: String?, onStart: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    /** The office's number for «كلّم المكتب»; without it that row is not shown. */
+    adminPhone: String? = null,
 ) {
-    WorkStages(viewModel, town, offShift, modifier)
+    androidx.compose.runtime.CompositionLocalProvider(LocalOfficePhone provides adminPhone) { WorkStages(viewModel, town, offShift, modifier) }
 }
 
 @Composable

@@ -177,6 +177,7 @@ fun CourierHome(container: CourierAppDependencies, homeViewModel: CourierHomeVie
     CourierWorkScreen(
         viewModel = work,
         town = container.town,
+        adminPhone = BuildConfig.ADMIN_PHONE.ifBlank { null },
         offShift = { starting, notice, onStart ->
             CourierOffShiftScreen(
                 viewModel = homeViewModel,

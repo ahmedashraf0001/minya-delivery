@@ -56,6 +56,37 @@ data class MinyaTypography(
         lineHeight = 26.sp,
         platformStyle = arabicPlatformStyle,
     ),
+    /** The courier card (v9): headline 17 on 1.5, body 15 on 1.7, weights 400 and 600 only. */
+    val cardHeadline: TextStyle = TextStyle(
+        fontFamily = AlexandriaFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 17.sp,
+        lineHeight = 25.5.sp,
+        platformStyle = arabicPlatformStyle,
+    ),
+    val cardBody: TextStyle = TextStyle(
+        fontFamily = AlexandriaFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 25.5.sp,
+        platformStyle = arabicPlatformStyle,
+    ),
+    val cardBodyStrong: TextStyle = TextStyle(
+        fontFamily = AlexandriaFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 25.5.sp,
+        platformStyle = arabicPlatformStyle,
+    ),
+    /** The big figure of a card: arrival time, price, amount to collect. */
+    val cardFigure: TextStyle = TextStyle(
+        fontFamily = AlexandriaFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 32.sp,
+        lineHeight = 48.sp,
+        fontFeatureSettings = "tnum",
+        platformStyle = arabicPlatformStyle,
+    ),
     val bodyBold: TextStyle = TextStyle(
         fontFamily = AlexandriaFontFamily,
         fontWeight = FontWeight.SemiBold,

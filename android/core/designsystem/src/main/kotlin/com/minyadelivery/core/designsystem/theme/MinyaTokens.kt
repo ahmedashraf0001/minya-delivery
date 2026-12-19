@@ -144,6 +144,10 @@ object MinyaSpacing {
     val s24 = 24.dp
     val s32 = 32.dp
 
+    /** Inside one group of a card, and between groups (courier card, 2026-12-19). */
+    val inGroup = 8.dp
+    val betweenGroups = 24.dp
+
     val screenMargin = 16.dp
     val minTouchTarget = 48.dp
     val primaryButtonHeight = 56.dp

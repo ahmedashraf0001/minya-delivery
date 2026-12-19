@@ -93,7 +93,7 @@ internal fun SwipeToConfirm(
         val sign = if (rtl) -1 else 1
         Text(
             text,
-            style = CourierText.headline,
+            style = MinyaTheme.typography.cardHeadline,
             color = colors.surface,
             textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.Center).padding(horizontal = THUMB + 12.dp),
@@ -121,7 +121,7 @@ internal fun SwipeToConfirm(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (rtl) "←" else "→", style = CourierText.headline, color = colors.ink)
+            Text(if (rtl) "←" else "→", style = MinyaTheme.typography.cardHeadline, color = colors.ink)
         }
     }
 }
@@ -145,7 +145,7 @@ internal fun TrackerBar(current: TrackerStop, queuedCount: Int, modifier: Modifi
             Column(
                 Modifier.weight(1f).semantics { contentDescription = said + if (isNow) " ✓" else "" },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup / 2),
+                verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup / 2),
             ) {
                 Canvas(Modifier.fillMaxWidth().height(16.dp)) {
                     val y = size.height / 2
@@ -167,7 +167,7 @@ internal fun TrackerBar(current: TrackerStop, queuedCount: Int, modifier: Modifi
                 }
                 Text(
                     said,
-                    style = CourierText.body.copy(fontSize = MinyaTheme.typography.secondary.fontSize),
+                    style = MinyaTheme.typography.cardBody.copy(fontSize = MinyaTheme.typography.secondary.fontSize),
                     color = if (isNow) colors.ink else colors.ink2,
                     maxLines = 1,
                 )
@@ -187,7 +187,7 @@ internal fun OfflineStrip(pendingSteps: Int, modifier: Modifier = Modifier) {
     }
     Text(
         text,
-        style = CourierText.bodyStrong,
+        style = MinyaTheme.typography.cardBodyStrong,
         color = colors.ink,
         textAlign = TextAlign.Center,
         modifier = modifier
@@ -216,17 +216,17 @@ internal fun UndoBar(undo: UndoState, onUndo: () -> Unit, modifier: Modifier = M
         horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.s12),
     ) {
         Box(Modifier.size(28.dp).clip(CircleShape).background(colors.teal), contentAlignment = Alignment.Center) {
-            Text(undo.secondsLeft.toString(), style = CourierText.bodyStrong, color = colors.onTeal)
+            Text(undo.secondsLeft.toString(), style = MinyaTheme.typography.cardBodyStrong, color = colors.onTeal)
         }
         Text(
             stringResource(R.string.courier_undo_done, stringResource(undoLabel(undo.action))),
-            style = CourierText.bodyStrong,
+            style = MinyaTheme.typography.cardBodyStrong,
             color = colors.tealDark,
             modifier = Modifier.weight(1f),
         )
         Text(
             stringResource(R.string.courier_undo_back),
-            style = CourierText.bodyStrong,
+            style = MinyaTheme.typography.cardBodyStrong,
             color = colors.ink,
             modifier = Modifier
                 .clip(RoundedCornerShape(MinyaRadii.control))
@@ -251,9 +251,9 @@ internal fun NumberPad(onDigit: (Int) -> Unit, onBackspace: () -> Unit, modifier
     val colors = MinyaTheme.colors
     val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
     val erase = stringResource(R.string.courier_pad_erase)
-    Column(modifier.fillMaxWidth().testTag("courier_pad"), verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+    Column(modifier.fillMaxWidth().testTag("courier_pad"), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
         keys.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
                 row.forEach { key ->
                     Box(
                         Modifier
@@ -268,7 +268,7 @@ internal fun NumberPad(onDigit: (Int) -> Unit, onBackspace: () -> Unit, modifier
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(key, style = CourierText.figure.copy(fontSize = MinyaTheme.typography.screenQuestion.fontSize), color = colors.ink)
+                        Text(key, style = MinyaTheme.typography.cardFigure.copy(fontSize = MinyaTheme.typography.screenQuestion.fontSize), color = colors.ink)
                     }
                 }
             }

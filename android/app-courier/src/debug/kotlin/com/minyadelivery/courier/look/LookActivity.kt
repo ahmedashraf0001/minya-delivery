@@ -67,7 +67,7 @@ class LookActivity : ComponentActivity() {
                 val vm = remember {
                     CourierWorkViewModel(server, session, town::streets, steadyClockMs = SystemClock::elapsedRealtime, pollMs = 3_000)
                 }
-                CourierWorkScreen(vm, town, offShift = { starting, _, onStart ->
+                CourierWorkScreen(vm, town, adminPhone = "+201000000000", offShift = { starting, _, onStart ->
                     Box(Modifier.fillMaxSize()) { PrimaryButton("ابدأ الوردية", onStart, loading = starting) }
                 })
                 LaunchedEffect(vm) { vm.startShift() }

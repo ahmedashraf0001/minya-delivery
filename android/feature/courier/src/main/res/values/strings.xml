@@ -81,6 +81,7 @@
     <string name="courier_problem_absent">الزبون مش موجود</string>
     <string name="courier_problem_address">الزبون غيّر العنوان</string>
     <string name="courier_problem_refused">الزبون رافض الطلب</string>
+    <string name="courier_call_office">كلّم المكتب</string>
     <string name="courier_problem_other">حاجة تانية</string>
     <string name="courier_problem_note">اكتب باختصار</string>
     <string name="courier_problem_note_hint">إيه اللي حصل؟</string>

@@ -4,6 +4,7 @@ import com.minyadelivery.core.domain.CourierAction
 import com.minyadelivery.core.domain.CourierOrder
 import com.minyadelivery.core.domain.GeoPoint
 import com.minyadelivery.core.domain.OrderState
+import com.minyadelivery.core.domain.ShopPlace
 import com.minyadelivery.core.domain.tracking.distanceM
 
 /** What the one main button of the order screen does now. Built only from the server's allowed actions. */
@@ -50,6 +51,16 @@ fun nextStopOf(order: CourierOrder): GeoPoint? = when (order.state) {
 /** The customer's details only while the server shows them (accepted through arrived). */
 val CourierOrder.showsCustomer: Boolean get() = !customerPhone.isNullOrBlank()
 
+
+/** A listed shop this close to the courier at the purchase is taken as where they bought. */
+const val NEAR_SHOP_M = 80.0
+
+/** Where the courier bought, for the shop list to learn: the shop they picked, else the listed one next to them. */
+fun boughtAtShop(picked: ShopPlace?, here: GeoPoint?, shops: List<ShopPlace>): ShopPlace? {
+    if (picked != null) return picked
+    if (here == null) return null
+    return shops.map { it to distanceM(here, it.point) }.filter { it.second <= NEAR_SHOP_M }.minByOrNull { it.second }?.first
+}
 
 /** The five stops of the tracker, in order: المحل، السعر، الشراء، الزبون، التحصيل. */
 enum class TrackerStop { SHOP, PRICE, PURCHASE, CUSTOMER, COLLECT }

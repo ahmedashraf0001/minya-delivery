@@ -164,6 +164,9 @@ class CourierWorkViewModel(
     private var priceWaitFor: Pair<String, Long>? = null
     private var absentSince: Long? = null
     private var ownApproval = false
+
+    /** The shop the courier picked for this order, to teach the shop list after the purchase. */
+    private var purchaseShop: ShopPlace? = null
     private var skewMs = 0L
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var working: Job? = null
@@ -308,6 +311,7 @@ class CourierWorkViewModel(
     /** Buying from another listed shop: the way to it is drawn at once. Allowed until the purchase. */
     fun setPurchaseShop(shop: ShopPlace) {
         val order = _uiState.value.order ?: return
+        purchaseShop = shop
         enqueue(CourierAction.SET_PURCHASE_SHOP, order, mapOf("shop_id" to shop.id), 0L, tag = shop.id) {
             it.copy(purchasePoint = shop.point, purchasePlaceText = shop.name)
         }
@@ -345,7 +349,7 @@ class CourierWorkViewModel(
         val order = _uiState.value.order ?: return
         if (piastres <= 0) return
         val photo = _uiState.value.pricePhotoPath
-        val payload = mapOf<String, Any>("quoted_price_piastres" to piastres) + if (photo != null) mapOf("price_photo_path" to photo) else emptyMap()
+        val payload = mapOf<String, Any>("quoted_price_piastres" to piastres) + if (photo != null) mapOf("price_attachment_path" to photo) else emptyMap()
         enqueue(CourierAction.ENTER_PRICE, order, payload, 0L)
     }
 
@@ -355,11 +359,8 @@ class CourierWorkViewModel(
     /** A resized JPEG of the price tag; it goes with the price. */
     fun attachPrice(jpeg: ByteArray) = attachPhoto(jpeg) { path -> copy(pricePhotoPath = path ?: pricePhotoPath) }
 
-    /** The shop gave no receipt: the goods' photo is asked for instead, and the office hears of it. */
-    fun noReceipt() {
-        _uiState.update { it.copy(noReceipt = true) }
-        reportProblem("no_receipt")
-    }
+    /** The shop gave no receipt: the goods' photo is asked for instead (the server flags it with the purchase). */
+    fun noReceipt() = _uiState.update { it.copy(noReceipt = true) }
 
     /** The courier saw why a step they gave offline was refused. */
     fun dismissRefusal() = _uiState.update { it.copy(refusal = null) }
@@ -570,7 +571,10 @@ class CourierWorkViewModel(
                 queued = queue.all.any { c -> c.offline },
             )
         }
-        if (newOrder?.id != previous?.id) absentSince = null
+        if (newOrder?.id != previous?.id) {
+            absentSince = null
+            purchaseShop = null
+        }
         loadExtras()
         autoStartDelivery()
         if (newOrder?.id != previous?.id || newOrder?.state != previous?.state) {
@@ -705,6 +709,7 @@ class CourierWorkViewModel(
                 error == null -> {
                     queue.done(next, result.getOrThrow().version)
                     sentAny = true
+                    if (next.action == CourierAction.MARK_PURCHASED) learnShop(next.orderId)
                     _uiState.update { it.copy(sending = null, offline = false) }
                     publish()
                 }
@@ -732,6 +737,16 @@ class CourierWorkViewModel(
             }
         }
         if (sentAny) refresh()
+    }
+
+    /**
+     * «اشتريت منين؟»: the purchase teaches the shop list. The shop is the one the courier picked, else the listed
+     * shop right next to them. Never needed to go on: a failure is not shown.
+     */
+    private fun learnShop(orderId: String) {
+        val here = session.position.value?.point
+        val shop = boughtAtShop(purchaseShop, here, _uiState.value.shops) ?: return
+        viewModelScope.launch { api.recordPurchaseShop(orderId, shop.id, null, here) }
     }
 
     /** A bought order always rides on: the way to the customer starts without another press. */

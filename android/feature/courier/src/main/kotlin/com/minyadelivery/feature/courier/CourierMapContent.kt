@@ -215,11 +215,11 @@ internal fun MapContent(
                 .padding(horizontal = MinyaSpacing.s20, vertical = MinyaSpacing.s20)
                 .animateContentSize(tween(CARD_MS))
                 .testTag(if (offer != null) "courier_offer_sheet" else if (order == null) "courier_waiting" else "courier_order"),
-            verticalArrangement = Arrangement.spacedBy(CourierSpace.betweenGroups),
+            verticalArrangement = Arrangement.spacedBy(MinyaSpacing.betweenGroups),
         ) {
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(CourierSpace.betweenGroups),
+                verticalArrangement = Arrangement.spacedBy(MinyaSpacing.betweenGroups),
             ) {
                 val pickedShop = pickedShopId?.let { id -> state.shops.firstOrNull { it.id == id } }
                 when {
@@ -240,7 +240,7 @@ internal fun MapContent(
                         onAddShop = { addingShop = true },
                         onClose = { overlay = Overlay.NONE; pickedShopId = null },
                     )
-                    offer != null -> Column(Modifier.fillMaxWidth().testTag("courier_offer"), verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
+                    offer != null -> Column(Modifier.fillMaxWidth().testTag("courier_offer"), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
                         OfferCountdown(state.secondsLeft)
                         OfferBody(offer, state) { mapState.overview() }
                         NoticeLine(notice)
@@ -266,7 +266,7 @@ internal fun MapContent(
                 state.shopNotice?.let { shopNotice ->
                     Text(
                         shopNoticeText(shopNotice),
-                        style = CourierText.bodyStrong,
+                        style = MinyaTheme.typography.cardBodyStrong,
                         color = if (shopNotice == ShopNotice.ADDED) MinyaTheme.colors.tealDark else MinyaTheme.colors.red,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -281,6 +281,7 @@ internal fun MapContent(
     if (problems && order != null) {
         ProblemSheet(
             rows = problemsFor(trackerStopOf(order), order.waitsForPriceApproval),
+            officePhone = LocalOfficePhone.current?.takeIf { it.isNotBlank() },
             onPick = { problem, note ->
                 problems = false
                 when (problem) {
@@ -322,6 +323,9 @@ internal fun MapContent(
     }
 }
 
+/** The office's number for the problem sheet; without it the row is not shown. */
+internal val LocalOfficePhone = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
 private const val CARD_MS = 280
 private const val MAX_FRACTION = 0.85f
 private const val OFFER_FRACTION = 0.5f
@@ -332,9 +336,9 @@ private const val NEAR_FRACTION = 0.5f
 @Composable
 private fun MovePinPanel(onMove: () -> Unit, onCancel: () -> Unit) {
     val colors = MinyaTheme.colors
-    Column(Modifier.fillMaxWidth().testTag("courier_move_pin"), verticalArrangement = Arrangement.spacedBy(CourierSpace.inGroup)) {
-        Text(stringResource(R.string.courier_move_title), style = CourierText.headline, color = colors.ink)
-        Text(stringResource(R.string.courier_move_body), style = CourierText.body, color = colors.ink2)
+    Column(Modifier.fillMaxWidth().testTag("courier_move_pin"), verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
+        Text(stringResource(R.string.courier_move_title), style = MinyaTheme.typography.cardHeadline, color = colors.ink)
+        Text(stringResource(R.string.courier_move_body), style = MinyaTheme.typography.cardBody, color = colors.ink2)
         PrimaryButton(stringResource(R.string.courier_move_here), onMove, Modifier.fillMaxWidth().testTag("courier_move_here"))
         TextLinkButton(stringResource(R.string.courier_back), onCancel, Modifier.fillMaxWidth())
     }
@@ -346,7 +350,7 @@ private fun DistanceChip(text: String, modifier: Modifier) {
     val colors = MinyaTheme.colors
     Text(
         text,
-        style = CourierText.bodyStrong,
+        style = MinyaTheme.typography.cardBodyStrong,
         color = colors.ink,
         modifier = modifier
             .clip(RoundedCornerShape(MinyaRadii.control))
