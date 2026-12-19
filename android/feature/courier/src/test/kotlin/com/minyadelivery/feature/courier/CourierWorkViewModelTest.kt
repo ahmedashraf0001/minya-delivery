@@ -395,11 +395,11 @@ class CourierWorkViewModelTest {
         api.failNext = ApiError.VersionConflict()
         advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
         runCurrent()
-        assertEquals(CourierAction.ARRIVE_AT_SOURCE, vm.uiState.value.refusal)
+        assertEquals(listOf(CourierAction.ARRIVE_AT_SOURCE), vm.uiState.value.refusals)
         assertEquals(0, vm.uiState.value.pendingSteps)
         assertEquals(OrderState.ACCEPTED, vm.uiState.value.order?.state)
         vm.dismissRefusal()
-        assertNull(vm.uiState.value.refusal)
+        assertTrue(vm.uiState.value.refusals.isEmpty())
         vm.endShiftForTest()
     }
 
@@ -460,6 +460,28 @@ class CourierWorkViewModelTest {
         vm.purchase()
         runCurrent()
         assertEquals(listOf(Triple("o", "s9" as String?, here as GeoPoint?)), api.learnCalls)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun anOfflinePriceShowsTheWaitAndACorrectedPriceReplacesIt() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.AT_SOURCE, listOf(CourierAction.ENTER_PRICE)) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        api.failNext = ApiError.Offline
+        vm.enterPrice(8_000)
+        runCurrent()
+        // The pad is gone: the card already waits for the customer, with the price shown.
+        assertEquals(OrderState.PRICE_PENDING, vm.uiState.value.order?.state)
+        assertEquals(8_000L, vm.uiState.value.order?.quotedPricePiastres)
+        assertEquals(CourierStep.WaitForCustomer, stepOf(vm.uiState.value.order!!))
+
+        vm.enterPrice(9_000)
+        assertEquals(1, vm.uiState.value.pendingSteps)
+        assertEquals(9_000L, vm.uiState.value.order?.quotedPricePiastres)
+        runCurrent()
+        assertEquals(9_000L, api.sent.last().payload["quoted_price_piastres"])
         vm.endShiftForTest()
     }
 

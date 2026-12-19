@@ -48,7 +48,9 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the card's links open: the sheets and pickers that live in the screen. */
 internal class CardActions(
@@ -102,10 +104,10 @@ internal fun OrderCard(
 @Composable
 internal fun CardTop(state: CourierWorkUiState, viewModel: CourierWorkViewModel) {
     val notice = state.notice?.takeIf { it != CourierNotice.OFFLINE }?.let { noticeText(it) }
-    val showsSomething = state.offline || state.pendingSteps > 0 || state.undo != null || notice != null || state.refusal != null
+    val showsSomething = state.offline || state.pendingSteps > 0 || state.undo != null || notice != null || state.refusals.isNotEmpty()
     if (!showsSomething) return
     Column(verticalArrangement = Arrangement.spacedBy(MinyaSpacing.inGroup)) {
-        state.refusal?.let { RefusalCard(it, viewModel::dismissRefusal) }
+        state.refusals.forEach { RefusalCard(it, viewModel::dismissRefusal) }
         if (state.offline || state.queued) OfflineStrip(state.pendingSteps)
         state.undo?.let { UndoBar(it, viewModel::undo) }
         NoticeLine(notice)
@@ -470,10 +472,10 @@ internal fun rememberPhotoTaker(onJpeg: (ByteArray) -> Unit): () -> Unit {
         scope.launch {
             PhotoProcessor.processUri(appContext, uri).onSuccess { attachment ->
                 val file = File(attachment.localFilePath)
-                onJpeg(file.readBytes())
-                file.delete()
+                val bytes = withContext(Dispatchers.IO) { file.readBytes().also { file.delete() } }
+                onJpeg(bytes)
             }
-            temp?.delete()
+            withContext(Dispatchers.IO) { temp?.delete() }
         }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
@@ -485,15 +487,21 @@ internal fun rememberPhotoTaker(onJpeg: (ByteArray) -> Unit): () -> Unit {
         if (uri != null) read(uri, null)
     }
     return {
-        val file = runCatching { PhotoProcessor.createTempCameraFile(context) }.getOrNull()
-        val uri = file?.let {
-            runCatching { androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }.getOrNull()
-        }
-        if (file != null && uri != null) {
-            pendingCamera = file.path
-            camera.launch(uri)
-        } else {
-            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        scope.launch {
+            // Making the file and its link touches the disk: not on the main thread.
+            val made = withContext(Dispatchers.IO) {
+                val file = runCatching { PhotoProcessor.createTempCameraFile(context) }.getOrNull()
+                val uri = file?.let {
+                    runCatching { androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }.getOrNull()
+                }
+                if (file != null && uri != null) file to uri else null
+            }
+            if (made != null) {
+                pendingCamera = made.first.path
+                camera.launch(made.second)
+            } else {
+                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
         }
     }
 }

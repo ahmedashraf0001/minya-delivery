@@ -77,7 +77,7 @@ data class CourierWorkUiState(
     /** The step just confirmed that can still be taken back. */
     val undo: UndoState? = null,
     /** The server refused a command the courier gave while offline (or one that others were built on). */
-    val refusal: CourierAction? = null,
+    val refusals: List<CourierAction> = emptyList(),
     val notice: CourierNotice? = null,
     val delivered: Delivered? = null,
     val receiptPath: String? = null,
@@ -349,8 +349,15 @@ class CourierWorkViewModel(
         val order = _uiState.value.order ?: return
         if (piastres <= 0) return
         val photo = _uiState.value.pricePhotoPath
+        // Offline the courier already sees the wait for the customer; a corrected price replaces one still waiting.
+        val waiting = { o: CourierOrder ->
+            o.copy(
+                state = OrderState.PRICE_PENDING, quotedPricePiastres = piastres, approvedPricePiastres = null,
+                allowedActions = listOf(CourierAction.ENTER_PRICE),
+            )
+        }
         val payload = mapOf<String, Any>("quoted_price_piastres" to piastres) + if (photo != null) mapOf("price_attachment_path" to photo) else emptyMap()
-        enqueue(CourierAction.ENTER_PRICE, order, payload, 0L)
+        enqueue(CourierAction.ENTER_PRICE, order, payload, 0L, projection = waiting, replace = true)
     }
 
     /** A resized JPEG of the receipt; it is uploaded at once and sent with the purchase. */
@@ -363,7 +370,7 @@ class CourierWorkViewModel(
     fun noReceipt() = _uiState.update { it.copy(noReceipt = true) }
 
     /** The courier saw why a step they gave offline was refused. */
-    fun dismissRefusal() = _uiState.update { it.copy(refusal = null) }
+    fun dismissRefusal() = _uiState.update { it.copy(refusals = emptyList()) }
 
     /** A resized JPEG of the goods, for a purchase with no receipt. */
     fun attachGoods(jpeg: ByteArray) = attachPhoto(jpeg) { path -> copy(goodsPath = path ?: goodsPath) }
@@ -399,10 +406,11 @@ class CourierWorkViewModel(
                 return
             }
         }
+        val group = Any()
         val readyAt = nowMs() + undoMs
-        if (enqueue(CourierAction.MARK_PURCHASED, order, payload, undoMs)) {
-            // The map turns to the customer by itself: the way starts in the same hold.
-            queue.add(command(CourierAction.START_DELIVERY, order, emptyMap(), readyAt, ""))
+        if (enqueue(CourierAction.MARK_PURCHASED, order, payload, undoMs, group = group, readyAt = readyAt)) {
+            // The map turns to the customer by itself: the way starts in the same hold, and an undo takes both back.
+            queue.add(command(CourierAction.START_DELIVERY, order, emptyMap(), readyAt, "", group = group))
             publish()
         }
     }
@@ -580,6 +588,8 @@ class CourierWorkViewModel(
         if (newOrder?.id != previous?.id || newOrder?.state != previous?.state) {
             noRoute = null
             geofence.reset()
+            // Speed from one leg or order says nothing about the next.
+            eta.reset()
             _uiState.update { it.copy(trip = null, eta = null, remainingM = null, nearStop = false) }
             session.position.value?.let { fix ->
                 replanIfNeeded(fix.point)
@@ -610,6 +620,7 @@ class CourierWorkViewModel(
         if (shown != null && (shown.state != before?.state || shown.purchasePoint != before.purchasePoint || shown.addressPoint != before.addressPoint)) {
             noRoute = null
             geofence.reset()
+            eta.reset()
             _uiState.update { it.copy(trip = null, eta = null, remainingM = null, nearStop = false) }
             session.position.value?.point?.let(::replanIfNeeded)
         }
@@ -664,6 +675,7 @@ class CourierWorkViewModel(
         readyAt: Long,
         tag: String,
         projection: ((CourierOrder) -> CourierOrder)? = null,
+        group: Any = Any(),
     ) = QueuedCommand(
         action = action,
         orderId = order.id,
@@ -671,6 +683,7 @@ class CourierWorkViewModel(
         payload = payload,
         readyAtMs = readyAt,
         tag = tag,
+        group = group,
         projection = { projection?.invoke(it) ?: afterAction(it, action) },
     )
 
@@ -681,9 +694,13 @@ class CourierWorkViewModel(
         payload: Map<String, Any>,
         holdMs: Long,
         tag: String = "",
+        group: Any = Any(),
+        readyAt: Long = nowMs() + holdMs,
+        replace: Boolean = false,
         projection: ((CourierOrder) -> CourierOrder)? = null,
     ): Boolean {
-        if (!queue.add(command(action, order, payload, nowMs() + holdMs, tag, projection))) return false
+        val made = command(action, order, payload, readyAt, tag, projection, group)
+        if (replace) queue.addOrReplace(made) else if (!queue.add(made)) return false
         publish()
         launchSend(holdMs)
         return true
@@ -728,8 +745,11 @@ class CourierWorkViewModel(
                         next.action == CourierAction.ACCEPT_OFFER -> CourierNotice.OFFER_TAKEN
                         else -> CourierNotice.FAILED
                     }
-                    val explain = next.action.takeIf { next.offline || dropped.size > 1 }
-                    _uiState.update { it.copy(sending = null, notice = notice, refusal = explain ?: it.refusal, delivered = null) }
+                    // A step given offline, or one others stood on, is explained: one card for each step lost.
+                    val explain = if (next.offline || dropped.size > 1) dropped.map { it.action } else emptyList()
+                    _uiState.update {
+                        it.copy(sending = null, notice = notice, refusals = (it.refusals + explain).distinct(), delivered = null)
+                    }
                     publish()
                     refresh()
                     return

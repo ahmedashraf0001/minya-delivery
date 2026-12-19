@@ -122,7 +122,10 @@ class LookActivity : ComponentActivity() {
     }
 }
 
-/** A server with one order that follows docs/ORDER_STATES.md for the courier's own actions. */
+/**
+ * A server with one order that follows docs/ORDER_STATES.md for the courier's own actions.
+ * Debug scene data: the Arabic text inside is made-up order content for the look scenes, not app strings.
+ */
 private class FakeServer(scene: String) : CourierApi {
     private val center = GeoPoint(30.5146, 31.3480)
     private val shop = center.movedBy(-400.0, 300.0)

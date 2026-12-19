@@ -100,13 +100,36 @@ class CommandQueueTest {
     }
 
     @Test
-    fun undoTakesBackTheStepsGivenTogether() {
+    fun undoTakesBackAGroupEvenWhenTheClockMovedBetweenItsCommands() {
         val q = CommandQueue()
-        val buy = cmd(CourierAction.MARK_PURCHASED, readyAt = 5_000)
-        val start = cmd(CourierAction.START_DELIVERY, readyAt = 5_000)
+        val group = Any()
+        val buy = QueuedCommand(CourierAction.MARK_PURCHASED, "o", 1, emptyMap(), readyAtMs = 5_000, group = group)
+        val start = QueuedCommand(CourierAction.START_DELIVERY, "o", 1, emptyMap(), readyAtMs = 5_007, group = group)
         q.add(buy)
         q.add(start)
         assertEquals(listOf(buy, start), q.undo(1_000))
         assertEquals(0, q.size)
+    }
+
+    @Test
+    fun aRefusalKeepsReportsAndMovedPinsButDropsTheStepsAfterIt() {
+        val q = CommandQueue()
+        val arrive = cmd(CourierAction.ARRIVE_AT_SOURCE)
+        val report = QueuedCommand(CourierAction.REPORT_PROBLEM, "o", 1, emptyMap(), 0, tag = "other")
+        val move = QueuedCommand(CourierAction.MOVE_DROP, "o", 1, emptyMap(), 0)
+        val buy = cmd(CourierAction.MARK_PURCHASED)
+        listOf(arrive, report, move, buy).forEach(q::add)
+        assertEquals(listOf(arrive, buy), q.refused(arrive))
+        assertEquals(listOf(report, move), q.all)
+    }
+
+    @Test
+    fun aCorrectedCommandTakesThePlaceOfTheWaitingOne() {
+        val q = CommandQueue()
+        val first = cmd(CourierAction.ENTER_PRICE)
+        val second = cmd(CourierAction.ENTER_PRICE)
+        q.add(first)
+        q.addOrReplace(second)
+        assertEquals(listOf(second), q.all)
     }
 }

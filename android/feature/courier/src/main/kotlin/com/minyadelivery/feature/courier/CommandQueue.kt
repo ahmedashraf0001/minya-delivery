@@ -16,6 +16,8 @@ class QueuedCommand(
     val readyAtMs: Long,
     /** Tells two commands of one action apart (two problems of different kinds, two different shops). */
     val tag: String = "",
+    /** Commands given by one swipe share a group: an undo takes back the whole group. */
+    val group: Any = Any(),
     /** How the order looks once this is done, before the server says so. Null result: the order is over. */
     val projection: (CourierOrder) -> CourierOrder? = { it },
 ) {
@@ -27,7 +29,7 @@ class QueuedCommand(
 
 /**
  * The courier's commands in the order they were given. They go one at a time, oldest first; a refusal drops that
- * command and everything after it for the same order (they were built on it). Pure: no clock, no network.
+ * command and the steps after it for the same order (they were built on it), but never a report or a moved pin. Pure: no clock, no network.
  */
 class CommandQueue {
     private val items = ArrayList<QueuedCommand>()
@@ -52,9 +54,21 @@ class CommandQueue {
         items.filter { it.orderId == command.orderId }.forEach { it.version = newVersion }
     }
 
-    /** The server refused [command]: it goes, with every later command of its order. Returns what was dropped. */
+    /** Puts [command] in, taking the place of a waiting one of the same action and kind (a corrected price). */
+    fun addOrReplace(command: QueuedCommand) {
+        items.removeAll { it.orderId == command.orderId && it.action == command.action && it.tag == command.tag }
+        items += command
+    }
+
+    /**
+     * The server refused [command]: it goes, with the later steps of its order that were built on it. A report to the
+     * office and a moved pin stand on their own and stay. Returns what was dropped.
+     */
     fun refused(command: QueuedCommand): List<QueuedCommand> {
-        val dropped = items.filter { it === command || (it.orderId == command.orderId && items.indexOf(it) > items.indexOf(command)) }
+        val at = items.indexOf(command)
+        val dropped = items.filterIndexed { i, it ->
+            it === command || (it.orderId == command.orderId && i > at && it.action !in INDEPENDENT)
+        }
         items.removeAll(dropped.toSet())
         return dropped
     }
@@ -62,7 +76,7 @@ class CommandQueue {
     /** The last step, if still held at [nowMs], is taken back with the commands given together with it. */
     fun undo(nowMs: Long): List<QueuedCommand> {
         val last = items.lastOrNull()?.takeIf { it.readyAtMs > nowMs } ?: return emptyList()
-        val together = items.filter { it.orderId == last.orderId && it.readyAtMs == last.readyAtMs }
+        val together = items.filter { it.group === last.group }
         items.removeAll(together.toSet())
         return together
     }
@@ -70,10 +84,11 @@ class CommandQueue {
     /** The command still in its undo hold, if any. */
     fun held(nowMs: Long): QueuedCommand? = items.lastOrNull()?.takeIf { it.readyAtMs > nowMs }
 
-    /** The earliest moment something becomes ready to send, null when empty. */
-    fun nextReadyAtMs(): Long? = items.firstOrNull()?.readyAtMs
-
     fun clear() = items.clear()
+
+    private companion object {
+        val INDEPENDENT = setOf(CourierAction.REPORT_PROBLEM, CourierAction.MOVE_DROP)
+    }
 
     /** [order] with every waiting command of it applied in order: what the courier should see. Null: it is over. */
     fun shown(order: CourierOrder): CourierOrder? {
