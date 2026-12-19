@@ -16,6 +16,18 @@ enum class CourierAction(val wireValue: String) {
     START_DELIVERY("start_delivery"),
     ARRIVE_AT_CUSTOMER("arrive_at_customer"),
     MARK_DELIVERED("mark_delivered"),
+
+    /** Something is wrong at this step; the office sees it, the order stays where it is. */
+    REPORT_PROBLEM("report_problem"),
+
+    /** The shop is closed or the goods are not there: the courier ends the order (reason in the payload). */
+    CLOSE_UNAVAILABLE("close_unavailable"),
+
+    /** The customer's door is somewhere else than the pin: the courier moves it. */
+    MOVE_DROP("move_drop"),
+
+    /** The courier chose another listed shop to buy from. */
+    SET_PURCHASE_SHOP("set_purchase_shop"),
     ;
 
     companion object {
@@ -106,7 +118,7 @@ interface CourierApi {
         idempotencyKey: String,
         action: CourierAction,
         expectedVersion: Int,
-        /** Values are Long (sent as JSON numbers) or String. */
+        /** Values are Long or Double (sent as JSON numbers) or String. */
         payload: Map<String, Any> = emptyMap(),
     ): Result<OrderCommandResult>
 

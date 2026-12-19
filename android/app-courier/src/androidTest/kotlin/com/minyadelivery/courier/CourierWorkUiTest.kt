@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.minyadelivery.core.designsystem.components.PrimaryButton
@@ -117,6 +116,8 @@ class CourierWorkUiTest {
                 CourierAction.DECLINE_OFFER -> { offered = false; null }
                 CourierAction.APPROVE_PRICE -> { approved = quoted; approvedBy = payload["by"]; OrderState.PRICE_PENDING }
                 CourierAction.REJECT_PRICE -> OrderState.CANCELLED
+                CourierAction.CLOSE_UNAVAILABLE -> null
+                CourierAction.REPORT_PROBLEM, CourierAction.MOVE_DROP, CourierAction.SET_PURCHASE_SHOP -> state
             }
             version += 1
             return Result.success(OrderCommandResult("o", state ?: OrderState.DELIVERED, version, 10_000, 2_000, quoted, null, false, null, null, "e$version"))
@@ -158,7 +159,7 @@ class CourierWorkUiTest {
                 vm = remember {
                     CourierWorkViewModel(
                         server, CourierSession(NoSocket, CoroutineScope(Dispatchers.Default)), town::streets,
-                        steadyClockMs = android.os.SystemClock::elapsedRealtime, pollMs = 500,
+                        steadyClockMs = android.os.SystemClock::elapsedRealtime, pollMs = 500, undoMs = 0,
                     )
                 }
                 CourierWorkScreen(vm, town, offShift = { _, _, onStart ->
@@ -172,20 +173,19 @@ class CourierWorkUiTest {
         press("offer_accept")
         waitForText("رايح المحل")
         press()
-        waitForText("في المحل")
-        composeRule.onNodeWithTag("courier_price_input").performTextInput("80")
+        waitFor("courier_pad")
+        press("pad_8")
+        press("pad_0")
         press()
         // Nothing is bought before the customer's yes, recorded here from WhatsApp.
         waitFor("courier_price_phone_yes")
         press("courier_price_phone_yes")
         press("courier_price_by_whatsapp")
-        waitForText("السعر متسجل")
 
-        // The purchase waits for the receipt.
+        // The purchase waits for the receipt's photo; the swipe then buys and the way to the customer starts by itself.
+        waitFor("courier_receipt")
         composeRule.runOnIdle { vm.attachReceipt(byteArrayOf(1, 2, 3)) }
-        waitFor("courier_receipt_ready")
-        press()
-        waitForText("اشتريت الطلب")
+        waitForText("الفاتورة اتصورت")
         press()
         waitForText("في الطريق للزبون")
         press()

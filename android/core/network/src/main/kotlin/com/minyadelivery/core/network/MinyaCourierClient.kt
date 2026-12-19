@@ -167,8 +167,9 @@ class MinyaCourierClient(
                             when (value) {
                                 is Long -> put(key, JsonPrimitive(value))
                                 is Int -> put(key, JsonPrimitive(value.toLong()))
+                                is Double -> put(key, JsonPrimitive(value))
                                 is String -> put(key, JsonPrimitive(value))
-                                else -> throw IllegalArgumentException("payload $key: Long or String only")
+                                else -> throw IllegalArgumentException("payload $key: Long, Double or String only")
                             }
                         }
                     },

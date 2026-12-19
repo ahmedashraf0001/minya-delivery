@@ -69,14 +69,14 @@ class CourierStepsTest {
 
     @Test
     fun nearTheStopNothingIsAsked() {
-        // About 110 m north.
-        assertNull(farFromStop(GeoPoint(30.7010, 31.2500), stop))
+        // About 55 m north.
+        assertNull(lockedDistance(GeoPoint(30.7005, 31.2500), stop))
     }
 
     @Test
     fun farFromTheStopTheDistanceIsGivenRoundedTo50() {
         // 0.009 degrees of latitude is about 1000 m.
-        val far = farFromStop(GeoPoint(30.7090, 31.2500), stop)
+        val far = lockedDistance(GeoPoint(30.7090, 31.2500), stop)
         assertNotNull(far)
         assertEquals(0, far!! % 50)
         assertEquals(1000.0, far.toDouble(), 60.0)
@@ -84,21 +84,65 @@ class CourierStepsTest {
 
     @Test
     fun withoutAPositionOrAStopNothingIsAsked() {
-        assertNull(farFromStop(null, stop))
-        assertNull(farFromStop(GeoPoint(30.7090, 31.2500), null))
-        assertNull(farFromStop(null, null))
+        assertNull(lockedDistance(null, stop))
+        assertNull(lockedDistance(GeoPoint(30.7090, 31.2500), null))
+        assertNull(lockedDistance(null, null))
     }
 
     @Test
-    fun boughtAtOffersTheShopsNextToTheCourierFirstThenTheSuggestedOnes() {
+    fun theTrackerFollowsTheFiveStops() {
+        assertEquals(TrackerStop.SHOP, trackerStopOf(order(OrderState.ACCEPTED, emptyList())))
+        assertEquals(TrackerStop.PRICE, trackerStopOf(order(OrderState.AT_SOURCE, emptyList())))
+        val waiting = order(OrderState.PRICE_PENDING, emptyList(), quoted = 9_000)
+        assertEquals(TrackerStop.PRICE, trackerStopOf(waiting))
+        assertEquals(TrackerStop.PURCHASE, trackerStopOf(waiting.copy(approvedPricePiastres = 9_000)))
+        assertEquals(TrackerStop.CUSTOMER, trackerStopOf(order(OrderState.PURCHASED, emptyList())))
+        assertEquals(TrackerStop.CUSTOMER, trackerStopOf(order(OrderState.ON_THE_WAY, emptyList())))
+        assertEquals(TrackerStop.COLLECT, trackerStopOf(order(OrderState.ARRIVED, emptyList())))
+    }
+
+    @Test
+    fun theCardHeightFollowsTheStep() {
+        assertEquals(0.30f, cardFraction(order(OrderState.ACCEPTED, listOf(CourierAction.ARRIVE_AT_SOURCE))), 0f)
+        assertEquals(0.70f, cardFraction(order(OrderState.AT_SOURCE, listOf(CourierAction.ENTER_PRICE))), 0f)
+        assertEquals(0.50f, cardFraction(order(OrderState.ARRIVED, listOf(CourierAction.MARK_DELIVERED))), 0f)
+    }
+
+    @Test
+    fun theLockShowsWhatIsLeftBeyondOneHundredMetres() {
+        // About 55 m: open. About 650 m: locked, said to the nearest 50.
+        assertNull(lockedDistance(GeoPoint(30.7005, 31.2500), stop))
+        assertEquals(650, lockedDistance(GeoPoint(30.7058, 31.2500), stop))
+    }
+
+    @Test
+    fun theWaitingStepsAreAppliedInOrderWhileOffline() {
+        val bought = afterAction(order(OrderState.ACCEPTED, emptyList()), CourierAction.ARRIVE_AT_SOURCE)!!
+        assertEquals(OrderState.AT_SOURCE, bought.state)
+        assertEquals(listOf(CourierAction.ENTER_PRICE), bought.allowedActions)
+        assertNull(afterAction(bought, CourierAction.MARK_DELIVERED))
+    }
+
+    @Test
+    fun theShopSearchMatchesNameOrKindAndNeverMoreThanTheLimit() {
+        val bakery = ShopPlace("a", "فرن الأمل", ShopCategory.BAKERY, GeoPoint(1.0, 1.0))
+        val pharmacy = ShopPlace("b", "صيدلية الشفاء", ShopCategory.PHARMACY, GeoPoint(1.0, 1.0))
+        val words = mapOf(ShopCategory.BAKERY to "فرن", ShopCategory.PHARMACY to "صيدلية")
+        assertEquals(listOf("a"), matchingShops(listOf(bakery, pharmacy), "الأمل", null, words).map { it.id })
+        assertEquals(listOf("b"), matchingShops(listOf(bakery, pharmacy), "", ShopCategory.PHARMACY, words).map { it.id })
+        assertEquals(listOf("b"), matchingShops(listOf(bakery, pharmacy), "صيدلية", null, words).map { it.id })
+        val many = List(50) { ShopPlace("s$it", "محل $it", ShopCategory.OTHER, GeoPoint(1.0, 1.0)) }
+        assertEquals(MAX_RESULTS, matchingShops(many, "", null, words).size)
+    }
+
+    @Test
+    fun theShopBoughtFromIsThePickedOneElseTheListedOneNextToTheCourier() {
         val here = GeoPoint(30.5086, 31.348)
         val next = ShopPlace("next", "فرن الأمل", ShopCategory.BAKERY, GeoPoint(30.5087, 31.3481))
         val far = ShopPlace("far", "فرن النور", ShopCategory.BAKERY, GeoPoint(30.52, 31.36))
-        val pharmacy = ShopPlace("ph", "صيدلية الشفاء", ShopCategory.PHARMACY, GeoPoint(30.5085, 31.3482))
-        assertEquals(
-            listOf("next", "ph", "far"),
-            boughtAtChoices(here, listOf(far, pharmacy, next), suggested = listOf(far, next)).map { it.id },
-        )
-        assertEquals(listOf("far"), boughtAtChoices(null, listOf(next), suggested = listOf(far)).map { it.id })
+        assertEquals("far", boughtAtShop(far, here, listOf(next))!!.id)
+        assertEquals("next", boughtAtShop(null, here, listOf(far, next))!!.id)
+        assertNull(boughtAtShop(null, here, listOf(far)))
+        assertNull(boughtAtShop(null, null, listOf(next)))
     }
 }

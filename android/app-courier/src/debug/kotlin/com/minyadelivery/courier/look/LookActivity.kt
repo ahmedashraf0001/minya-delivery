@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.minyadelivery.core.designsystem.components.PrimaryButton
 import com.minyadelivery.core.designsystem.theme.MinyaTheme
+import com.minyadelivery.core.domain.ApiError
 import com.minyadelivery.core.domain.CourierAction
 import com.minyadelivery.core.domain.CourierApi
 import com.minyadelivery.core.domain.CourierCurrent
@@ -28,6 +29,8 @@ import com.minyadelivery.core.domain.OrderFine
 import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.PaymentMethod
 import com.minyadelivery.core.domain.PaymentState
+import com.minyadelivery.core.domain.ShopCategory
+import com.minyadelivery.core.domain.ShopPlace
 import com.minyadelivery.core.domain.UploadSlot
 import com.minyadelivery.core.domain.tracking.TripLine
 import com.minyadelivery.core.domain.tracking.bearingDeg
@@ -46,8 +49,9 @@ import kotlinx.coroutines.launch
  * and a ride along real streets, so the app can be run on an emulator and looked at. Started by
  * android/scripts/look.sh with APP=courier:
  *   am start -n com.minyadelivery.courier/.look.LookActivity --es scene offer
- * Scenes: waiting, offer, to_shop, at_shop, price_pending, purchased, to_customer, arrived, fine (the customer refused the
- * price and owes a fine).
+ * Scenes: waiting, offer, to_shop (driving card), near_shop (the swipe «وصلت المحل»), at_shop (price pad), price_pending
+ * (waiting for the customer), approved (the customer says yes after a few seconds), purchased, to_customer, arrived
+ * (collect), offline (every call fails: the strip and queued steps), fine (the customer refused the price and owes a fine).
  */
 class LookActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -118,12 +122,17 @@ class LookActivity : ComponentActivity() {
     }
 }
 
-/** A server with one order that follows docs/ORDER_STATES.md for the courier's own actions. */
+/**
+ * A server with one order that follows docs/ORDER_STATES.md for the courier's own actions.
+ * Debug scene data: the Arabic text inside is made-up order content for the look scenes, not app strings.
+ */
 private class FakeServer(scene: String) : CourierApi {
     private val center = GeoPoint(30.5146, 31.3480)
     private val shop = center.movedBy(-400.0, 300.0)
     private val customer = center.movedBy(500.0, -350.0)
-    val courierStart: GeoPoint = shop.movedBy(-700.0, 200.0)
+    val courierStart: GeoPoint = if (scene == "near_shop") shop.movedBy(-40.0, 10.0) else shop.movedBy(-700.0, 200.0)
+    private val offline = scene == "offline"
+    private val approvesAtMs = if (scene == "approved") System.currentTimeMillis() + 7_000 else Long.MAX_VALUE
 
     @Volatile private var offered = scene == "offer"
     @Volatile private var offerEndsAt = System.currentTimeMillis() + 45_000
@@ -133,9 +142,10 @@ private class FakeServer(scene: String) : CourierApi {
     @Volatile private var fine: OrderFine? = null
     @Volatile private var state: OrderState? = when (scene) {
         "waiting", "offer" -> null
-        "to_shop" -> OrderState.ACCEPTED
+        "to_shop", "near_shop", "offline" -> OrderState.ACCEPTED
         "at_shop" -> OrderState.AT_SOURCE
         "price_pending" -> OrderState.PRICE_PENDING.also { quoted = 19_000 }
+        "approved" -> OrderState.PRICE_PENDING.also { quoted = 19_000 }
         "purchased" -> OrderState.PURCHASED.also { quoted = 11_000 }
         "to_customer" -> OrderState.ON_THE_WAY.also { quoted = 11_000 }
         "arrived" -> OrderState.ARRIVED.also { quoted = 11_000 }
@@ -176,6 +186,8 @@ private class FakeServer(scene: String) : CourierApi {
 
     override suspend fun current(): Result<CourierCurrent> {
         delay(150)
+        if (offline) return Result.failure(ApiError.Offline)
+        if (System.currentTimeMillis() >= approvesAtMs) approved = quoted
         val offer = if (offered && System.currentTimeMillis() < offerEndsAt) {
             CourierOffer(
                 orderId = "look", version = version, expiresAtMs = offerEndsAt, zoneName = "وسط البلد",
@@ -210,6 +222,7 @@ private class FakeServer(scene: String) : CourierApi {
         payload: Map<String, Any>,
     ): Result<OrderCommandResult> {
         delay(400)
+        if (offline) return Result.failure(ApiError.Offline)
         when (action) {
             CourierAction.ACCEPT_OFFER -> { offered = false; state = OrderState.ACCEPTED }
             CourierAction.DECLINE_OFFER -> offered = false
@@ -225,6 +238,8 @@ private class FakeServer(scene: String) : CourierApi {
             CourierAction.MARK_DELIVERED -> state = null
             CourierAction.APPROVE_PRICE -> approved = quoted
             CourierAction.REJECT_PRICE -> { state = OrderState.CANCELLED; fine = OrderFine(2_000, FineStatus.DUE) }
+            CourierAction.CLOSE_UNAVAILABLE -> state = null
+            CourierAction.REPORT_PROBLEM, CourierAction.MOVE_DROP, CourierAction.SET_PURCHASE_SHOP -> Unit
         }
         version += 1
         return Result.success(
@@ -234,6 +249,15 @@ private class FakeServer(scene: String) : CourierApi {
 
     override suspend fun createUploadSlot(orderId: String, contentType: String, sizeBytes: Long) =
         Result.success(UploadSlot(orderId, "orders/look/receipt.jpg", "https://upload.invalid", "2099-01-01T00:00:00Z"))
+
+    override suspend fun shops() = Result.success(
+        listOf(
+            ShopPlace("s1", "محل قطع غيار الترعة", ShopCategory.AUTO_PARTS, shop),
+            ShopPlace("s2", "فرن الأمل", ShopCategory.BAKERY, center.movedBy(-150.0, 120.0)),
+            ShopPlace("s3", "صيدلية الشفاء", ShopCategory.PHARMACY, center.movedBy(120.0, -60.0)),
+            ShopPlace("s4", "بقالة النور", ShopCategory.GROCERY, center.movedBy(250.0, 200.0)),
+        ),
+    )
 
     override suspend fun uploadPhotoBytes(uploadUrl: String, contentType: String, bytes: ByteArray) = Result.success(Unit)
 

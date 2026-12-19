@@ -63,7 +63,14 @@ data class LiveTripScene(
 )
 
 /** A shop on the map. [rank] is set for a suggested shop (1 is the best) and draws it large with its name. */
-data class MapShopDot(val id: String, val point: GeoPoint, val name: String, val rank: Int? = null)
+data class MapShopDot(
+    val id: String,
+    val point: GeoPoint,
+    val name: String,
+    val rank: Int? = null,
+    /** The shop's kind in words: the shop is then drawn as a labelled pin instead of a dot. */
+    val label: String? = null,
+)
 
 /** A request on the map: the customer's [photo] (or [initial]) and a short [caption] such as the fee. */
 data class MapPopup(
@@ -84,8 +91,19 @@ class LiveTripMapState {
     internal val wake = Channel<Unit>(Channel.CONFLATED)
     internal var overviewAsked by mutableIntStateOf(0)
 
+    /** Where the middle of the map is once it stops moving (to pick a place by moving the map under a fixed pin). */
+    var center: GeoPoint? by mutableStateOf(null)
+        internal set
+
     fun follow() {
         isFollowing = true
+        wake.trySend(Unit)
+    }
+
+    /** Frames the whole way to the next stop for a moment (a new leg), then follows the courier again. */
+    fun reframe() {
+        isFollowing = true
+        overviewAsked++
         wake.trySend(Unit)
     }
 
@@ -112,9 +130,12 @@ fun LiveTripMap(
     coveredBottom: Dp,
     modifier: Modifier = Modifier,
     onPopupTap: (String) -> Unit = {},
+    /** A tap on a shop's pin or dot gives its id. */
+    onShopTap: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val latestOnPopupTap by rememberUpdatedState(onPopupTap)
+    val latestOnShopTap by rememberUpdatedState(onShopTap)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val reducedMotion = remember(context) {
@@ -182,9 +203,18 @@ fun LiveTripMap(
             }
             ready.addOnMapClickListener { latLng ->
                 val at = ready.projection.toScreenLocation(latLng)
-                val hit = painter.popupAt(Offset(at.x, at.y)) ?: return@addOnMapClickListener false
-                latestOnPopupTap(hit)
+                val tap = Offset(at.x, at.y)
+                val popup = painter.popupAt(tap)
+                if (popup != null) {
+                    latestOnPopupTap(popup)
+                    return@addOnMapClickListener true
+                }
+                val shop = painter.shopAt(tap) ?: return@addOnMapClickListener false
+                latestOnShopTap(shop)
                 true
+            }
+            ready.addOnCameraIdleListener {
+                ready.pose()?.let { state.center = it.center }
             }
             map = ready
         }
@@ -260,11 +290,13 @@ private class TripDirector(val camera: FollowCamera) {
     private var shownStop: GeoPoint? = null
     private var tripSinceMs = 0L
     private var overviewSeen = 0
+    private var overviewUntilMs = 0L
 
     /** A new overview request rests the camera on everything the scene shows. */
     fun overview(asked: Int, scene: LiveTripScene, frame: MapFrame, nowMs: Long) {
         if (asked == overviewSeen) return
         overviewSeen = asked
+        overviewUntilMs = nowMs + OVERVIEW_HOLD_MS
         camera.rest(poseShowing(pointsToShow(scene, scene.motion.pose(nowMs)?.point), frame))
     }
 
@@ -278,7 +310,7 @@ private class TripDirector(val camera: FollowCamera) {
         val seenForMs = nowMs - (firstSeenMs ?: nowMs)
         when (camera.mode) {
             FollowCamera.Mode.RESTING ->
-                if (follow && courier != null && (reducedMotion || seenForMs >= WHOLE_TRIP_MS)) {
+                if (follow && courier != null && nowMs >= overviewUntilMs && (reducedMotion || seenForMs >= WHOLE_TRIP_MS)) {
                     camera.follow(nowMs, reducedMotion)
                 } else {
                     camera.rest(poseShowing(pointsToShow(scene, courier?.point), frame))
@@ -318,6 +350,9 @@ private class TripDirector(val camera: FollowCamera) {
 
     private companion object {
         const val WHOLE_TRIP_MS = 1_600L
+
+        /** A new leg shows the whole way for this long before the camera follows the courier. */
+        const val OVERVIEW_HOLD_MS = 1_600L
         const val REVEAL_MS = 1_100.0
     }
 }
