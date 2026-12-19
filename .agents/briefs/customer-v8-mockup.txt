@@ -1,0 +1,19 @@
+TASK customer-v8-mockup: a static mockup of the reworked customer app, for the owner to approve. Repo E:\minya-delivery. Make design/customer-v8/index.html: one static HTML file (inline CSS/JS), Arabic RTL, phone frames 360x780 in a grid, each labelled under it in small grey text.
+
+Look (locked): the CURRENT design language. Read docs/VISUAL_RULES.md fully. Copy tokens, font (Alexandria), components and illustrations from design/v7/index.html (approved) and the calmer card rules from design/courier-v9/index.html (approved 2026-12-19): weights 400/600 only, headline 17px, body 15px, line-height 1.7 body and 1.5 titles (the owner said the lines were far too tight), 8px inside a group and 24px between groups, one focal thing per frame, secondary actions as small teal text in one row, no stacked full-width buttons, no cards in cards, no emoji, no gradients, no template look. Wrap numbers mixed with Arabic in <bdi> so they never scramble.
+
+Owner decisions (locked):
+1. Five categories only, on home: أكل (restaurants, cafes), صيدلية (medicine, prescription photo, care), سوبر ماركت (grocery, home things, pet food), من أي محل (electric, car parts, pet supplies, tools, anything from a named shop), مشوار (deliver something A to B, or run an errand like papers).
+2. One shared form skeleton, same order of steps for every category, with one category-specific middle step:
+   step 1 «عايز إيه؟» (category middle step), step 2 «منين؟» (shop on the map or «أي محل قريب»; for مشوار: from where), step 3 «فين؟» (delivery address), step 4 review and send.
+   Middle steps: أكل = restaurant + items lines; صيدلية = prescription photo OR medicine lines + «لو مش موجود: بديل / كلّمني / سيبه»; سوبر ماركت = list lines + what to do when missing; من أي محل = what + shop type chips (كهربا، قطع غيار، حيوانات، أدوات، تاني); with قطع غيار: photo of the part + car type; مشوار = what to carry or do + from/to.
+3. Redesign request, waiting and tracking the way the courier steps were redesigned: a step tracker for the customer too (اتبعت، المندوب جاي، في المحل، السعر، في الطريق، اتسلّم), one focal line per state.
+4. Price approval: a sheet «المندوب اشترى بـ 185 ج + 30 توصيل = 215 ج» with وافق / مش موافق (also how the push looks with two buttons).
+5. Live tracking: the courier moves on the map, with the time left updated live («يوصلك خلال 6 د · 11:26»), courier face and name, call.
+6. After delivery: «طلبك اتسلّم» with a quiet «لو مستلمتش بلّغنا» text button and the stars-only rating.
+7. Waiting with no courier yet: calm scene, «بندوّر على أقرب مندوب», cancel as small text.
+
+Frames: home with 5 categories; step 1 for each of the 5 categories (5 frames, plus parts with photo+car as a 6th); step 2 shop on map; step 3 address; step 4 review; waiting; courier coming (tracking with ETA); at shop; price approval sheet; price push notification; on the way (tracking); delivered + rating; not-received sheet. Also home, tracking and review in night theme.
+
+Screenshots: headless Chrome with playwright-core from E:/minya-delivery/dashboard/node_modules (channel 'chrome'), 1600 wide full page, to C:/Users/lyr1csan/AppData/Local/Temp/claude/s/962078575608/scratchpad/customer-v8-shots/ : all.png + one png per frame. Open every png yourself and fix clipped Arabic, overlaps, tight lines and crowding before you report.
+Rules: only touch design/customer-v8/. No commits. Never port 8787. Stop anything you start. Report 5 lines max.
