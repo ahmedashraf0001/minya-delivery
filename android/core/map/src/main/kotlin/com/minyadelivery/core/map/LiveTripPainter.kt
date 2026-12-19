@@ -108,6 +108,17 @@ internal class LiveTripPainter(
     @Volatile
     private var popupHits: List<Pair<String, Rect>> = emptyList()
 
+    /** Where each shop was drawn last frame, for taps. */
+    @Volatile
+    private var shopHits: List<Pair<String, Offset>> = emptyList()
+
+    /** The shop whose pin is within a finger's width of [at]. */
+    fun shopAt(at: Offset): String? =
+        shopHits.minByOrNull { (_, spot) -> (spot - at).getDistance() }?.takeIf { (_, spot) -> (spot - at).getDistance() <= shopTapRadius }?.first
+
+    @Volatile
+    private var shopTapRadius = 0f
+
     fun popupAt(at: Offset): String? = popupHits.firstOrNull { (_, box) -> box.inflate(6f).contains(at) }?.first
 
     fun draw(scope: DrawScope, picture: LivePicture, frame: MapFrame) = with(scope) {
@@ -140,12 +151,23 @@ internal class LiveTripPainter(
             taken += nameTag
         }
         val picks = picture.shops.filter { it.rank != null }.sortedBy { it.rank }
-        for (shop in picture.shops) if (shop.rank == null) drawShopDot(project.at(shop.point))
+        shopTapRadius = 24.dp.toPx()
+        shopHits = picture.shops.map { it.id to project.at(it.point) }
+        for (shop in picture.shops) if (shop.rank == null) {
+            if (shop.label == null) drawShopDot(project.at(shop.point)) else drawShopPin(project.at(shop.point))
+        }
         for (shop in picks) drawShopPick(project.at(shop.point), shop.rank ?: 0)
         for (place in picture.places) drawPin(place, project.at(place.point), picture)
         for (place in picture.places) {
             val text = measured(place.label?.takeIf { it.isNotBlank() } ?: continue)
             val box = freeSpot(project.at(place.point), text, taken, frame) ?: continue
+            taken += box
+            drawTag(box, text, TagLook.PLACE)
+        }
+        // Labelled pins: the shop's kind beside it, where there is room.
+        for (shop in picture.shops) {
+            val text = measured(shop.label?.takeIf { shop.rank == null } ?: continue)
+            val box = freeSpot(project.at(shop.point), text, taken, frame) ?: continue
             taken += box
             drawTag(box, text, TagLook.PLACE)
         }
@@ -170,6 +192,12 @@ internal class LiveTripPainter(
     private fun DrawScope.drawShopDot(at: Offset) {
         drawCircle(colors.surface, 5.5.dp.toPx(), at)
         drawCircle(colors.ink2.copy(alpha = 0.7f), 3.5.dp.toPx(), at)
+    }
+
+    /** A shop with its kind written beside it: a teal disc with a white ring. */
+    private fun DrawScope.drawShopPin(at: Offset) {
+        drawCircle(colors.surface, 9.dp.toPx(), at)
+        drawCircle(colors.teal, 6.5.dp.toPx(), at)
     }
 
     /** A suggested shop: a yellow diamond with its number. */

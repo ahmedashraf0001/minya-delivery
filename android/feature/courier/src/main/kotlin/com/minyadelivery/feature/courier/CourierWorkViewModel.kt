@@ -8,6 +8,8 @@ import com.minyadelivery.core.domain.CourierApi
 import com.minyadelivery.core.domain.CourierOffer
 import com.minyadelivery.core.domain.CourierOrder
 import com.minyadelivery.core.domain.GeoPoint
+import com.minyadelivery.core.domain.LocationFix
+import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.ShopCategory
 import com.minyadelivery.core.domain.ShopPlace
 import com.minyadelivery.core.domain.ShopSuggestions
@@ -15,9 +17,11 @@ import com.minyadelivery.core.domain.offerSecondsLeft
 import com.minyadelivery.core.domain.tracking.CourierMotion
 import com.minyadelivery.core.domain.tracking.CourierSample
 import com.minyadelivery.core.domain.tracking.CourierTrip
+import com.minyadelivery.core.domain.tracking.Eta
+import com.minyadelivery.core.domain.tracking.EtaEstimator
+import com.minyadelivery.core.domain.tracking.StopGeofence
 import com.minyadelivery.core.domain.tracking.StreetRouter
 import com.minyadelivery.core.domain.tracking.distanceM
-import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,14 +68,41 @@ data class CourierWorkUiState(
     val secondsLeft: Int = 0,
     /** Waiting for the server's answer to this action. */
     val sending: CourierAction? = null,
-    /** The last press could not reach the server; it is sent again by itself (shown as waiting to send). */
+    /** A command could not reach the server; it goes out by itself, in order, when the net is back. */
     val queued: Boolean = false,
+    /** Commands not yet sent: held for the undo, or waiting for the net. */
+    val pendingSteps: Int = 0,
+    /** The last call to the server failed for want of a network. */
+    val offline: Boolean = false,
+    /** The step just confirmed that can still be taken back. */
+    val undo: UndoState? = null,
+    /** The server refused a command the courier gave while offline (or one that others were built on). */
+    val refusal: CourierAction? = null,
     val notice: CourierNotice? = null,
     val delivered: Delivered? = null,
     val receiptPath: String? = null,
+    /** A photo of the goods, for a purchase without a receipt. */
+    val goodsPath: String? = null,
+    /** The shop has no receipt: a photo of the goods stands in for it. */
+    val noReceipt: Boolean = false,
+    /** A photo of the price tag, sent with the price. */
+    val pricePhotoPath: String? = null,
     val uploadingReceipt: Boolean = false,
     val trip: CourierTrip? = null,
-    val minutesLeft: Int? = null,
+    /** When the courier gets to the next stop, from the way left and the recent real speed. */
+    val eta: Eta? = null,
+    /** The way left to the next stop, metres. */
+    val remainingM: Int? = null,
+    /** How far beyond the arrival lock the shop is (rounded to 50 m); null when near, or when the position is unknown. */
+    val lockedBy: Int? = null,
+    /** A precise fix has stayed near the next stop long enough: the card rises and offers the swipe. */
+    val nearStop: Boolean = false,
+    /** Seconds the customer has not answered the price; null when nobody waits for one. */
+    val priceWaitSeconds: Int? = null,
+    /** Seconds the courier has waited for an absent customer; null when not waiting. */
+    val absentSeconds: Int? = null,
+    /** The customer agreed to this amount in the app: shown until the courier presses «تمام». */
+    val answerBanner: Long? = null,
     /** Changes with every new position, which wakes the map. */
     val revision: Int = 0,
     /** Every shop of the town, drawn as dots. */
@@ -84,21 +115,19 @@ data class CourierWorkUiState(
     val faces: Map<String, ByteArray> = emptyMap(),
     val addingShop: Boolean = false,
     val shopNotice: ShopNotice? = null,
-    /** Where the courier said they bought, for one order. */
-    val boughtAt: BoughtAt? = null,
     /** The customer owes a fine on the order that just ended; null once collected or put off. */
     val fineDue: FineDue? = null,
     val collectingFine: Boolean = false,
 )
+
+/** The step that was just confirmed and for how many more seconds it can be taken back. */
+data class UndoState(val action: CourierAction, val secondsLeft: Int)
 
 /** Where the customer gave their answer on the price when the courier records it for them. */
 enum class AnswerChannel(val wire: String) { PHONE("phone"), WHATSAPP("whatsapp") }
 
 /** A fine the customer owes on an order that ended; the courier collects it. */
 data class FineDue(val orderId: String, val amountPiastres: Long)
-
-/** [name] is null while it is being saved. */
-data class BoughtAt(val orderId: String, val name: String?)
 
 /**
  * The courier's work on shift: start and end, the offer with its countdown, and the order step by step.
@@ -116,24 +145,30 @@ class CourierWorkViewModel(
     private val pollMs: Long = POLL_MS,
     /** Called when the shift starts or ends, to run or stop the location service. */
     private val onShiftChanged: (Boolean) -> Unit = {},
+    /** How long a confirmed step is held before it is sent, so the courier can take it back. */
+    private val undoMs: Long = UNDO_MS,
 ) : ViewModel() {
-
-    private data class Press(val action: CourierAction, val orderId: String, val version: Int, val payload: Map<String, Any>) {
-        val key: String = UUID.randomUUID().toString()
-    }
 
     val motion = CourierMotion()
 
     private val _uiState = MutableStateFlow(CourierWorkUiState())
     val uiState: StateFlow<CourierWorkUiState> = _uiState.asStateFlow()
 
-    private var press: Press? = null
+    private val queue = CommandQueue()
+    private var serverOffer: CourierOffer? = null
+    private var serverOrder: CourierOrder? = null
+    private val eta = EtaEstimator()
+    private val geofence = StopGeofence()
+    private var geofenceFor: String? = null
+    private var priceWaitSince: Long? = null
+    private var priceWaitFor: Pair<String, Long>? = null
+    private var absentSince: Long? = null
+    private var ownApproval = false
     private var skewMs = 0L
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var working: Job? = null
     private var planning: Job? = null
     private var noRoute: Pair<GeoPoint, GeoPoint>? = null
-    private var speedKmh = COURIER_SPEED_KMH
     private var suggestedFor: String? = null
     private val faceTried = mutableSetOf<String>()
     private var deliveredCount = 0
@@ -166,8 +201,10 @@ class CourierWorkViewModel(
             session.position.collect { fix ->
                 if (fix == null) return@collect
                 motion.add(listOf(CourierSample(fix.atMs, fix.point, fix.bearingDeg, fix.speedMs)), steadyClockMs())
+                eta.addSpeed(fix.speedMs)
                 _uiState.update { it.copy(revision = it.revision + 1) }
                 replanIfNeeded(fix.point)
+                watchStop(fix)
             }
         }
     }
@@ -208,7 +245,7 @@ class CourierWorkViewModel(
             val noneOpen = error is ApiError.GuardFailed && error.reason.contains("no_open_shift")
             if (result.isSuccess || noneOpen) {
                 // A press still waiting to be sent belongs to this shift; it must not block the next one.
-                press = null
+                queue.clear()
                 working?.cancel()
                 session.stop()
                 session.busy = false
@@ -225,49 +262,127 @@ class CourierWorkViewModel(
 
     fun decline() = offerAction(CourierAction.DECLINE_OFFER)
 
-    /** The main button for a step that needs nothing typed. */
+    /** The main button for a step that needs nothing typed (held for the undo). */
     fun go(action: CourierAction) {
         val order = _uiState.value.order ?: return
-        send(Press(action, order.id, order.version, emptyMap()))
+        enqueue(action, order, positionPayload(), undoMs)
     }
 
     /**
-     * How far the phone is from the stop this arrival button is about, when that is more than [ARRIVAL_FAR_M];
-     * null when near, or when the position or the stop is not known. Only asks: the press is never blocked.
+     * «وصلت المحل» from far away: the courier says why ([farReason]) and the office hears of it with the position.
+     * The press is never blocked, because the map can be wrong.
      */
-    fun distanceIfFar(action: CourierAction): Int? {
-        val order = _uiState.value.order ?: return null
-        val stop = when (action) {
-            CourierAction.ARRIVE_AT_SOURCE -> order.purchasePoint
-            CourierAction.ARRIVE_AT_CUSTOMER -> order.addressPoint
-            else -> null
+    fun arriveAtSource(farReason: String?) {
+        val order = _uiState.value.order ?: return
+        val payload = positionPayload() + if (farReason != null) mapOf("far_reason" to farReason) else emptyMap()
+        enqueue(CourierAction.ARRIVE_AT_SOURCE, order, payload, undoMs)
+    }
+
+    /** Something is wrong at this step; the office sees it and the order stays where it is. */
+    fun reportProblem(kind: String, note: String? = null, photoPath: String? = null) {
+        val order = _uiState.value.order ?: return
+        val payload = buildMap<String, Any> {
+            put("kind", kind)
+            note?.trim()?.takeIf { it.isNotEmpty() }?.let { put("note", it) }
+            photoPath?.let { put("photo_path", it) }
         }
-        return farFromStop(session.position.value?.point, stop)
+        enqueue(CourierAction.REPORT_PROBLEM, order, payload, 0L, tag = kind)
+    }
+
+    /** The shop is closed or the goods are not there: the courier ends the order (the screen asks first). */
+    fun closeUnavailable(reason: String, note: String? = null) {
+        val order = _uiState.value.order ?: return
+        val payload = buildMap<String, Any> {
+            put("reason", reason)
+            note?.trim()?.takeIf { it.isNotEmpty() }?.let { put("note", it) }
+        }
+        enqueue(CourierAction.CLOSE_UNAVAILABLE, order, payload, 0L)
+    }
+
+    /** The customer is somewhere else: the drop pin moves and the way is worked out again at once. */
+    fun moveDrop(point: GeoPoint) {
+        val order = _uiState.value.order ?: return
+        enqueue(CourierAction.MOVE_DROP, order, mapOf("lat" to point.lat, "lng" to point.lng), 0L) { it.copy(addressPoint = point) }
+    }
+
+    /** Buying from another listed shop: the way to it is drawn at once. Allowed until the purchase. */
+    fun setPurchaseShop(shop: ShopPlace) {
+        val order = _uiState.value.order ?: return
+        enqueue(CourierAction.SET_PURCHASE_SHOP, order, mapOf("shop_id" to shop.id), 0L, tag = shop.id) {
+            it.copy(purchasePoint = shop.point, purchasePlaceText = shop.name)
+        }
+    }
+
+    /** Five minutes without an answer on the price: the courier gives the order up (the server checks the time). */
+    fun customerDidNotAnswer() {
+        val order = _uiState.value.order ?: return
+        enqueue(CourierAction.REJECT_PRICE, order, mapOf("by" to "no_answer"), 0L)
+    }
+
+    /** The customer's price answer came in the app and the courier saw it. */
+    fun ackAnswer() = _uiState.update { it.copy(answerBanner = null) }
+
+    /** The courier starts waiting for an absent customer. */
+    fun startAbsentWait() {
+        if (absentSince == null) absentSince = nowMs()
+        publishTimers()
+    }
+
+    fun stopAbsentWait() {
+        absentSince = null
+        publishTimers()
+    }
+
+    /** Takes back the step just confirmed, if its hold is not over. */
+    fun undo() {
+        val taken = queue.undo(nowMs())
+        if (taken.isEmpty()) return
+        if (taken.any { it.action == CourierAction.MARK_DELIVERED }) _uiState.update { it.copy(delivered = null) }
+        publish()
     }
 
     fun enterPrice(piastres: Long) {
         val order = _uiState.value.order ?: return
         if (piastres <= 0) return
-        send(Press(CourierAction.ENTER_PRICE, order.id, order.version, mapOf("quoted_price_piastres" to piastres)))
+        val photo = _uiState.value.pricePhotoPath
+        val payload = mapOf<String, Any>("quoted_price_piastres" to piastres) + if (photo != null) mapOf("price_photo_path" to photo) else emptyMap()
+        enqueue(CourierAction.ENTER_PRICE, order, payload, 0L)
     }
 
     /** A resized JPEG of the receipt; it is uploaded at once and sent with the purchase. */
-    fun attachReceipt(jpeg: ByteArray) {
+    fun attachReceipt(jpeg: ByteArray) = attachPhoto(jpeg) { path -> copy(receiptPath = path ?: receiptPath) }
+
+    /** A resized JPEG of the price tag; it goes with the price. */
+    fun attachPrice(jpeg: ByteArray) = attachPhoto(jpeg) { path -> copy(pricePhotoPath = path ?: pricePhotoPath) }
+
+    /** The shop gave no receipt: the goods' photo is asked for instead, and the office hears of it. */
+    fun noReceipt() {
+        _uiState.update { it.copy(noReceipt = true) }
+        reportProblem("no_receipt")
+    }
+
+    /** The courier saw why a step they gave offline was refused. */
+    fun dismissRefusal() = _uiState.update { it.copy(refusal = null) }
+
+    /** A resized JPEG of the goods, for a purchase with no receipt. */
+    fun attachGoods(jpeg: ByteArray) = attachPhoto(jpeg) { path -> copy(goodsPath = path ?: goodsPath) }
+
+    private fun attachPhoto(jpeg: ByteArray, store: CourierWorkUiState.(String?) -> CourierWorkUiState) {
         val order = _uiState.value.order ?: return
         _uiState.update { it.copy(uploadingReceipt = true, notice = null) }
         viewModelScope.launch {
             val path = api.createUploadSlot(order.id, JPEG, jpeg.size.toLong())
                 .mapCatching { slot -> api.uploadPhotoBytes(slot.uploadUrl, JPEG, jpeg).getOrThrow(); slot.path }
             _uiState.update {
-                it.copy(
+                it.store(path.getOrNull()).copy(
                     uploadingReceipt = false,
-                    receiptPath = path.getOrNull() ?: it.receiptPath,
                     notice = if (path.isFailure) CourierNotice.PHOTO_FAILED else null,
                 )
             }
         }
     }
 
+    /** The purchase: with the receipt's photo, or with the goods' photo when there is no receipt. Then the way to the customer starts. */
     fun purchase() {
         val state = _uiState.value
         val order = state.order ?: return
@@ -275,18 +390,27 @@ class CourierWorkViewModel(
             _uiState.update { it.copy(notice = CourierNotice.PRICE_NOT_APPROVED) }
             return
         }
-        val receipt = state.receiptPath
-        if (receipt == null) {
-            _uiState.update { it.copy(notice = CourierNotice.RECEIPT_REQUIRED) }
-            return
+        val payload = when {
+            !state.noReceipt && state.receiptPath != null -> mapOf("receipt_attachment_path" to state.receiptPath)
+            state.noReceipt && state.goodsPath != null -> mapOf("goods_photo_path" to state.goodsPath)
+            else -> {
+                _uiState.update { it.copy(notice = CourierNotice.RECEIPT_REQUIRED) }
+                return
+            }
         }
-        send(Press(CourierAction.MARK_PURCHASED, order.id, order.version, mapOf("receipt_attachment_path" to receipt)))
+        val readyAt = nowMs() + undoMs
+        if (enqueue(CourierAction.MARK_PURCHASED, order, payload, undoMs)) {
+            // The map turns to the customer by itself: the way starts in the same hold.
+            queue.add(command(CourierAction.START_DELIVERY, order, emptyMap(), readyAt, ""))
+            publish()
+        }
     }
 
     fun deliver() {
         val order = _uiState.value.order ?: return
         val collected = order.amountDuePiastres ?: return
-        send(Press(CourierAction.MARK_DELIVERED, order.id, order.version, mapOf("collected_piastres" to collected)))
+        if (!enqueue(CourierAction.MARK_DELIVERED, order, positionPayload() + mapOf("collected_piastres" to collected), undoMs)) return
+        _uiState.update { it.copy(delivered = Delivered(collected, ++deliveredCount)) }
     }
 
     /** The customer agreed to the price outside the app ([via]: on the phone or on WhatsApp); the courier records it. */
@@ -298,7 +422,8 @@ class CourierWorkViewModel(
     private fun priceAnswer(action: CourierAction, via: AnswerChannel) {
         val order = _uiState.value.order ?: return
         if (action !in order.allowedActions) return
-        send(Press(action, order.id, order.version, mapOf("by" to via.wire)))
+        ownApproval = action == CourierAction.APPROVE_PRICE
+        enqueue(action, order, mapOf("by" to via.wire), 0L)
     }
 
     /** The courier took the fine from the customer. */
@@ -356,48 +481,6 @@ class CourierWorkViewModel(
         }
     }
 
-    /** The shops to offer for «اشتريت منين؟». */
-    fun boughtAtShops(): List<ShopPlace> {
-        val state = _uiState.value
-        val order = state.order ?: return emptyList()
-        val suggested = state.suggestions?.takeIf { it.orderId == order.id }?.shops?.map { it.shop }.orEmpty()
-        return boughtAtChoices(session.position.value?.point, state.shops, suggested)
-    }
-
-    /**
-     * Where the courier bought: a listed shop by [shopId], or a new one by [name] where the courier stands.
-     * It teaches the shop list and never holds up the order: a failure only says so.
-     */
-    fun boughtAt(shopId: String?, name: String?) {
-        val state = _uiState.value
-        val order = state.order ?: return
-        if (state.boughtAt?.let { it.orderId == order.id && it.name == null } == true) return
-        val here = session.position.value?.point
-        if (shopId == null) {
-            if (name == null || name.trim().length < 2) return
-            if (here == null) {
-                _uiState.update { it.copy(shopNotice = ShopNotice.NO_POSITION) }
-                return
-            }
-        }
-        _uiState.update { it.copy(boughtAt = BoughtAt(order.id, null), shopNotice = null) }
-        viewModelScope.launch {
-            val result = api.recordPurchaseShop(order.id, shopId, name?.trim(), here)
-            _uiState.update { s ->
-                s.copy(
-                    boughtAt = result.getOrNull()?.let { BoughtAt(order.id, it) },
-                    shopNotice = if (result.isFailure) ShopNotice.FAILED else s.shopNotice,
-                )
-            }
-            if (result.isSuccess && shopId == null) loadShops()
-        }
-    }
-
-    /** The courier wants to pick the shop again. */
-    fun changeBoughtAt() {
-        _uiState.update { it.copy(boughtAt = null) }
-    }
-
     /** Asks again where to buy (after a shop was added, or when the first answer failed). */
     fun refreshSuggestions() {
         suggestedFor = null
@@ -412,7 +495,12 @@ class CourierWorkViewModel(
     private fun offerAction(action: CourierAction) {
         val offer = _uiState.value.offer ?: return
         if (action !in offer.allowedActions) return
-        send(Press(action, offer.orderId, offer.version, emptyMap()))
+        val hold = if (action == CourierAction.ACCEPT_OFFER) undoMs else 0L
+        val readyAt = nowMs() + hold
+        if (queue.add(QueuedCommand(action, offer.orderId, offer.version, emptyMap(), readyAt, tag = ""))) {
+            publish()
+            launchSend(hold)
+        }
     }
 
     private fun onShift() {
@@ -424,7 +512,7 @@ class CourierWorkViewModel(
             launch { countdown() }
             launch { loadShops() }
             while (isActive) {
-                retryPress()
+                drain()
                 refresh()
                 // The socket wakes us on news; without it the server is asked every 20 s.
                 withTimeoutOrNull(if (session.connected.value) pollMs * 3 else pollMs) { wake.receive() }
@@ -434,13 +522,16 @@ class CourierWorkViewModel(
 
     private suspend fun refresh() {
         val current = api.current().getOrElse { error ->
-            if (isNetwork(error)) _uiState.update { it.copy(notice = CourierNotice.OFFLINE) }
+            if (isNetwork(error)) _uiState.update { it.copy(notice = CourierNotice.OFFLINE, offline = true) }
             return
         }
         skewMs = current.serverSkewMs
         val before = _uiState.value
         // An order that ended stays only for its fine; it is not work any more.
-        val newOrder = current.order?.takeIf { !it.state.isTerminal }
+        val newServerOrder = current.order?.takeIf { !it.state.isTerminal }
+        serverOffer = current.offer
+        serverOrder = newServerOrder
+        val newOrder = newServerOrder?.let(queue::shown)
         // An order that was in hand is gone (cancelled at the shop, refused price): its fine may be due now.
         if (!finesRead || (before.order != null && newOrder == null)) {
             api.dueFines().onSuccess { due ->
@@ -453,24 +544,75 @@ class CourierWorkViewModel(
         // Something new arrived: old news and the delivery thanks make way for it.
         val somethingNew = (current.offer != null && current.offer?.orderId != before.offer?.orderId) ||
             (newOrder != null && newOrder.id != before.order?.id)
+        trackPriceWait(newOrder)
+        val previous = before.order
+        val answered = previous != null && previous.waitsForPriceApproval && newOrder != null && newOrder.id == previous.id &&
+            newOrder.state == OrderState.PRICE_PENDING && !newOrder.waitsForPriceApproval
+        val banner = if (answered && !ownApproval) newOrder?.approvedPricePiastres else null
+        if (answered) ownApproval = false
+        val sameStep = newOrder?.id == previous?.id && newOrder?.state == previous?.state
         _uiState.update {
             it.copy(
-                offer = current.offer,
+                offline = false,
+                offer = visibleOffer(),
                 order = newOrder,
                 delivered = if (current.offer != null || newOrder != null) null else it.delivered,
                 secondsLeft = current.offer?.let { offer -> offerSecondsLeft(offer.expiresAtMs, nowMs(), skewMs) } ?: 0,
                 notice = if (it.notice == CourierNotice.OFFLINE || somethingNew) null else it.notice,
-                // A receipt belongs to one order's purchase only.
-                receiptPath = if (newOrder?.id == before.order?.id && newOrder?.state == before.order?.state) it.receiptPath else null,
+                // A receipt or a goods photo belongs to one order's purchase only.
+                receiptPath = if (sameStep) it.receiptPath else null,
+                goodsPath = if (sameStep) it.goodsPath else null,
+                noReceipt = sameStep && it.noReceipt,
+                pricePhotoPath = if (sameStep) it.pricePhotoPath else null,
+                answerBanner = if (newOrder?.id != previous?.id) null else banner ?: it.answerBanner,
                 fineDue = if (it.collectingFine) it.fineDue else fineDue,
+                pendingSteps = queue.size,
+                queued = queue.all.any { c -> c.offline },
             )
         }
+        if (newOrder?.id != previous?.id) absentSince = null
         loadExtras()
-        if (newOrder?.id != before.order?.id || newOrder?.state != before.order?.state) {
+        autoStartDelivery()
+        if (newOrder?.id != previous?.id || newOrder?.state != previous?.state) {
             noRoute = null
-            _uiState.update { it.copy(trip = null, minutesLeft = null) }
+            geofence.reset()
+            _uiState.update { it.copy(trip = null, eta = null, remainingM = null, nearStop = false) }
+            session.position.value?.let { fix ->
+                replanIfNeeded(fix.point)
+                watchStop(fix)
+            }
+        }
+        publishTimers()
+    }
+
+    /** The offer on screen: the server's, unless the courier already answered it (held for the undo). */
+    private fun visibleOffer(): CourierOffer? =
+        serverOffer?.takeIf { offer -> queue.all.none { it.orderId == offer.orderId && it.action in OFFER_ANSWERS } }
+
+    /** Shows the server's order with every command still waiting applied (what the courier did, even offline). */
+    private fun publish() {
+        val server = serverOrder
+        val shown = server?.let(queue::shown)
+        val before = _uiState.value.order
+        _uiState.update {
+            it.copy(
+                offer = visibleOffer(),
+                order = if (server == null) it.order else shown,
+                pendingSteps = queue.size,
+                queued = queue.all.any { c -> c.offline },
+                undo = undoOf(),
+            )
+        }
+        if (shown != null && (shown.state != before?.state || shown.purchasePoint != before.purchasePoint || shown.addressPoint != before.addressPoint)) {
+            noRoute = null
+            geofence.reset()
+            _uiState.update { it.copy(trip = null, eta = null, remainingM = null, nearStop = false) }
             session.position.value?.point?.let(::replanIfNeeded)
         }
+    }
+
+    private fun undoOf(): UndoState? = queue.held(nowMs())?.let { held ->
+        UndoState(held.action, ((held.readyAtMs - nowMs() + 999) / 1000).toInt().coerceAtLeast(1))
     }
 
     private suspend fun countdown() {
@@ -485,47 +627,138 @@ class CourierWorkViewModel(
                     _uiState.update { it.copy(secondsLeft = left) }
                 }
             }
+            _uiState.update { it.copy(undo = undoOf()) }
+            publishTimers()
             delay(TICK_MS)
         }
     }
 
-    private fun send(next: Press) {
-        if (press != null) return
-        press = next
-        viewModelScope.launch { retryPress() }
+    /** Starts counting how long the customer has taken to answer a price, per price. */
+    private fun trackPriceWait(order: CourierOrder?) {
+        val waiting = order?.takeIf { it.waitsForPriceApproval }
+        val mark = waiting?.let { it.id to (it.quotedPricePiastres ?: 0L) }
+        if (mark != priceWaitFor) {
+            priceWaitFor = mark
+            priceWaitSince = if (mark != null) nowMs() else null
+        }
     }
 
-    private suspend fun retryPress() {
-        val current = press ?: return
-        if (_uiState.value.sending != null) return
-        _uiState.update { it.copy(sending = current.action, notice = null) }
-        val result = api.sendCommand(current.orderId, current.key, current.action, current.version, current.payload)
-        val error = result.exceptionOrNull()
-        when {
-            error == null -> {
-                press = null
-                val collected = (current.payload["collected_piastres"] as? Long)?.takeIf { current.action == CourierAction.MARK_DELIVERED }
-                _uiState.update {
-                    it.copy(sending = null, queued = false, delivered = collected?.let { c -> Delivered(c, ++deliveredCount) } ?: it.delivered)
+    private fun publishTimers() {
+        val now = nowMs()
+        val price = priceWaitSince?.let { ((now - it) / 1000).toInt() }
+        val absent = absentSince?.let { ((now - it) / 1000).toInt() }
+        _uiState.update { if (it.priceWaitSeconds == price && it.absentSeconds == absent) it else it.copy(priceWaitSeconds = price, absentSeconds = absent) }
+    }
+
+    private fun positionPayload(): Map<String, Any> =
+        session.position.value?.point?.let { mapOf<String, Any>("lat" to it.lat, "lng" to it.lng) }.orEmpty()
+
+    private fun command(
+        action: CourierAction,
+        order: CourierOrder,
+        payload: Map<String, Any>,
+        readyAt: Long,
+        tag: String,
+        projection: ((CourierOrder) -> CourierOrder)? = null,
+    ) = QueuedCommand(
+        action = action,
+        orderId = order.id,
+        version = serverOrder?.takeIf { it.id == order.id }?.version ?: order.version,
+        payload = payload,
+        readyAtMs = readyAt,
+        tag = tag,
+        projection = { projection?.invoke(it) ?: afterAction(it, action) },
+    )
+
+    /** Puts the courier's command in the line (held [holdMs] for the undo). False for a double tap. */
+    private fun enqueue(
+        action: CourierAction,
+        order: CourierOrder,
+        payload: Map<String, Any>,
+        holdMs: Long,
+        tag: String = "",
+        projection: ((CourierOrder) -> CourierOrder)? = null,
+    ): Boolean {
+        if (!queue.add(command(action, order, payload, nowMs() + holdMs, tag, projection))) return false
+        publish()
+        launchSend(holdMs)
+        return true
+    }
+
+    private fun launchSend(holdMs: Long) {
+        viewModelScope.launch {
+            if (holdMs > 0) delay(holdMs)
+            drain()
+        }
+    }
+
+    /** Sends what is ready, one command at a time, oldest first; stops at the first one the net lets through no more. */
+    private suspend fun drain() {
+        var sentAny = false
+        while (true) {
+            if (_uiState.value.sending != null) return
+            val next = queue.next(nowMs()) ?: break
+            _uiState.update { it.copy(sending = next.action, notice = null) }
+            val result = api.sendCommand(next.orderId, next.key, next.action, next.version, next.payload)
+            val error = result.exceptionOrNull()
+            when {
+                error == null -> {
+                    queue.done(next, result.getOrThrow().version)
+                    sentAny = true
+                    _uiState.update { it.copy(sending = null, offline = false) }
+                    publish()
                 }
-                refresh()
-            }
-            isNetwork(error) -> {
-                // Same key next time: the server does it once even if this press did reach it.
-                _uiState.update { it.copy(sending = null, queued = true) }
-            }
-            else -> {
-                press = null
-                val notice = when {
-                    error is ApiError.VersionConflict -> CourierNotice.CHANGED_ON_SERVER
-                    error is ApiError.GuardFailed && error.reason.contains("price_not_approved") -> CourierNotice.PRICE_NOT_APPROVED
-                    current.action == CourierAction.ACCEPT_OFFER -> CourierNotice.OFFER_TAKEN
-                    else -> CourierNotice.FAILED
+                isNetwork(error) -> {
+                    // Same key next time: the server does it once even if this press did reach it.
+                    next.offline = true
+                    _uiState.update { it.copy(sending = null, offline = true) }
+                    publish()
+                    return
                 }
-                _uiState.update { it.copy(sending = null, queued = false, notice = notice) }
-                refresh()
+                else -> {
+                    val dropped = queue.refused(next)
+                    val notice = when {
+                        error is ApiError.VersionConflict -> CourierNotice.CHANGED_ON_SERVER
+                        error is ApiError.GuardFailed && error.reason.contains("price_not_approved") -> CourierNotice.PRICE_NOT_APPROVED
+                        next.action == CourierAction.ACCEPT_OFFER -> CourierNotice.OFFER_TAKEN
+                        else -> CourierNotice.FAILED
+                    }
+                    val explain = next.action.takeIf { next.offline || dropped.size > 1 }
+                    _uiState.update { it.copy(sending = null, notice = notice, refusal = explain ?: it.refusal, delivered = null) }
+                    publish()
+                    refresh()
+                    return
+                }
             }
         }
+        if (sentAny) refresh()
+    }
+
+    /** A bought order always rides on: the way to the customer starts without another press. */
+    private fun autoStartDelivery() {
+        val order = _uiState.value.order ?: return
+        if (order.state == OrderState.PURCHASED && CourierAction.START_DELIVERY in order.allowedActions) {
+            enqueue(CourierAction.START_DELIVERY, order, emptyMap(), 0L)
+        }
+    }
+
+    /** Fed by every position: whether the courier has stayed close enough to the next stop, and how far the shop's lock is. */
+    private fun watchStop(fix: LocationFix) {
+        val order = _uiState.value.order
+        val stop = order?.let(::nextStopOf)
+        val arrives = order?.state == OrderState.ACCEPTED || order?.state == OrderState.ON_THE_WAY
+        if (order == null || stop == null || !arrives) {
+            if (_uiState.value.nearStop || _uiState.value.lockedBy != null) _uiState.update { it.copy(nearStop = false, lockedBy = null) }
+            return
+        }
+        val key = "${order.id}:${order.state}"
+        if (geofenceFor != key) {
+            geofenceFor = key
+            geofence.reset()
+        }
+        val near = geofence.update(distanceM(fix.point, stop), fix.accuracyM, fix.atMs)
+        val locked = if (order.state == OrderState.ACCEPTED) lockedDistance(fix.point, stop) else null
+        _uiState.update { if (it.nearStop == near && it.lockedBy == locked) it else it.copy(nearStop = near, lockedBy = locked) }
     }
 
     private fun replanIfNeeded(courier: GeoPoint) {
@@ -533,7 +766,7 @@ class CourierWorkViewModel(
         val stop = nextStopOf(order) ?: return
         val trip = _uiState.value.trip
         if (trip != null && trip.stop == stop && !trip.isLeftBy(courier)) {
-            _uiState.update { it.copy(minutesLeft = CourierTrip.minutes(trip.remainingM(courier), speedKmh)) }
+            publishEta(trip.remainingM(courier))
             return
         }
         if (planning?.isActive == true) return
@@ -544,10 +777,13 @@ class CourierWorkViewModel(
             if (_uiState.value.order?.let(::nextStopOf) != stop) return@launch
             // No way by street: no line and no minutes, never a straight line through houses.
             noRoute = if (planned == null) courier to stop else null
-            _uiState.update {
-                it.copy(trip = planned, minutesLeft = planned?.let { t -> CourierTrip.minutes(t.remainingM(courier), speedKmh) })
-            }
+            _uiState.update { it.copy(trip = planned) }
+            if (planned != null) publishEta(planned.remainingM(courier)) else _uiState.update { it.copy(eta = null, remainingM = null) }
         }
+    }
+
+    private fun publishEta(remainingM: Double) {
+        _uiState.update { it.copy(eta = eta.estimate(remainingM, nowMs()), remainingM = remainingM.toInt()) }
     }
 
     private suspend fun loadShops() {
@@ -617,7 +853,9 @@ class CourierWorkViewModel(
         const val TICK_MS = 250L
         const val NOTICE_MS = 5_000L
         const val DELIVERED_MS = 6_000L
-        const val COURIER_SPEED_KMH = 18.0
+        /** A confirmed step can be taken back for this long. */
+        const val UNDO_MS = 5_000L
+        private val OFFER_ANSWERS = setOf(CourierAction.ACCEPT_OFFER, CourierAction.DECLINE_OFFER)
         private const val JPEG = "image/jpeg"
     }
 }

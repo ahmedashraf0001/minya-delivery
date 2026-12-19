@@ -1,5 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+
+    <!-- One task screen (v9) -->
+    <string name="courier_stop_shop">المحل</string>
+    <string name="courier_stop_price">السعر</string>
+    <string name="courier_stop_purchase">الشراء</string>
+    <string name="courier_stop_customer">الزبون</string>
+    <string name="courier_stop_collect">التحصيل</string>
+    <string name="courier_swipe">اسحب: %1$s</string>
+    <string name="courier_offer_accept_word">قبلت</string>
+    <string name="courier_eta">توصل %1$s · %2$d د</string>
+    <string name="courier_way_left">%1$s لحد %2$s</string>
+    <string name="courier_chip">%1$d د · %2$s</string>
+    <string name="courier_locked_by">لسه على بعد %1$s</string>
+    <string name="courier_cant_find">مش لاقي المكان؟</string>
+    <string name="courier_shop_price">سعر المحل</string>
+    <string name="courier_customer_pays">%1$s هتدفع %2$s</string>
+    <string name="courier_breakdown">%1$s للمحل + %2$s توصيل</string>
+    <string name="courier_breakdown_collect">%1$s التوصيل + %2$s الطلب</string>
+    <string name="courier_collect">حصّل %1$s</string>
+    <string name="courier_send_price">ابعت السعر لـ %1$s</string>
+    <string name="courier_price_photo">صوّر السعر</string>
+    <string name="courier_price_photo_done">صورة السعر جاهزة ✓</string>
+    <string name="courier_pad_erase">مسح</string>
+    <string name="courier_waiting_for">مستني رد %1$s</string>
+    <string name="courier_price_sent">بعتنا لها السعر: %1$s بالتوصيل</string>
+    <string name="courier_buy_locked">الشراء مقفول لحد ما %1$s توافق</string>
+    <string name="courier_call">اتصال</string>
+    <string name="courier_whatsapp">واتساب</string>
+    <string name="courier_no_answer">مبيردش</string>
+    <string name="courier_no_answer_title">الزبون مبيردش؟</string>
+    <string name="courier_no_answer_body">عدّت خمس دقايق من غير رد. لو سيبت الطلب هيتلغي من غير غرامة عليك.</string>
+    <string name="courier_no_answer_yes">أيوه، سيب الطلب</string>
+    <string name="courier_phone_confirm">%1$s وافقت على %2$s؟</string>
+    <string name="courier_approved">%1$s وافقت على %2$s ✓</string>
+    <string name="courier_ok">تمام</string>
+    <string name="courier_back">رجوع</string>
+    <string name="courier_buy_and_pay">اشتري وادفع %1$s</string>
+    <string name="courier_bought_for">اشتريت بـ %1$s</string>
+    <string name="courier_photo_uploading">بنرفع الصورة…</string>
+    <string name="courier_goods_add">صوّر الحاجة اللي اشتريتها</string>
+    <string name="courier_goods_ready">صورة الحاجة اتصورت</string>
+    <string name="courier_undo_done">اتسجّل: %1$s</string>
+    <string name="courier_undo_back">رجوع</string>
+    <string name="courier_undo_accept">قبلت الطلب</string>
+    <string name="courier_undo_purchased">اشتريت</string>
+    <string name="courier_undo_delivered">سلّمت وحصّلت</string>
+    <string name="courier_undo_arrived">وصلت</string>
+    <string name="courier_offline_plain">مفيش نت</string>
+    <string name="courier_offline_waiting">مفيش نت · %1$s</string>
+    <plurals name="courier_steps_waiting">
+        <item quantity="zero">مفيش خطوات مستنية</item>
+        <item quantity="one">خطوة مستنية تتبعت</item>
+        <item quantity="two">خطوتين مستنيين يتبعتوا</item>
+        <item quantity="few">%1$d خطوات مستنيين يتبعتوا</item>
+        <item quantity="many">%1$d خطوة مستنيين يتبعتوا</item>
+        <item quantity="other">%1$d خطوة مستنيين يتبعتوا</item>
+    </plurals>
+    <string name="courier_refusal_title">«%1$s» مقبلهاش المكتب</string>
+    <string name="courier_refusal_body">الطلب دلوقتي زي ما هو عند المكتب. كمّل من الخطوة اللي قدامك، ولو محتار كلّم المكتب.</string>
+    <string name="courier_absent_waiting">بنستنى الزبون · %1$s</string>
+    <string name="courier_absent_done">عدّت ١٠ دقايق. بلّغ المكتب وهو يكلمك.</string>
+    <string name="courier_absent_tell">بلّغ المكتب</string>
+    <string name="courier_absent_reported">المكتب هيكلمك</string>
+    <string name="courier_move_title">الزبون في مكان تاني</string>
+    <string name="courier_move_body">حرّك الخريطة لحد ما الدبوس يبقى على مكان الزبون الجديد.</string>
+    <string name="courier_move_here">انقل التسليم هنا</string>
+    <string name="courier_find_shop">دوّر على محل</string>
+    <string name="courier_shop_search">دوّر على محل</string>
+    <string name="courier_shop_search_hint">اسم المحل أو نوعه</string>
+    <string name="courier_buy_here">هشتري من هنا</string>
+    <string name="courier_refused_note">الزبون رافض الطلب</string>
+
+    <!-- Problems -->
+    <string name="courier_problem_shop_closed">المحل مقفول</string>
+    <string name="courier_problem_item_missing">الحاجة مش موجودة</string>
+    <string name="courier_problem_elsewhere">اشتريت من محل تاني</string>
+    <string name="courier_problem_no_answer">الزبون مش بيرد</string>
+    <string name="courier_problem_no_receipt">مفيش فاتورة</string>
+    <string name="courier_problem_absent">الزبون مش موجود</string>
+    <string name="courier_problem_address">الزبون غيّر العنوان</string>
+    <string name="courier_problem_refused">الزبون رافض الطلب</string>
+    <string name="courier_problem_other">حاجة تانية</string>
+    <string name="courier_problem_note">اكتب باختصار</string>
+    <string name="courier_problem_note_hint">إيه اللي حصل؟</string>
+    <string name="courier_problem_send">ابعت للمكتب</string>
+    <string name="courier_problem_close_title">تقفل الطلب؟</string>
+    <string name="courier_problem_close_body">«%1$s». الطلب هيتقفل والزبون هيتبلّغ، ومفيش غرامة عليك.</string>
+    <string name="courier_problem_close_yes">أيوه، اقفل الطلب</string>
+    <string name="courier_far_title">ليه مش قادر توصل؟</string>
+    <string name="courier_far_wrong_place">المكان غلط على الخريطة</string>
+    <string name="courier_far_moved">المحل نقل</string>
+    <string name="courier_far_other">سبب تاني</string>
+    <string name="courier_far_note_hint">اكتب باختصار</string>
+    <string name="courier_far_send">كمّل والمكتب هيعرف</string>
+
     <!-- Shift -->
     <string name="courier_shift_end">إنهاء الوردية</string>
     <string name="courier_waiting_title">مستني طلب</string>
@@ -8,7 +103,6 @@
     <!-- Offer -->
     <string name="courier_offer_seconds">%1$d ث</string>
     <string name="courier_offer_fee_cd">أجرة التوصيل %1$s</string>
-    <string name="courier_offer_accept">قبول الطلب</string>
     <string name="courier_offer_decline">رفض</string>
     <string name="courier_payment_cash">كاش</string>
     <string name="courier_payment_prepaid">مدفوع مقدمًا</string>
@@ -21,7 +115,6 @@
     <string name="courier_you">أنت</string>
     <string name="courier_shop_label">المحل</string>
     <string name="courier_customer_label">الزبون</string>
-    <string name="courier_minutes">حوالي %1$d د</string>
     <string name="courier_state_accepted">رايح المحل</string>
     <string name="courier_state_at_source">في المحل</string>
     <string name="courier_state_price_pending">السعر متسجل</string>
@@ -32,12 +125,6 @@
     <string name="courier_go_start_delivery">طالع للزبون</string>
     <string name="courier_go_arrive_at_customer">وصلت عند الزبون</string>
     <string name="courier_enter_price">سجّل السعر</string>
-    <string name="courier_change_price">تعديل السعر</string>
-    <string name="courier_price_label">السعر الفعلي بالجنيه</string>
-    <string name="courier_price_hint">0</string>
-    <string name="courier_wait_customer">مستني موافقة الزبون</string>
-    <string name="courier_price_phone_hint">كلّم الزبون على السعر. لو رد عليك بالتليفون أو على واتساب سجّل رده هنا.</string>
-    <string name="courier_price_needs_ok">الزبون لازم يوافق على السعر قبل ما تشتري.</string>
     <string name="courier_price_approved_how">وافق إزاي؟</string>
     <string name="courier_price_by_phone">بالتليفون</string>
     <string name="courier_price_by_whatsapp">على واتساب</string>
@@ -46,29 +133,18 @@
     <string name="courier_price_phone_no">الزبون رفض</string>
     <string name="courier_price_refuse_confirm">الزبون رفض السعر؟ الطلب هيتلغي.</string>
     <string name="courier_price_refuse_yes">أيوه، رفض</string>
-    <string name="courier_price_refuse_back">رجوع</string>
     <string name="courier_fine_title">على الزبون غرامة %1$s</string>
     <string name="courier_fine_body">الطلب اتلغى. لو حصّلت الغرامة من الزبون سجّلها.</string>
     <string name="courier_fine_collected">حصّلتها</string>
     <string name="courier_fine_later">بعدين</string>
     <string name="courier_receipt_add">صوّر الفاتورة</string>
-    <string name="courier_receipt_change">غيّر صورة الفاتورة</string>
     <string name="courier_receipt_ready">الفاتورة اتصورت</string>
-    <string name="courier_receipt_uploading">بنرفع صورة الفاتورة…</string>
-    <string name="courier_purchase">اشتريت</string>
-    <string name="courier_amount_due">حصّل من الزبون</string>
-    <string name="courier_deliver">سلّمت واستلمت</string>
     <string name="courier_call_customer">اتصل بـ%1$s</string>
-    <string name="courier_call_customer_plain">اتصل بالزبون</string>
-    <string name="courier_arrive_far">لسه بعيد حوالي %1$s. وصلت فعلاً؟</string>
-    <string name="courier_arrive_yes">أيوه، وصلت</string>
-    <string name="courier_arrive_no">لأ، لسه</string>
     <string name="courier_delivered_title">اتسلّم ✓</string>
     <string name="courier_delivered_collected">حصّلت %1$s</string>
     <string name="courier_end_confirm">تنهي الوردية؟</string>
     <string name="courier_end_yes">أيوه، إنهاء</string>
     <string name="courier_end_no">لأ، كمّل</string>
-    <string name="courier_queued">في انتظار الإرسال</string>
 
     <!-- Notices -->
     <string name="courier_notice_offline">مفيش نت. اللي دوست عليه هيتبعت أول ما النت يرجع.</string>
@@ -81,8 +157,6 @@
     <string name="courier_notice_changed">الطلب اتغير من عند المكتب، وده آخر شكل ليه.</string>
     <string name="courier_notice_failed">محصلش. جرّب تاني، ولو فضلت المشكلة كلّم الإدارة.</string>
     <string name="courier_problem">فيه مشكلة؟</string>
-    <string name="courier_problem_body">المحل مقفول، الحاجة مش موجودة، الزبون مش بيرد، أو العنوان مش واضح: كلّم المكتب. هو اللي بيقرر تستنى، تغيّر المحل، أو تلغي الطلب.</string>
-    <string name="courier_problem_call">اتصل بالمكتب</string>
 
     <!-- Offer on the map -->
 
@@ -94,13 +168,6 @@
     <string name="courier_distance_m">%1$d م</string>
     <string name="courier_distance_km">%1$s كم</string>
     <string name="courier_add_shop">+ محل</string>
-    <string name="courier_bought_at">اشتريت منين؟</string>
-    <string name="courier_bought_at_other">محل تاني</string>
-    <string name="courier_bought_at_done">اشتريت من %1$s ✓</string>
-    <string name="courier_bought_at_change">غيّر</string>
-    <string name="courier_bought_at_title">اشتريت من أنهي محل؟</string>
-    <string name="courier_bought_at_body">هنسجّله في مكانك ده، والمرة الجاية هيطلع للمناديب.</string>
-    <string name="courier_bought_at_save">سجّل</string>
     <string name="courier_add_shop_title">ضيف محل على الخريطة</string>
     <string name="courier_add_shop_body">قف قدام المحل: هنسجّله في مكانك ده، والمناديب التانيين هيشوفوه.</string>
     <string name="courier_add_shop_name">اسم المحل</string>

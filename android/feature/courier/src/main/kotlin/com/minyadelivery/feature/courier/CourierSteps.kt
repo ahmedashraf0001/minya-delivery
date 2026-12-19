@@ -3,7 +3,6 @@ package com.minyadelivery.feature.courier
 import com.minyadelivery.core.domain.CourierAction
 import com.minyadelivery.core.domain.CourierOrder
 import com.minyadelivery.core.domain.GeoPoint
-import com.minyadelivery.core.domain.ShopPlace
 import com.minyadelivery.core.domain.OrderState
 import com.minyadelivery.core.domain.tracking.distanceM
 
@@ -52,32 +51,45 @@ fun nextStopOf(order: CourierOrder): GeoPoint? = when (order.state) {
 val CourierOrder.showsCustomer: Boolean get() = !customerPhone.isNullOrBlank()
 
 
-/** Farther than this from the stop, «وصلت» is asked about first (GPS can be wrong, so it is only asked). */
-const val ARRIVAL_FAR_M = 250
+/** The five stops of the tracker, in order: المحل، السعر، الشراء، الزبون، التحصيل. */
+enum class TrackerStop { SHOP, PRICE, PURCHASE, CUSTOMER, COLLECT }
 
-/** A listed shop this close to the courier is offered first for «اشتريت منين؟». */
-const val NEAR_SHOP_M = 80.0
-
-/**
- * The shops to offer for «اشتريت منين؟», at most [max]: the listed ones next to the courier first, nearest first,
- * then the suggested ones.
- */
-fun boughtAtChoices(here: GeoPoint?, shops: List<ShopPlace>, suggested: List<ShopPlace>, max: Int = 3): List<ShopPlace> {
-    val near = if (here == null) {
-        emptyList()
-    } else {
-        shops.map { it to distanceM(here, it.point) }.filter { it.second <= NEAR_SHOP_M }.sortedBy { it.second }.map { it.first }
-    }
-    return (near + suggested).distinctBy { it.id }.take(max)
+/** Which stop of the tracker the order is at now. */
+fun trackerStopOf(order: CourierOrder): TrackerStop = when (order.state) {
+    OrderState.ACCEPTED -> TrackerStop.SHOP
+    OrderState.AT_SOURCE -> TrackerStop.PRICE
+    OrderState.PRICE_PENDING -> if (order.waitsForPriceApproval) TrackerStop.PRICE else TrackerStop.PURCHASE
+    OrderState.PURCHASED, OrderState.ON_THE_WAY -> TrackerStop.CUSTOMER
+    else -> TrackerStop.COLLECT
 }
 
+/** How much of the screen the card takes: driving about 30%, an act about 50%, the price pad about 70%. */
+fun cardFraction(order: CourierOrder): Float = when (stepOf(order)) {
+    CourierStep.EnterPrice -> 0.70f
+    is CourierStep.Go -> if (order.state == OrderState.ACCEPTED || order.state == OrderState.ON_THE_WAY || order.state == OrderState.PURCHASED) 0.30f else 0.50f
+    else -> 0.50f
+}
+
+/** The first step has a car-length lock: «وصلت المحل» opens only this close to the shop. */
+const val ARRIVE_LOCK_M = 100
+
 /**
- * The distance to show, rounded to 50 m, when [position] is farther than [ARRIVAL_FAR_M] from [stop].
- * Null when near, or when either is unknown: then nothing is asked.
+ * The distance to show on the locked «وصلت المحل», rounded to 50 m, while [position] is beyond [ARRIVE_LOCK_M] of
+ * [stop]. Null when near, or when either is unknown: then nothing is locked (GPS can be wrong, nobody is trapped).
  */
-fun farFromStop(position: GeoPoint?, stop: GeoPoint?): Int? {
+fun lockedDistance(position: GeoPoint?, stop: GeoPoint?): Int? {
     if (position == null || stop == null) return null
     val metres = distanceM(position, stop)
-    if (metres <= ARRIVAL_FAR_M) return null
+    if (metres <= ARRIVE_LOCK_M) return null
     return ((metres + 25) / 50).toInt() * 50
+}
+
+/** What the order looks like once [action] is accepted, before the server says so (used while offline). Null: the order is over. */
+fun afterAction(order: CourierOrder, action: CourierAction): CourierOrder? = when (action) {
+    CourierAction.ARRIVE_AT_SOURCE -> order.copy(state = OrderState.AT_SOURCE, allowedActions = listOf(CourierAction.ENTER_PRICE))
+    CourierAction.MARK_PURCHASED -> order.copy(state = OrderState.PURCHASED, allowedActions = listOf(CourierAction.START_DELIVERY))
+    CourierAction.START_DELIVERY -> order.copy(state = OrderState.ON_THE_WAY, allowedActions = listOf(CourierAction.ARRIVE_AT_CUSTOMER))
+    CourierAction.ARRIVE_AT_CUSTOMER -> order.copy(state = OrderState.ARRIVED, allowedActions = listOf(CourierAction.MARK_DELIVERED))
+    CourierAction.MARK_DELIVERED, CourierAction.CLOSE_UNAVAILABLE -> null
+    else -> order
 }

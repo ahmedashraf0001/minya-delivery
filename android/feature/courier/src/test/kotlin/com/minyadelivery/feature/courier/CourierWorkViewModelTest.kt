@@ -88,12 +88,6 @@ class CourierWorkViewModelTest {
             suggestCalls++
             return suggestResult ?: super.suggestShops(orderId)
         }
-        var boughtAt: Result<String> = Result.success("فرن الأمل")
-        val boughtCalls = mutableListOf<Pair<String?, String?>>()
-        override suspend fun recordPurchaseShop(orderId: String, shopId: String?, name: String?, point: GeoPoint?): Result<String> {
-            boughtCalls += shopId to name
-            return boughtAt
-        }
         var due: List<DueFine> = emptyList()
         var dueCalls = 0
         override suspend fun dueFines(): Result<List<DueFine>> {
@@ -117,13 +111,19 @@ class CourierWorkViewModelTest {
         override fun send(fix: LocationFix) = Unit
     }
 
-    private fun TestScope.viewModel(api: FakeApi, now: () -> Long = { currentTimeMs() }) = CourierWorkViewModel(
+    private fun TestScope.viewModel(
+        api: FakeApi,
+        now: () -> Long = { currentTimeMs() },
+        undoMs: Long = 0L,
+        session: CourierSession = CourierSession(Silent, backgroundScope),
+    ) = CourierWorkViewModel(
         api = api,
-        session = CourierSession(Silent, backgroundScope),
+        session = session,
         streets = { StreetRouter(StreetGraph(emptyList(), emptyList())) },
         nowMs = now,
         steadyClockMs = { 0L },
         routing = dispatcher,
+        undoMs = undoMs,
     )
 
     private fun TestScope.currentTimeMs() = testScheduler.currentTime
@@ -199,33 +199,6 @@ class CourierWorkViewModelTest {
     }
 
     @Test
-    fun sayingWhereTheCourierBoughtNeverBlocksAndSaysWhenItFailed() = runTest(dispatcher) {
-        val api = FakeApi().apply { order = order(OrderState.PRICE_PENDING, listOf(CourierAction.MARK_PURCHASED)) }
-        val vm = viewModel(api)
-        vm.startShift()
-        runCurrent()
-
-        // A new shop needs the courier's position; without one nothing is sent.
-        vm.boughtAt(null, "فرن الحاج سيد")
-        assertEquals(ShopNotice.NO_POSITION, vm.uiState.value.shopNotice)
-        assertTrue(api.boughtCalls.isEmpty())
-
-        vm.boughtAt("shop-1", null)
-        runCurrent()
-        assertEquals(BoughtAt("o", "فرن الأمل"), vm.uiState.value.boughtAt)
-        assertEquals(listOf<Pair<String?, String?>>("shop-1" to null), api.boughtCalls)
-
-        vm.changeBoughtAt()
-        api.boughtAt = Result.failure(ApiError.Offline)
-        vm.boughtAt("shop-2", null)
-        runCurrent()
-        assertNull(vm.uiState.value.boughtAt)
-        assertEquals(ShopNotice.FAILED, vm.uiState.value.shopNotice)
-        assertTrue(CourierAction.MARK_PURCHASED in vm.uiState.value.order!!.allowedActions)
-        vm.endShiftForTest()
-    }
-
-    @Test
     fun purchaseNeedsTheReceiptAndSendsItsPath() = runTest(dispatcher) {
         val api = FakeApi().apply {
             order = order(OrderState.PRICE_PENDING, listOf(CourierAction.ENTER_PRICE, CourierAction.MARK_PURCHASED))
@@ -242,8 +215,10 @@ class CourierWorkViewModelTest {
         assertEquals("orders/o/r.jpg", vm.uiState.value.receiptPath)
         vm.purchase()
         runCurrent()
-        assertEquals(CourierAction.MARK_PURCHASED, api.sent.single().action)
-        assertEquals("orders/o/r.jpg", api.sent.single().payload["receipt_attachment_path"])
+        assertEquals(CourierAction.MARK_PURCHASED, api.sent.first().action)
+        assertEquals("orders/o/r.jpg", api.sent.first().payload["receipt_attachment_path"])
+        // The way to the customer starts in the same breath.
+        assertEquals(CourierAction.START_DELIVERY, api.sent[1].action)
         vm.endShiftForTest()
     }
 
@@ -337,6 +312,243 @@ class CourierWorkViewModelTest {
         runCurrent()
         assertEquals("p", vm.uiState.value.offer?.orderId)
         assertNull(vm.uiState.value.delivered)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun aConfirmedStepIsHeldFiveSecondsAndNotSentIfUndone() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ACCEPTED, listOf(CourierAction.ARRIVE_AT_SOURCE)) }
+        val vm = viewModel(api, undoMs = CourierWorkViewModel.UNDO_MS)
+        vm.startShift()
+        runCurrent()
+        vm.go(CourierAction.ARRIVE_AT_SOURCE)
+        runCurrent()
+        // Shown as done at once, with the undo bar, but nothing has gone out.
+        assertEquals(OrderState.AT_SOURCE, vm.uiState.value.order?.state)
+        assertEquals(CourierAction.ARRIVE_AT_SOURCE, vm.uiState.value.undo?.action)
+        assertTrue(api.sent.isEmpty())
+        advanceTimeBy(2_000)
+        vm.undo()
+        runCurrent()
+        assertEquals(OrderState.ACCEPTED, vm.uiState.value.order?.state)
+        assertNull(vm.uiState.value.undo)
+        advanceTimeBy(CourierWorkViewModel.UNDO_MS)
+        runCurrent()
+        assertTrue(api.sent.isEmpty())
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun aHeldStepIsSentOnceTheHoldIsOver() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ACCEPTED, listOf(CourierAction.ARRIVE_AT_SOURCE)) }
+        val vm = viewModel(api, undoMs = CourierWorkViewModel.UNDO_MS)
+        vm.startShift()
+        runCurrent()
+        vm.go(CourierAction.ARRIVE_AT_SOURCE)
+        advanceTimeBy(CourierWorkViewModel.UNDO_MS - 1)
+        runCurrent()
+        assertTrue(api.sent.isEmpty())
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(CourierAction.ARRIVE_AT_SOURCE, api.sent.single().action)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun stepsGivenOfflineGoOutInOrderWhenTheNetIsBack() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ACCEPTED, listOf(CourierAction.ARRIVE_AT_SOURCE)) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        api.failNext = ApiError.Offline
+        vm.go(CourierAction.ARRIVE_AT_SOURCE)
+        runCurrent()
+        assertTrue(vm.uiState.value.queued)
+        assertTrue(vm.uiState.value.offline)
+        // The courier goes on: the card shows the next step although the server has not heard of the first.
+        assertEquals(OrderState.AT_SOURCE, vm.uiState.value.order?.state)
+        assertEquals(1, vm.uiState.value.pendingSteps)
+
+        api.onCommand = { }
+        advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
+        runCurrent()
+        assertEquals(listOf(CourierAction.ARRIVE_AT_SOURCE, CourierAction.ARRIVE_AT_SOURCE), api.sent.map { it.action })
+        assertEquals(api.sent[0].key, api.sent[1].key)
+        assertEquals(0, vm.uiState.value.pendingSteps)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun aStepRefusedAfterBeingQueuedOfflineShowsAnExplanation() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ACCEPTED, listOf(CourierAction.ARRIVE_AT_SOURCE)) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        api.failNext = ApiError.Offline
+        vm.go(CourierAction.ARRIVE_AT_SOURCE)
+        runCurrent()
+        api.failNext = ApiError.VersionConflict()
+        advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
+        runCurrent()
+        assertEquals(CourierAction.ARRIVE_AT_SOURCE, vm.uiState.value.refusal)
+        assertEquals(0, vm.uiState.value.pendingSteps)
+        assertEquals(OrderState.ACCEPTED, vm.uiState.value.order?.state)
+        vm.dismissRefusal()
+        assertNull(vm.uiState.value.refusal)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun theBuyingSwipeAlsoStartsTheWayAndUndoTakesBothBack() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.PRICE_PENDING, listOf(CourierAction.MARK_PURCHASED)).copy(quotedPricePiastres = 9_000, approvedPricePiastres = 9_000) }
+        val vm = viewModel(api, undoMs = CourierWorkViewModel.UNDO_MS)
+        vm.startShift()
+        runCurrent()
+        vm.attachGoods(byteArrayOf(1))
+        runCurrent()
+        vm.noReceipt()
+        runCurrent()
+        vm.purchase()
+        runCurrent()
+        assertEquals(OrderState.ON_THE_WAY, vm.uiState.value.order?.state)
+        vm.undo()
+        runCurrent()
+        assertEquals(OrderState.PRICE_PENDING, vm.uiState.value.order?.state)
+        advanceTimeBy(CourierWorkViewModel.UNDO_MS)
+        runCurrent()
+        assertTrue(api.sent.none { it.action == CourierAction.MARK_PURCHASED })
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun withoutAReceiptTheGoodsPhotoIsSentAndTheOfficeHearsOfIt() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.PRICE_PENDING, listOf(CourierAction.MARK_PURCHASED)).copy(quotedPricePiastres = 9_000, approvedPricePiastres = 9_000) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        vm.noReceipt()
+        runCurrent()
+        assertEquals(CourierAction.REPORT_PROBLEM, api.sent.last().action)
+        assertEquals("no_receipt", api.sent.last().payload["kind"])
+        vm.attachGoods(byteArrayOf(1))
+        runCurrent()
+        vm.purchase()
+        runCurrent()
+        val bought = api.sent.first { it.action == CourierAction.MARK_PURCHASED }
+        assertEquals("orders/o/r.jpg", bought.payload["goods_photo_path"])
+        assertNull(bought.payload["receipt_attachment_path"])
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun problemsAndClosingSendTheirPayloadsWithoutBlocking() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.AT_SOURCE, listOf(CourierAction.ENTER_PRICE)) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        vm.reportProblem("other", " المحل زحمة ")
+        vm.reportProblem("no_answer")
+        runCurrent()
+        assertEquals(mapOf<String, Any>("kind" to "other", "note" to "المحل زحمة"), api.sent[0].payload)
+        assertEquals(mapOf<String, Any>("kind" to "no_answer"), api.sent[1].payload)
+        vm.closeUnavailable("shop_closed")
+        runCurrent()
+        assertEquals(CourierAction.CLOSE_UNAVAILABLE, api.sent.last().action)
+        assertEquals("shop_closed", api.sent.last().payload["reason"])
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun movingTheDropAndChangingTheShopRedrawTheWayAtOnce() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ACCEPTED, listOf(CourierAction.ARRIVE_AT_SOURCE)) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        val shop = ShopPlace("s9", "فرن النور", ShopCategory.BAKERY, GeoPoint(30.53, 31.36))
+        val door = GeoPoint(30.54, 31.37)
+        // Before the server answers, the map already goes to the new shop and the new door.
+        vm.setPurchaseShop(shop)
+        vm.moveDrop(door)
+        assertEquals(shop.point, vm.uiState.value.order?.purchasePoint)
+        assertEquals(door, vm.uiState.value.order?.addressPoint)
+        runCurrent()
+        assertEquals("s9", api.sent[0].payload["shop_id"])
+        assertEquals(door.lat, api.sent[1].payload["lat"])
+        assertEquals(door.lng, api.sent[1].payload["lng"])
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun theWayGoesToThePriceAnswerWithOrWithoutTheCustomerInTheApp() = runTest(dispatcher) {
+        val waiting = order(OrderState.PRICE_PENDING, listOf(CourierAction.ENTER_PRICE)).copy(quotedPricePiastres = 9_000)
+        val api = FakeApi().apply { order = waiting }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        advanceTimeBy(61_000)
+        runCurrent()
+        assertTrue(vm.uiState.value.priceWaitSeconds!! >= 60)
+        // The customer says yes in the app: a banner waits for the courier's «تمام».
+        api.order = waiting.copy(approvedPricePiastres = 9_000, allowedActions = listOf(CourierAction.MARK_PURCHASED))
+        advanceTimeBy(CourierWorkViewModel.POLL_MS + 1)
+        runCurrent()
+        assertEquals(9_000L, vm.uiState.value.answerBanner)
+        vm.ackAnswer()
+        assertNull(vm.uiState.value.answerBanner)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun nearTheShopForLongEnoughRaisesTheCardAndTheLockShowsTheDistance() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ACCEPTED, listOf(CourierAction.ARRIVE_AT_SOURCE)) }
+        val session = CourierSession(Silent, backgroundScope)
+        val vm = viewModel(api, session = session)
+        vm.startShift()
+        runCurrent()
+        val shop = api.order!!.purchasePoint!!
+        // About 650 m south of the shop.
+        session.onFix(LocationFix(0, GeoPoint(shop.lat - 0.0058, shop.lng), 0.0, 5.0, 10.0))
+        runCurrent()
+        assertEquals(650, vm.uiState.value.lockedBy)
+        assertFalse(vm.uiState.value.nearStop)
+        assertTrue(vm.uiState.value.eta != null || vm.uiState.value.trip == null)
+
+        session.onFix(LocationFix(1_000, GeoPoint(shop.lat - 0.0003, shop.lng), 0.0, 1.0, 10.0))
+        runCurrent()
+        assertNull(vm.uiState.value.lockedBy)
+        assertFalse(vm.uiState.value.nearStop)
+        session.onFix(LocationFix(21_500, GeoPoint(shop.lat - 0.0003, shop.lng), 0.0, 1.0, 10.0))
+        runCurrent()
+        assertTrue(vm.uiState.value.nearStop)
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun arrivingFarAwaySendsTheReasonAndThePosition() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.ACCEPTED, listOf(CourierAction.ARRIVE_AT_SOURCE)) }
+        val session = CourierSession(Silent, backgroundScope)
+        val vm = viewModel(api, session = session)
+        vm.startShift()
+        runCurrent()
+        session.onFix(LocationFix(0, GeoPoint(30.5, 31.3), 0.0, 0.0, 10.0))
+        runCurrent()
+        vm.arriveAtSource("shop_moved")
+        runCurrent()
+        assertEquals("shop_moved", api.sent.single().payload["far_reason"])
+        assertEquals(30.5, api.sent.single().payload["lat"])
+        vm.endShiftForTest()
+    }
+
+    @Test
+    fun theCustomerNotAnsweringGivesTheOrderUpWithItsReason() = runTest(dispatcher) {
+        val api = FakeApi().apply { order = order(OrderState.PRICE_PENDING, listOf(CourierAction.ENTER_PRICE)).copy(quotedPricePiastres = 9_000) }
+        val vm = viewModel(api)
+        vm.startShift()
+        runCurrent()
+        vm.customerDidNotAnswer()
+        runCurrent()
+        assertEquals(CourierAction.REJECT_PRICE, api.sent.single().action)
+        assertEquals("no_answer", api.sent.single().payload["by"])
         vm.endShiftForTest()
     }
 
