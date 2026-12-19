@@ -4,6 +4,7 @@ import { DatabaseRpcError, mapPgError } from "../../orders/index.js";
 import { SHOP_CATEGORIES } from "../../places/index.js";
 import {
   orderTimelineUseCase,
+  REVIEW_GROUPS,
   type OrdersQuery,
   type ReportsActor,
   type ReportsDeps,
@@ -59,6 +60,39 @@ const mergeSchema = z.object({ into: uuid }).strict();
 const finesQuerySchema = z.object({ status: z.enum(["due", "paid", "forgiven", "all"]).default("due") }).strict();
 const settleFineSchema = z.object({ status: z.enum(["paid", "forgiven"]) }).strict();
 const blockSchema = z.object({ blocked: z.boolean() }).strict();
+
+/** A calendar day, YYYY-MM-DD, that exists. */
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  });
+
+const dayCountQuerySchema = z.object({ day: day.optional() }).strict();
+const dayReportQuerySchema = z.object({ day }).strict();
+const closeDaySchema = z.object({ day }).strict();
+
+/** Percent: 0 to 100 with two decimals at most. Fixed: whole piastres. None and city carry no value. */
+const shareSchema = z
+  .object({
+    mode: z.enum(["percent", "fixed", "none", "city"]),
+    value: z.number().min(0).optional(),
+    courier_id: uuid.optional(),
+  })
+  .strict()
+  .refine((v) => {
+    if (v.mode === "percent") {
+      return v.value !== undefined && v.value <= 100 && Math.abs(Math.round(v.value * 100) - v.value * 100) < 1e-6;
+    }
+    if (v.mode === "fixed") return v.value !== undefined && Number.isInteger(v.value) && v.value <= 100_000_000;
+    return v.value === undefined && (v.mode !== "city" || v.courier_id !== undefined);
+  });
+
+const reviewTickSchema = z
+  .object({ order_id: uuid, group: z.enum(REVIEW_GROUPS), done: z.boolean() })
+  .strict();
 
 function handleError(err: unknown, correlationId: string): Response {
   if (err instanceof DatabaseRpcError) {
@@ -286,6 +320,102 @@ export async function handleAdminBlockCustomer(
   if (!parsed.success) return jsonError(400, "invalid_payload:blocked");
   try {
     return jsonOk(await deps.repo.blockCustomer(actor.accessToken, customerId, parsed.data.blocked));
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** GET /v1/admin/day-count?day=YYYY-MM-DD (today when left out) */
+export async function handleAdminDayCount(
+  request: Request,
+  actor: ReportsActor,
+  deps: ReportsDeps,
+  correlationId: string,
+): Promise<Response> {
+  const raw = queryObject(request);
+  const parsed = raw ? dayCountQuerySchema.safeParse(raw) : null;
+  if (!parsed?.success) return badQuery(parsed?.error ?? null);
+  try {
+    return jsonOk(await deps.repo.dayCount(actor.accessToken, parsed.data.day ?? null));
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** POST /v1/admin/day-count/close {day} */
+export async function handleAdminCloseDay(
+  request: Request,
+  actor: ReportsActor,
+  deps: ReportsDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readBody(request);
+  if (!body.ok) return body.response;
+  const parsed = closeDaySchema.safeParse(body.value);
+  if (!parsed.success) return jsonError(400, "invalid_payload:day");
+  try {
+    return jsonOk(await deps.repo.closeDay(actor.accessToken, parsed.data.day));
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** GET /v1/admin/day-report?day=YYYY-MM-DD → {"report": the saved report or null} */
+export async function handleAdminDayReport(
+  request: Request,
+  actor: ReportsActor,
+  deps: ReportsDeps,
+  correlationId: string,
+): Promise<Response> {
+  const raw = queryObject(request);
+  const parsed = raw ? dayReportQuerySchema.safeParse(raw) : null;
+  if (!parsed?.success) return badQuery(parsed?.error ?? null);
+  try {
+    return jsonOk({ report: await deps.repo.dayReport(actor.accessToken, parsed.data.day) });
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** POST /v1/admin/share {mode, value?, courier_id?} */
+export async function handleAdminSetShare(
+  request: Request,
+  actor: ReportsActor,
+  deps: ReportsDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readBody(request);
+  if (!body.ok) return body.response;
+  const parsed = shareSchema.safeParse(body.value);
+  if (!parsed.success) return jsonError(400, "invalid_payload:body");
+  const v = parsed.data;
+  try {
+    return jsonOk(
+      await deps.repo.setShare(actor.accessToken, {
+        mode: v.mode,
+        value: v.value ?? null,
+        courierId: v.courier_id ?? null,
+      }),
+    );
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** POST /v1/admin/review-tick {order_id, group, done} */
+export async function handleAdminReviewTick(
+  request: Request,
+  actor: ReportsActor,
+  deps: ReportsDeps,
+  correlationId: string,
+): Promise<Response> {
+  const body = await readBody(request);
+  if (!body.ok) return body.response;
+  const parsed = reviewTickSchema.safeParse(body.value);
+  if (!parsed.success) return jsonError(400, "invalid_payload:body");
+  const v = parsed.data;
+  try {
+    return jsonOk(await deps.repo.reviewTick(actor.accessToken, v.order_id, v.group, v.done));
   } catch (err) {
     return handleError(err, correlationId);
   }

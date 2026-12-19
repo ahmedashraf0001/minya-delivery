@@ -319,3 +319,138 @@ describe("shops", () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_payload:into");
   });
 });
+
+describe("the day count («الجرد»)", () => {
+  const routes: [string, string][] = [
+    ["GET", "/v1/admin/day-count"],
+    ["POST", "/v1/admin/day-count/close"],
+    ["GET", "/v1/admin/day-report?day=2026-12-18"],
+    ["POST", "/v1/admin/share"],
+    ["POST", "/v1/admin/review-tick"],
+  ];
+
+  it("answers 401 without a token and 405 for the wrong method", async () => {
+    for (const [method, path] of routes) {
+      const res = await SELF.fetch(`${BASE}${path}`, { method });
+      expect(res.status, `${method} ${path}`).toBe(401);
+    }
+    const { send } = await mockDatabase({});
+    for (const [method, path] of routes) {
+      const wrong = method === "GET" ? "POST" : "GET";
+      const res = await send(wrong, path);
+      expect(res.status, `${wrong} ${path}`).toBe(405);
+    }
+  });
+
+  it("GET day-count asks for today when no day is given, else the day", async () => {
+    const doc = { day: "2026-12-18", totals: {}, couriers: [], review: [], share: {}, report: null };
+    const { get, sent } = await mockDatabase({ admin_day_count: doc });
+    const res = await get("/v1/admin/day-count");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(doc);
+    await get("/v1/admin/day-count?day=2026-12-17");
+    expect(sent.map((s) => s.body)).toEqual([{ p_day: null }, { p_day: "2026-12-17" }]);
+  });
+
+  it("refuses a day that is not a calendar day, without asking the database", async () => {
+    const { get, sent } = await mockDatabase({ admin_day_count: {}, admin_day_report: null });
+    for (const query of ["day=2026-13-01", "day=2026-02-30", "day=18-12-2026", "day=today", "when=2026-12-18"]) {
+      const res = await get(`/v1/admin/day-count?${query}`);
+      expect(res.status, query).toBe(400);
+    }
+    expect((await get("/v1/admin/day-report")).status).toBe(400);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("passes the database's refusal of a day after today and of a non-admin on", async () => {
+    const { get } = await mockDatabase({
+      admin_day_count: () => json({ code: "PT400", message: "invalid_payload:day", details: null, hint: null }, 400),
+      admin_day_report: () => json({ code: "PT403", message: "transition_not_allowed", details: null, hint: null }, 403),
+    });
+    const future = await get("/v1/admin/day-count?day=2099-01-01");
+    expect(future.status).toBe(400);
+    expect(((await future.json()) as { error: { code: string } }).error.code).toBe("invalid_payload:day");
+    expect((await get("/v1/admin/day-report?day=2026-12-18")).status).toBe(403);
+  });
+
+  it("GET day-report wraps the saved report, and null when the day was never closed", async () => {
+    const saved = { day: "2026-12-18", closed_at: "2026-12-18T21:42:00.000000Z", closed_by_name: "هبة", totals: {}, couriers: [] };
+    const first = await mockDatabase({ admin_day_report: saved });
+    expect(await (await first.get("/v1/admin/day-report?day=2026-12-18")).json()).toEqual({ report: saved });
+    expect(first.sent[0]!.body).toEqual({ p_day: "2026-12-18" });
+    vi.restoreAllMocks();
+    const none = await mockDatabase({ admin_day_report: () => new Response("null", { status: 200 }) });
+    const res = await none.get("/v1/admin/day-report?day=2026-12-17");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ report: null });
+  });
+
+  it("POST close sends the day and checks the body", async () => {
+    const { send, sent } = await mockDatabase({ admin_close_day: { day: "2026-12-18" } });
+    expect((await send("POST", "/v1/admin/day-count/close", { day: "2026-12-18" })).status).toBe(200);
+    expect(sent[0]!.body).toEqual({ p_day: "2026-12-18" });
+    for (const body of [{}, { day: "yesterday" }, { day: "2026-12-18", extra: true }, null]) {
+      const bad = await send("POST", "/v1/admin/day-count/close", body);
+      expect(bad.status, JSON.stringify(body)).toBe(400);
+      expect(((await bad.json()) as { error: { code: string } }).error.code).toBe("invalid_payload:day");
+    }
+    expect(sent).toHaveLength(1);
+  });
+
+  it("POST share maps the city default and a courier's override", async () => {
+    const { send, sent } = await mockDatabase({ admin_set_share: { city: {}, overrides: [], couriers: [] } });
+    const courier = "30000000-0000-4000-8000-000000000022";
+    for (const body of [
+      { mode: "percent", value: 12.5 },
+      { mode: "fixed", value: 500, courier_id: courier },
+      { mode: "none" },
+      { mode: "city", courier_id: courier },
+    ]) {
+      expect((await send("POST", "/v1/admin/share", body)).status, JSON.stringify(body)).toBe(200);
+    }
+    expect(sent.map((s) => s.body)).toEqual([
+      { p_mode: "percent", p_value: 12.5, p_courier_id: null },
+      { p_mode: "fixed", p_value: 500, p_courier_id: courier },
+      { p_mode: "none", p_value: null, p_courier_id: null },
+      { p_mode: "city", p_value: null, p_courier_id: courier },
+    ]);
+  });
+
+  it("POST share refuses values outside the rules", async () => {
+    const { send, sent } = await mockDatabase({ admin_set_share: {} });
+    for (const body of [
+      { mode: "percent" },
+      { mode: "percent", value: 101 },
+      { mode: "percent", value: -1 },
+      { mode: "percent", value: 12.345 },
+      { mode: "fixed", value: 10.5 },
+      { mode: "fixed", value: -100 },
+      { mode: "none", value: 5 },
+      { mode: "city" },
+      { mode: "half", value: 1 },
+      { mode: "none", courier_id: "nope" },
+      { mode: "none", extra: 1 },
+    ]) {
+      const res = await send("POST", "/v1/admin/share", body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_payload:body");
+    }
+    expect(sent).toHaveLength(0);
+  });
+
+  it("POST review-tick sends the order, the group and the tick", async () => {
+    const { send, sent } = await mockDatabase({ admin_review_tick: { order_id: ORDER_ID, group: "open", done: true } });
+    const res = await send("POST", "/v1/admin/review-tick", { order_id: ORDER_ID, group: "open", done: true });
+    expect(res.status).toBe(200);
+    expect(sent[0]!.body).toEqual({ p_order_id: ORDER_ID, p_group: "open", p_done: true });
+    for (const body of [
+      { order_id: ORDER_ID, group: "other", done: true },
+      { order_id: "nope", group: "open", done: true },
+      { order_id: ORDER_ID, group: "open" },
+      { order_id: ORDER_ID, group: "open", done: "yes" },
+    ]) {
+      expect((await send("POST", "/v1/admin/review-tick", body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect(sent).toHaveLength(1);
+  });
+});

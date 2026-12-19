@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export const SECTIONS = ['live', 'orders', 'couriers', 'shops', 'numbers'] as const;
+export const SECTIONS = ['live', 'orders', 'couriers', 'shops', 'numbers', 'count'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 export const DEFAULT_SECTION: Section = 'live';

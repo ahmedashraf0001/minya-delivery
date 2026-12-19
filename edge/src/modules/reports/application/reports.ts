@@ -21,6 +21,25 @@ export interface ShopPatch {
   active: boolean | null;
 }
 
+export type ShareMode = "percent" | "fixed" | "none" | "city";
+
+/** The office's share of the delivery fee: the city default when courierId is null, else that courier's override. */
+export interface ShareChange {
+  mode: ShareMode;
+  value: number | null;
+  courierId: string | null;
+}
+
+export const REVIEW_GROUPS = [
+  "price_by_phone",
+  "price_refused",
+  "cancelled_at_shop",
+  "fine_due",
+  "open",
+  "no_receipt",
+] as const;
+export type ReviewGroup = (typeof REVIEW_GROUPS)[number];
+
 /** Each call answers the document the database built, as parsed JSON. */
 export interface ReportsRepository {
   orders(accessToken: string, query: OrdersQuery): Promise<unknown>;
@@ -33,6 +52,13 @@ export interface ReportsRepository {
   fines(accessToken: string, status: string): Promise<unknown>;
   settleFine(accessToken: string, fineId: string, status: string): Promise<unknown>;
   blockCustomer(accessToken: string, customerId: string, blocked: boolean): Promise<unknown>;
+  /** day is YYYY-MM-DD in Cairo; null means today. */
+  dayCount(accessToken: string, day: string | null): Promise<unknown>;
+  closeDay(accessToken: string, day: string): Promise<unknown>;
+  /** The saved report, or null when the day was never closed. */
+  dayReport(accessToken: string, day: string): Promise<unknown>;
+  setShare(accessToken: string, change: ShareChange): Promise<unknown>;
+  reviewTick(accessToken: string, orderId: string, group: ReviewGroup, done: boolean): Promise<unknown>;
 }
 
 export interface OrderPhotoSigner {

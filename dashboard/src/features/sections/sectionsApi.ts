@@ -1,4 +1,4 @@
-// What the five sections ask of the server (docs/ADMIN_SECTIONS_API.md), every answer checked before use.
+// What the six sections ask of the server (docs/ADMIN_SECTIONS_API.md), every answer checked before use.
 import { z } from 'zod';
 import type { ApiClient } from '../../shared/api/apiClient';
 import type { NumbersPeriod, Period } from './labels';
@@ -159,6 +159,140 @@ export const numbersSchema = z.object({
   not_completed: z.array(z.object({ reason: z.string(), orders: count })),
 });
 
+// ---- the day count («الجرد») -------------------------------------------------------------------------
+
+const piastres = z.number().int();
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const shareModeSchema = z.enum(['percent', 'fixed', 'none']);
+
+/** Percent: value is a percentage of the fee. Fixed: value is piastres per order. None: no share. */
+export const shareRuleSchema = z.object({ mode: shareModeSchema, value: z.number().nonnegative() });
+
+export const shareSettingsSchema = z.object({
+  city_name: z.string().nullable(),
+  city: shareRuleSchema.extend({ updated_at: iso.nullable() }),
+  overrides: z.array(
+    shareRuleSchema.extend({ courier_id: z.guid(), name: z.string().nullable(), updated_at: iso })
+  ),
+  couriers: z.array(z.object({ id: z.guid(), name: z.string().nullable() })),
+});
+
+const dayFineSchema = z.object({
+  id: z.guid(),
+  amount_piastres: piastres,
+  status: fineStatusSchema,
+  settled_role: z.enum(['courier', 'admin']).nullable(),
+});
+
+export const ORDER_KINDS = [
+  'delivered',
+  'open',
+  'price_refused',
+  'cancelled_at_shop',
+  'cancelled_early',
+  'no_courier',
+  'ended',
+] as const;
+
+const dayOrderSchema = z.object({
+  id: z.guid(),
+  code: z.string(),
+  created_at: iso,
+  state: z.string(),
+  kind: z.enum(ORDER_KINDS),
+  customer_name: z.string().nullable(),
+  price_piastres: piastres.nullable(),
+  fee_piastres: piastres,
+  office_share_piastres: piastres,
+  price_by: z.enum(['phone', 'whatsapp']).nullable(),
+  paid_cancel: z.boolean(),
+  has_receipt: z.boolean(),
+  fine: dayFineSchema.nullable(),
+});
+
+export const dayTotalsSchema = z.object({
+  orders: count,
+  delivered: count,
+  cancelled: count,
+  no_courier: count,
+  open: count,
+  bought_piastres: piastres,
+  collected_piastres: piastres,
+  fees_piastres: piastres,
+  office_share_piastres: piastres,
+  fines_paid_piastres: piastres,
+  fines_due_piastres: piastres,
+  fines_collected_piastres: piastres,
+  owed_piastres: piastres,
+});
+
+export const dayCourierSchema = z.object({
+  courier_id: z.guid(),
+  name: z.string().nullable(),
+  rule: shareRuleSchema.extend({ own: z.boolean() }),
+  delivered: count,
+  bought_piastres: piastres,
+  collected_piastres: piastres,
+  fees_piastres: piastres,
+  office_share_piastres: piastres,
+  fines_collected_piastres: piastres,
+  owed_piastres: piastres,
+  orders: z.array(dayOrderSchema),
+});
+
+export const REVIEW_GROUPS = [
+  'price_by_phone',
+  'price_refused',
+  'cancelled_at_shop',
+  'fine_due',
+  'open',
+  'no_receipt',
+] as const;
+export type ReviewGroupId = (typeof REVIEW_GROUPS)[number];
+
+const reviewItemSchema = z.object({
+  order_id: z.guid(),
+  code: z.string(),
+  created_at: iso,
+  customer_name: z.string().nullable(),
+  courier_name: z.string().nullable(),
+  state: z.string(),
+  amount_piastres: piastres.nullable(),
+  by: z.enum(['phone', 'whatsapp']).nullable(),
+  paid_cancel: z.boolean(),
+  end_actor: z.string().nullable(),
+  fine: dayFineSchema.nullable(),
+  done: z.boolean(),
+});
+
+export const dayCountSchema = z.object({
+  day,
+  today: z.boolean(),
+  totals: dayTotalsSchema,
+  couriers: z.array(dayCourierSchema),
+  review: z.array(z.object({ group: z.enum(REVIEW_GROUPS), items: z.array(reviewItemSchema) })),
+  share: shareSettingsSchema,
+  report: z.object({ closed_at: iso, closed_by_name: z.string().nullable() }).nullable(),
+});
+
+export const dayReportSchema = z.object({
+  day,
+  closed_at: iso,
+  closed_by_name: z.string().nullable(),
+  totals: dayTotalsSchema,
+  couriers: z.array(dayCourierSchema),
+});
+
+const reviewTickSchema = z.object({ order_id: z.guid(), group: z.enum(REVIEW_GROUPS), done: z.boolean() });
+
+/** The city default (no courierId) or one courier's override; mode city removes the override. */
+export interface ShareChange {
+  readonly mode: 'percent' | 'fixed' | 'none' | 'city';
+  readonly value?: number;
+  readonly courierId?: string;
+}
+
 export type OrdersPage = z.infer<typeof ordersPageSchema>;
 export type OrderRow = OrdersPage['orders'][number];
 export type OrderTimeline = z.infer<typeof timelineSchema>;
@@ -170,6 +304,15 @@ export type Numbers = z.infer<typeof numbersSchema>;
 export type Fine = z.infer<typeof fineSchema>;
 export type FineStatus = z.infer<typeof fineStatusSchema>;
 export type AdminFines = z.infer<typeof adminFinesSchema>;
+export type DayCount = z.infer<typeof dayCountSchema>;
+export type DayTotals = z.infer<typeof dayTotalsSchema>;
+export type DayCourier = z.infer<typeof dayCourierSchema>;
+export type DayOrder = DayCourier['orders'][number];
+export type ReviewItem = z.infer<typeof reviewItemSchema>;
+export type DayReport = z.infer<typeof dayReportSchema>;
+export type ShareRule = z.infer<typeof shareRuleSchema>;
+export type ShareMode = z.infer<typeof shareModeSchema>;
+export type ShareSettings = z.infer<typeof shareSettingsSchema>;
 
 export interface ShopPatch {
   readonly name?: string;
@@ -191,6 +334,10 @@ export interface SectionsApi {
   getFines(status: FineStatus | null, signal?: AbortSignal): Promise<AdminFines>;
   settleFine(id: string, status: 'paid' | 'forgiven'): Promise<Fine>;
   setCustomerBlocked(customerId: string, blocked: boolean): Promise<boolean>;
+  getDayCount(day: string | null, signal?: AbortSignal): Promise<DayCount>;
+  closeDay(day: string): Promise<DayReport>;
+  setShare(change: ShareChange): Promise<ShareSettings>;
+  reviewTick(orderId: string, group: ReviewGroupId, done: boolean): Promise<boolean>;
 }
 
 export function createSectionsApi(client: ApiClient): SectionsApi {
@@ -215,5 +362,18 @@ export function createSectionsApi(client: ApiClient): SectionsApi {
           body: { blocked },
         })
       ).blocked,
+    getDayCount: (day, signal) =>
+      client.get(day ? `/v1/admin/day-count?day=${encodeURIComponent(day)}` : '/v1/admin/day-count', dayCountSchema, signal),
+    closeDay: (day) => client.post('/v1/admin/day-count/close', dayReportSchema, { body: { day } }),
+    setShare: (change) =>
+      client.post('/v1/admin/share', shareSettingsSchema, {
+        body: {
+          mode: change.mode,
+          ...(change.value !== undefined ? { value: change.value } : {}),
+          ...(change.courierId !== undefined ? { courier_id: change.courierId } : {}),
+        },
+      }),
+    reviewTick: async (orderId, group, done) =>
+      (await client.post('/v1/admin/review-tick', reviewTickSchema, { body: { order_id: orderId, group, done } })).done,
   };
 }
