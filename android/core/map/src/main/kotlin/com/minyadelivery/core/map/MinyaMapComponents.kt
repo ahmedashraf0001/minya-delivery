@@ -2,6 +2,9 @@ package com.minyadelivery.core.map
 
 import androidx.compose.runtime.key
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -113,7 +116,7 @@ fun MinyaPointsMap(
 
 /**
  * The town map where the town moves under a fixed center pin.
- * Emits the new center GeoPoint whenever the map camera becomes idle.
+ * Emits the new center GeoPoint once the map has rested: finger up, camera idle, a short settle.
  */
 @Composable
 fun MinyaPointPickerMap(
@@ -129,6 +132,22 @@ fun MinyaPointPickerMap(
     val latestOnCenterChanged by rememberUpdatedState(onCenterChanged)
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
 
+    // The address is looked up only when the finger is up, the map is still and 300 ms have passed.
+    val settled = remember {
+        val handler = Handler(Looper.getMainLooper())
+        SettledCenter<GeoPoint>(
+            settleMs = SettledCenter.SETTLE_MS,
+            schedule = { delayMs, block ->
+                val run = Runnable(block)
+                handler.postDelayed(run, delayMs)
+                val cancel: () -> Unit = { handler.removeCallbacks(run) }
+                cancel
+            },
+            emit = { latestOnCenterChanged(it) },
+        )
+    }
+    DisposableEffect(settled) { onDispose(settled::close) }
+
     val mapView = rememberOfflineMapView(
         context = context,
         initialCenter = initialPoint,
@@ -136,10 +155,28 @@ fun MinyaPointPickerMap(
         interactive = true,
     ) { map, _ ->
         mapRef = map
+        map.addOnCameraMoveStartedListener { settled.onCameraMoving() }
         map.addOnCameraIdleListener {
             val target = map.cameraPosition.target ?: return@addOnCameraIdleListener
-            latestOnCenterChanged(GeoPoint(lat = target.latitude, lng = target.longitude))
+            settled.onCameraIdle(GeoPoint(lat = target.latitude, lng = target.longitude))
         }
+    }
+
+    // Watches the finger without taking the touch from the map. While it is down, the screen's own scroll may not
+    // steal the drag either.
+    DisposableEffect(mapView, settled) {
+        mapView.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
+                    settled.onFinger(true)
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> settled.onFinger(true)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> settled.onFinger(false)
+            }
+            false
+        }
+        onDispose { mapView.setOnTouchListener(null) }
     }
 
     LaunchedEffect(moveRequestKey) {

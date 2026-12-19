@@ -22,3 +22,4 @@ android/**/*.iml
 # Firebase (service account key is a secret; app configs stay local)
 supabase/firebase-admin.json
 **/google-services.json
+.claude/worktrees/

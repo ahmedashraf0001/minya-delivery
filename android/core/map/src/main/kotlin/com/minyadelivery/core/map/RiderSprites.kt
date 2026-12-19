@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.os.Build
-import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.minyadelivery.core.domain.tracking.normalizeDeg
@@ -72,44 +71,33 @@ internal class RiderSprites private constructor(
     val manifest: RiderManifest,
     val shadow: ImageBitmap,
     private val assets: AssetManager,
-    private val scope: CoroutineScope,
-    private val onReady: () -> Unit,
+    scope: CoroutineScope,
+    onReady: () -> Unit,
 ) {
     class Picture(val image: ImageBitmap, val flip: Boolean)
 
     private data class Key(val lost: Boolean, val lean: Int, val index: Int)
 
-    private val pictures = LruCache<Key, ImageBitmap>(48)
-    private val wanted = HashSet<Key>()
     private val sheets = HashMap<String, BitmapRegionDecoder>()
     private val reading = Dispatchers.Default.limitedParallelism(1)
+    private val pictures = PictureCache<Key, ImageBitmap>(scope, reading, RETRY_MS, ::read, onReady)
     private var last: Picture? = null
     @Volatile private var closed = false
 
     /** The rider for this pose, or the one before it while the right one is being read. Main thread only. */
     fun picture(headingDeg: Double, leanDeg: Double, lost: Boolean): Picture? {
         val frame = manifest.frameFor(headingDeg, leanDeg)
-        val key = Key(lost, frame.lean, frame.index)
-        val ready = pictures[key]
+        val ready = pictures.get(Key(lost, frame.lean, frame.index))
         if (ready != null) return Picture(ready, frame.flip).also { last = it }
-        if (wanted.add(key)) {
-            scope.launch {
-                val image = withContext(reading) { runCatching { read(key) }.getOrNull() }
-                if (image != null) {
-                    pictures.put(key, image)
-                    onReady()
-                }
-                wanted -= key
-            }
-        }
         return last
     }
 
     /** Frees the sheet decoders; the screen calls it when the map leaves. */
     fun close() {
+        closed = true
+        pictures.close()
         // Not on [scope]: it ends with the screen. On [reading], so no decode is cut in half.
         CoroutineScope(reading).launch {
-            closed = true
             sheets.values.forEach(BitmapRegionDecoder::recycle)
             sheets.clear()
         }
@@ -135,6 +123,7 @@ internal class RiderSprites private constructor(
 
     companion object {
         private const val FOLDER = "map/sprites"
+        private const val RETRY_MS = 400L
         private val json = Json { ignoreUnknownKeys = true }
 
         private fun pathOf(file: String) = "$FOLDER/${file.removePrefix("./")}"

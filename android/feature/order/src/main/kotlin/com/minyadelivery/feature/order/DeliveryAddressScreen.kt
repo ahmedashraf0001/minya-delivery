@@ -34,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -341,7 +343,14 @@ fun DeliveryAddressContent(
             }
         } else {
             // ADD_NEW mode: 3D Map picker + outside check BEFORE street/landmark entry
-            val isOutside = state.areaCheck is AreaCheckUiState.Outside
+            // The pin keeps its last shape while a check runs, so it does not flicker under the finger.
+            var pinOutside by remember { mutableStateOf(false) }
+            val isOutside = when (state.areaCheck) {
+                is AreaCheckUiState.Outside -> true
+                is AreaCheckUiState.Inside -> false
+                else -> pinOutside
+            }
+            SideEffect { pinOutside = isOutside }
             Column(
                 modifier = Modifier
                     .weight(1f)
