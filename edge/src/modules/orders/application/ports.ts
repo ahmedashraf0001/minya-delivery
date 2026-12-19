@@ -86,6 +86,8 @@ export interface OrderRepository {
   courierFines(accessToken: string): Promise<unknown>;
   /** The order's courier records its fine as collected. */
   collectFine(accessToken: string, orderId: string): Promise<unknown>;
+  /** The customer reports that a delivered order did not reach them. */
+  reportNotReceived(accessToken: string, orderId: string, note: string | null): Promise<unknown>;
 }
 
 export interface CommandRateLimiter {

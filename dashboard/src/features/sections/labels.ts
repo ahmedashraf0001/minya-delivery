@@ -116,6 +116,11 @@ const EVENT_LABEL: Record<string, string> = {
   auto_approve: 'اتقبل تلقائي',
   give_up: 'مفيش مندوب',
   reject_price: 'العميل رفض السعر',
+  report_problem: 'المندوب بلّغ عن مشكلة',
+  close_unavailable: 'المندوب قفل الطلب',
+  move_drop: 'المندوب غيّر مكان التسليم',
+  set_purchase_shop: 'المندوب حدد المحل',
+  report_not_received: 'الزبون قال إنه مستلمش',
 };
 
 export function eventLabel(action: string): string {

@@ -24,7 +24,7 @@ BEGIN
 END;
 $$;
 
--- Literal list of all 49 expected transitions from docs/ORDER_STATES.md (independent of app.order_transitions).
+-- Literal list of all 64 expected transitions from docs/ORDER_STATES.md (independent of app.order_transitions).
 CREATE TEMP TABLE pg_temp.expected_transitions (
   from_state text NOT NULL,
   action text NOT NULL,
@@ -87,13 +87,36 @@ INSERT INTO pg_temp.expected_transitions (from_state, action, to_state, actor_ro
   ('approved',      'give_up',              'unavailable',   'system',   true),
   ('price_pending', 'reject_price',         'cancelled',     'customer', false),
   ('price_pending', 'approve_price',        'price_pending', 'courier',  false),
-  ('price_pending', 'reject_price',         'cancelled',     'courier',  false);
+  ('price_pending', 'reject_price',         'cancelled',     'courier',  false),
+  -- The courier's flow (15 rows)
+  ('accepted',      'report_problem',       'accepted',      'courier',  false),
+  ('at_source',     'report_problem',       'at_source',     'courier',  false),
+  ('price_pending', 'report_problem',       'price_pending', 'courier',  false),
+  ('purchased',     'report_problem',       'purchased',     'courier',  false),
+  ('on_the_way',    'report_problem',       'on_the_way',    'courier',  false),
+  ('arrived',       'report_problem',       'arrived',       'courier',  false),
+  ('at_source',     'close_unavailable',    'unavailable',   'courier',  true),
+  ('price_pending', 'close_unavailable',    'unavailable',   'courier',  true),
+  ('purchased',     'move_drop',            'purchased',     'courier',  false),
+  ('on_the_way',    'move_drop',            'on_the_way',    'courier',  false),
+  ('arrived',       'move_drop',            'arrived',       'courier',  false),
+  ('accepted',      'set_purchase_shop',    'accepted',      'courier',  false),
+  ('at_source',     'set_purchase_shop',    'at_source',     'courier',  false),
+  ('price_pending', 'set_purchase_shop',    'price_pending', 'courier',  false),
+  ('delivered',     'report_not_received',  'delivered',     'customer', false);
+
+-- A shop for set_purchase_shop in the success loop below.
+INSERT INTO app.shops (id, city_id, name, category, point)
+VALUES (
+  'a0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'محل المصفوفة', 'grocery',
+  extensions.ST_SetSRID(extensions.ST_MakePoint(31.33, 30.52), 4326)
+);
 
 -- Two-way comparison between literal expected_transitions and app.order_transitions
 SELECT is(
   (SELECT count(*)::int FROM pg_temp.expected_transitions),
-  49,
-  'B3: literal expected_transitions contains all 49 rows from docs/ORDER_STATES.md'
+  64,
+  'B3: literal expected_transitions contains all 64 rows from docs/ORDER_STATES.md'
 );
 
 SELECT is(
@@ -429,6 +452,10 @@ BEGIN
           WHEN 'mark_delivered'       THEN '{"collected_piastres": 10500}'::jsonb
           WHEN 'ask_clarification'    THEN '{"question": "Clarify size?"}'::jsonb
           WHEN 'answer_clarification' THEN '{"answer": "Large"}'::jsonb
+          WHEN 'report_problem'       THEN '{"kind": "other"}'::jsonb
+          WHEN 'close_unavailable'    THEN '{"reason": "shop_closed"}'::jsonb
+          WHEN 'move_drop'            THEN '{"lat": 30.52, "lng": 31.33}'::jsonb
+          WHEN 'set_purchase_shop'    THEN '{"shop_id": "a0000000-0000-4000-8000-000000000001"}'::jsonb
           ELSE CASE WHEN v_t.actor_role = 'courier' AND v_t.action IN ('approve_price', 'reject_price')
                     THEN '{"by":"phone"}'::jsonb
                WHEN v_t.reason_required THEN '{"reason":"valid reason"}'::jsonb ELSE '{}'::jsonb END
@@ -461,8 +488,8 @@ END $$;
 
 SELECT is(
   (SELECT ok_count FROM pg_temp.allowed_results),
-  49,
-  'B3: all 49 literal expected transitions succeed for their actors'
+  64,
+  'B3: all 64 literal expected transitions succeed for their actors'
 );
 
 SELECT is(
@@ -597,14 +624,14 @@ END $$;
 
 SELECT is(
   (SELECT checked || ':' || failures FROM pg_temp.cross_owner_results WHERE kind = 'courier2'),
-  '11:0',
-  'B3: courier2 gets PT404 not_found on all 11 courier actions against courier1 active/offered order'
+  '25:0',
+  'B3: courier2 gets PT404 not_found on all 25 courier actions against courier1 active/offered order'
 );
 
 SELECT is(
   (SELECT checked || ':' || failures FROM pg_temp.cross_owner_results WHERE kind = 'customer2'),
-  '10:0',
-  'B3: customer2 gets PT404 not_found on all 10 customer actions against customer1 order'
+  '11:0',
+  'B3: customer2 gets PT404 not_found on all 11 customer actions against customer1 order'
 );
 
 -- Full negative matrix driven by pg_temp.expected_transitions (NOT app.order_transitions).

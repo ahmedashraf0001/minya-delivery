@@ -343,7 +343,7 @@ SELECT is(
   (api.admin_order_timeline(pg_temp.id('e')) -> 'order') - ARRAY['id', 'code', 'state', 'request_text', 'purchase_place_text',
     'customer_name', 'customer_phone', 'courier_name', 'address', 'budget_piastres', 'delivery_fee_piastres',
     'quoted_price_piastres', 'approved_price_piastres', 'amount_due_piastres', 'collected_piastres', 'payment_method',
-    'created_at', 'fine'],
+    'created_at', 'fine', 'drop_moved'],
   jsonb_build_object('customer_id', pg_temp.id('cust1'), 'customer_blocked', false),
   'the dashboard timeline names the customer and whether they are blocked'
 );

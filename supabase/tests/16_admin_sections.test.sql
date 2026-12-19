@@ -337,7 +337,7 @@ SELECT is(
     'address', (SELECT concat_ws('، ', street, landmark) FROM app.addresses WHERE id = '40000000-0000-4000-8000-000000000003'),
     'budget_piastres', 8000, 'delivery_fee_piastres', (SELECT delivery_fee_piastres FROM app.orders WHERE id = pg_temp.id('tl')),
     'quoted_price_piastres', NULL, 'approved_price_piastres', NULL, 'amount_due_piastres', NULL,
-    'collected_piastres', NULL, 'payment_method', 'cash'),
+    'collected_piastres', NULL, 'payment_method', 'cash', 'drop_moved', false),
   'the order block, with the address on one line');
 SELECT is(api.admin_order_timeline(pg_temp.id('tl'))->'shop',
   '{"id": "60000000-0000-4000-8000-000000000002", "name": "فرن السلام"}'::jsonb, 'the shop the courier said');

@@ -212,3 +212,44 @@
 .orders-col__footer button:hover {
   color: var(--color-ink);
 }
+
+/* Problems reported on an order and not yet dealt with. */
+.order-flags {
+  margin: var(--space-3, 12px) 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-chip, 12px);
+  background: var(--color-red-soft);
+}
+
+.order-flags__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.order-flags__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 1.7;
+}
+
+.order-flags__text {
+  display: grid;
+  gap: 2px;
+  color: var(--color-ink);
+}
+
+.order-flags__note {
+  color: var(--color-ink-2);
+  font-size: var(--text-sub);
+}
+
+.order-flags__error {
+  margin: 8px 0 0;
+  color: var(--color-red);
+  font-weight: 600;
+}

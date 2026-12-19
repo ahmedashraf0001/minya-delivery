@@ -12,6 +12,7 @@ export {
   handleAdminNumbers,
   handleAdminOrderTimeline,
   handleAdminOrders,
+  handleAdminResolveFlag,
   handleAdminReviewTick,
   handleAdminSetShare,
   handleAdminSettleFine,

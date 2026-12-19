@@ -39,6 +39,7 @@ export {
   handleListCustomerAddresses,
   handleListOrders,
   handleMyFines,
+  handleNotReceived,
   handleOrderCommand,
   handleStartShift,
 } from "./http/orders-routes.js";

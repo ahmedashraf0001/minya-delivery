@@ -191,6 +191,11 @@ export function LiveDashboard({ api, apiUrl, onSignOut, active = true, onWaiting
     }
   };
 
+  const handleResolveFlag = async (flagId: string): Promise<void> => {
+    await api.resolveFlag(flagId);
+    await queryClient.invalidateQueries({ queryKey: QUEUE });
+  };
+
   const ordersState = loadState(queue);
   // Only choosing a courier needs the couriers; a review goes on without them.
   const trayState =
@@ -225,6 +230,7 @@ export function LiveDashboard({ api, apiUrl, onSignOut, active = true, onWaiting
       serverNow={link.serverNow}
       onRetryTray={refetchAll}
       onCommand={handleCommand}
+      onResolveFlag={handleResolveFlag}
       news={news}
       active={active}
       linkProblem={LINK_TEXT[link.status] ?? null}

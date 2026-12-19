@@ -28,6 +28,10 @@ export interface OutboxDispatch {
   courierId?: string;
   /** A fine this change made the customer owe (a paid cancel past the free ones of the day). */
   finePiastres?: number;
+  /** How the courier recorded a price answer (phone, whatsapp, no_answer). */
+  by?: string;
+  /** The price and fee at the time of the change; the price notice reads both. */
+  amounts?: { quotedPiastres: number; deliveryFeePiastres: number };
 }
 
 const CUSTOMER_HIDDEN_ACTIONS = new Set([
@@ -48,6 +52,9 @@ const outboxPayloadSchema = z.object({
   courier_id: z.string().min(1).nullable().optional(),
   previous_courier_id: z.string().min(1).nullable().optional(),
   fine_piastres: z.number().int().positive().nullable().optional(),
+  by: z.string().min(1).nullable().optional(),
+  quoted_price_piastres: z.number().int().nonnegative().nullable().optional(),
+  delivery_fee_piastres: z.number().int().nonnegative().nullable().optional(),
 });
 
 export function parseOutboxDispatch(row: OutboxRow): OutboxDispatch | null {
@@ -87,5 +94,14 @@ export function parseOutboxDispatch(row: OutboxRow): OutboxDispatch | null {
     ...(p.actor_role ? { actorRole: p.actor_role } : {}),
     ...(p.courier_id ? { courierId: p.courier_id } : {}),
     ...(p.fine_piastres ? { finePiastres: p.fine_piastres } : {}),
+    ...(p.by ? { by: p.by } : {}),
+    ...(typeof p.quoted_price_piastres === "number" && typeof p.delivery_fee_piastres === "number"
+      ? {
+          amounts: {
+            quotedPiastres: p.quoted_price_piastres,
+            deliveryFeePiastres: p.delivery_fee_piastres,
+          },
+        }
+      : {}),
   };
 }

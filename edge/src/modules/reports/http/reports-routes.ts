@@ -305,6 +305,25 @@ export async function handleAdminSettleFine(
   }
 }
 
+/** POST /v1/admin/flags/:id/resolve {} */
+export async function handleAdminResolveFlag(
+  request: Request,
+  flagId: string,
+  actor: ReportsActor,
+  deps: ReportsDeps,
+  correlationId: string,
+): Promise<Response> {
+  if (!uuid.safeParse(flagId).success) return jsonError(404, "not_found");
+  const body = await readBody(request);
+  if (!body.ok) return body.response;
+  if (!z.object({}).strict().safeParse(body.value ?? {}).success) return jsonError(400, "invalid_payload:body");
+  try {
+    return jsonOk(await deps.repo.resolveFlag(actor.accessToken, flagId));
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
 /** POST /v1/admin/customers/:id/block {blocked} */
 export async function handleAdminBlockCustomer(
   request: Request,

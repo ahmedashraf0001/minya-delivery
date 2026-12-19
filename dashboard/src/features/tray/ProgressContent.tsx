@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatMoneyPiastres, formatOrderStatusLabel } from '../../shared/ui/format';
 import type { SendOrderCommand } from '../orders/commands';
+import { OrderFlags } from '../orders/OrderFlags';
 import type { OrderItem } from '../orders/types';
 import { ReasonForm } from './ReasonForm';
 import { reasonChoices, type ReasonChoice } from './reasonActions';
@@ -25,10 +26,12 @@ interface ProgressContentProps {
   readonly submitting: boolean;
   readonly serverNow: () => number;
   readonly onCommand: SendOrderCommand;
+  /** Marks a reported problem as dealt with. */
+  readonly onResolveFlag?: (flagId: string) => Promise<void>;
 }
 
 /** An order that is with a courier: where it stands, and what the admin may still do. */
-export function ProgressContent({ order, offline, submitting, serverNow, onCommand }: ProgressContentProps) {
+export function ProgressContent({ order, offline, submitting, serverNow, onCommand, onResolveFlag }: ProgressContentProps) {
   const [chosen, setChosen] = useState<ReasonChoice | null>(null);
 
   if (chosen) {
@@ -69,6 +72,9 @@ export function ProgressContent({ order, offline, submitting, serverNow, onComma
         )}
       </div>
       <p className="order-tray__transit-summary">{summary}</p>
+      {onResolveFlag && order.openFlags ? (
+        <OrderFlags flags={order.openFlags} disabled={offline} onResolve={onResolveFlag} />
+      ) : null}
       <div className="order-tray__alt order-tray__alt--start">
         {order.customerPhone ? (
           <a className="order-tray__text-btn" href={`tel:${order.customerPhone}`} data-testid="call-customer">

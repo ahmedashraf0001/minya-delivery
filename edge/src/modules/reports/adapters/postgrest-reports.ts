@@ -74,6 +74,10 @@ export class PostgrestReportsRepository implements ReportsRepository {
     return this.rpc(accessToken, "admin_block_customer", { p_customer_id: customerId, p_blocked: blocked });
   }
 
+  resolveFlag(accessToken: string, flagId: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_resolve_flag", { p_flag_id: flagId });
+  }
+
   dayCount(accessToken: string, day: string | null): Promise<unknown> {
     return this.rpc(accessToken, "admin_day_count", { p_day: day });
   }
