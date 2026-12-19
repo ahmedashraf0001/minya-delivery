@@ -1,0 +1,20 @@
+TASK: a type and density study for the whole product (both phone apps and the dashboard), so the owner can pick a balance between crowded and empty. Repo E:\minya-delivery. Make design/type-study/index.html (static, inline CSS, Arabic RTL; fonts may load from Google Fonts or be embedded).
+
+Owner feedback (2026-12-19): across the apps and the dashboard something feels crowded and heavy, probably the typeface or the type sizes. Shrinking everything makes pages dull and empty. We want a balance.
+
+Current system (docs/VISUAL_RULES.md, read it): Alexandria 400-700. Phone sizes 28/24/36 large number/18 titles and buttons/16 body/14 secondary. Paper cards, 16 screen margin, 4-based spacing, 56 main button with a 3 px lip. Suspects: Alexandria is a wide display face with a large x-height and reads heavy at every size; the steps are too close (18/16/14) so nothing stands out; bold is used too often; Arabic line height and block spacing are tight.
+
+Show the SAME three screens in four columns, with real Arabic content:
+- Screen 1: the courier step card from design/courier-v8 (the "at the shop / price" moment, map on top).
+- Screen 2: the customer home with a running order (from design/v6).
+- Screen 3: a dashboard slice 1440 wide, cropped to about 900x600: the order list and one order panel (from design/dashboard-v3).
+Columns:
+- A: today's system as is (Alexandria, current sizes): the baseline.
+- B: IBM Plex Sans Arabic. Scale 22 screen question / 17 title / 15 body / 13 secondary / 12 labels, weights 400/500/600 (700 only for the single big amount), line height 1.6, and a 8-based spacing rhythm with 24 between groups.
+- C: Readex Pro (Arabic) with the same scale as B.
+- D: Alexandria kept for headlines only (brand voice), IBM Plex Sans Arabic for everything else, with the B scale.
+Same colours and layout in all columns. Only type, weights, line height and spacing change. Under each column, list its tokens in a small table.
+Also one row "same paragraph" comparing a 3-line Arabic paragraph, a price line "215 ج.م", and a button label in each face at 15px, to judge texture.
+
+Screenshots via headless Chrome (playwright-core from E:/minya-delivery/dashboard/node_modules, channel 'chrome') to C:/Users/lyr1csan/AppData/Local/Temp/claude/s/054064074773/scratchpad/type-study/: one png per screen row (phone-courier.png, phone-home.png, dashboard.png) and texture.png. Look at them and make sure every column is a fair, polished version (no clipped Arabic, equal care).
+Rules: only touch design/type-study/. No commits. Port 8787 belongs to another program. Stop anything you start. Terse report: files, and your own pick with one line why.
