@@ -13,6 +13,8 @@
 
 CREATE TABLE app.order_flags (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  -- Order of raising; created_at alone ties inside one transaction.
+  seq bigint GENERATED ALWAYS AS IDENTITY,
   city_id uuid NOT NULL REFERENCES app.cities(id),
   order_id uuid NOT NULL REFERENCES app.orders(id) ON DELETE CASCADE,
   kind text NOT NULL
@@ -867,7 +869,7 @@ SET search_path = ''
 AS $$
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
     'id', f.id, 'kind', f.kind, 'note', f.note, 'created_at', app.iso_utc(f.created_at)
-  ) ORDER BY f.created_at, f.id), '[]'::jsonb)
+  ) ORDER BY f.seq), '[]'::jsonb)
   FROM app.order_flags f
   JOIN app.orders o ON o.id = f.order_id
   WHERE f.order_id = p_order_id
@@ -1134,7 +1136,7 @@ BEGIN
         'created_at', app.iso_utc(fl.created_at),
         'resolved_at', app.iso_utc(fl.resolved_at),
         'resolved_by_name', nullif(rp.name, '')
-      ) ORDER BY fl.created_at, fl.id)
+      ) ORDER BY fl.seq)
       FROM app.order_flags fl
       JOIN app.profiles fp ON fp.id = fl.by
       LEFT JOIN app.profiles rp ON rp.id = fl.resolved_by

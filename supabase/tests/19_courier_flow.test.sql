@@ -279,10 +279,12 @@ SELECT is(
 RESET ROLE;
 SELECT pg_temp.act_as(pg_temp.id('cust1'));
 SELECT is((api.customer_not_received(pg_temp.id('a'), 'ما وصلنيش حاجة')) ->> 'state', 'delivered', 'the customer''s report keeps the order delivered');
+RESET ROLE;
 SELECT results_eq(
   format($$SELECT kind, note FROM app.order_flags WHERE order_id = %L AND kind = 'not_received'$$, pg_temp.id('a')),
   $$VALUES ('not_received', 'ما وصلنيش حاجة')$$, 'and raises a not_received flag with the note'
 );
+SELECT pg_temp.act_as(pg_temp.id('cust1'));
 SELECT is(
   pg_temp.err(format($$SELECT api.customer_not_received(%L)$$, pg_temp.id('a'))),
   'PT422 guard_failed:already_reported', 'only once'
@@ -299,13 +301,13 @@ RESET ROLE;
 
 -- 8. The office resolves a flag ---------------------------------------------------------------------------------------
 
+INSERT INTO pg_temp.ctx SELECT 'flag_far', id::text FROM app.order_flags WHERE order_id = pg_temp.id('a') AND kind = 'far_from_shop';
 SELECT pg_temp.act_as(pg_temp.id('cust1'));
 SELECT is(
-  pg_temp.err(format($$SELECT api.admin_resolve_flag(%L)$$, (SELECT id FROM app.order_flags WHERE order_id = pg_temp.id('a') LIMIT 1))),
+  pg_temp.err(format($$SELECT api.admin_resolve_flag(%L)$$, pg_temp.id('flag_far'))),
   'PT403 transition_not_allowed', 'a customer cannot resolve flags'
 );
 RESET ROLE;
-INSERT INTO pg_temp.ctx SELECT 'flag_far', id::text FROM app.order_flags WHERE order_id = pg_temp.id('a') AND kind = 'far_from_shop';
 SELECT pg_temp.act_as(pg_temp.id('admin'));
 SELECT is(
   (api.admin_resolve_flag(pg_temp.id('flag_far')) ->> 'resolved_at') IS NOT NULL,
