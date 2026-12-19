@@ -64,12 +64,17 @@ import {
   PostgrestReportsRepository,
   SupabaseOrderPhotoSigner,
   handleAdminBlockCustomer,
+  handleAdminCloseDay,
   handleAdminCourierStats,
+  handleAdminDayCount,
+  handleAdminDayReport,
   handleAdminFines,
   handleAdminMergeShop,
   handleAdminNumbers,
   handleAdminOrderTimeline,
   handleAdminOrders,
+  handleAdminReviewTick,
+  handleAdminSetShare,
   handleAdminSettleFine,
   handleAdminShops,
   handleAdminUpdateShop,
@@ -531,6 +536,54 @@ export default {
               (block
                 ? await handleAdminBlockCustomer(request, targetId, auth, deps, correlationId)
                 : await handleAdminSettleFine(request, targetId, auth, deps, correlationId));
+          }
+        }
+      } else if (pathname === "/v1/admin/day-count" || pathname === "/v1/admin/day-report") {
+        // The end-of-day count and its saved report; the database checks the admin and the city.
+        routePattern = pathname;
+        if (method !== "GET") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.READ_RATE_LIMITER, auth.userId);
+            const deps = buildReportsDeps(env);
+            response =
+              limited ??
+              (pathname === "/v1/admin/day-count"
+                ? await handleAdminDayCount(request, auth, deps, correlationId)
+                : await handleAdminDayReport(request, auth, deps, correlationId));
+          }
+        }
+      } else if (
+        pathname === "/v1/admin/day-count/close" ||
+        pathname === "/v1/admin/share" ||
+        pathname === "/v1/admin/review-tick"
+      ) {
+        // Closing the day, the office's share of the fee, and the review ticks.
+        routePattern = pathname;
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.COMMAND_RATE_LIMITER, auth.userId);
+            const deps = buildReportsDeps(env);
+            if (limited) {
+              response = limited;
+            } else if (pathname === "/v1/admin/day-count/close") {
+              response = await handleAdminCloseDay(request, auth, deps, correlationId);
+            } else if (pathname === "/v1/admin/share") {
+              response = await handleAdminSetShare(request, auth, deps, correlationId);
+            } else {
+              response = await handleAdminReviewTick(request, auth, deps, correlationId);
+            }
           }
         }
       } else if (pathname === "/v1/hooks/send-sms") {

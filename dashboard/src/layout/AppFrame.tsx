@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { CouriersPage } from '../features/sections/CouriersPage';
+import { DayCountPage } from '../features/sections/DayCountPage';
 import { NumbersPage } from '../features/sections/NumbersPage';
 import { OrdersPage } from '../features/sections/OrdersPage';
 import type { SectionsApi } from '../features/sections/sectionsApi';
@@ -20,7 +21,7 @@ interface AppFrameProps {
 }
 
 /**
- * The nav rail and the five sections. The live page stays mounted while another section is shown
+ * The nav rail and the six sections. The live page stays mounted while another section is shown
  * (hidden, not removed) so its realtime connection and map keep running.
  */
 export function AppFrame({ api, sections, apiUrl, onSignOut }: AppFrameProps) {
@@ -53,6 +54,7 @@ export function AppFrame({ api, sections, apiUrl, onSignOut }: AppFrameProps) {
             {section === 'couriers' ? <CouriersPage api={sections} /> : null}
             {section === 'shops' ? <ShopsPage api={sections} /> : null}
             {section === 'numbers' ? <NumbersPage api={sections} /> : null}
+            {section === 'count' ? <DayCountPage api={sections} /> : null}
           </main>
         )}
       </div>
