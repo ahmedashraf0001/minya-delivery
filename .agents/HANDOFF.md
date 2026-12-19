@@ -1,4 +1,64 @@
-# Handoff, 2026-12-18
+# Handoff, 2026-12-19
+
+## 2026-12-19: start here (next session)
+Production now:
+- Migrations through `20261218000005` are applied (auto dispatch, phone per side).
+- Worker version `bde85799`: the hub sends offers through the outbox at once.
+- The dashboard is unchanged since 2026-12-18.
+- Auto dispatch is on: 600 s give-up, 1 free paid cancel a day.
+- Couriers: ahmedashrafemail and osamahaggag53 (منيا القمح, partner «شريك تجريبي»).
+
+Done this session (commits `24f541d`, `920384a`, `5219345`, `7aa3306`):
+- Orders go straight to the nearest courier (`docs/AUTO_DISPATCH.md`).
+- The price is agreed with the customer before buying. Cancel fines exist; an unpaid fine never blocks by itself (the office decides).
+- The customer forms ask fewer questions, the wording was audited, and the budget question is gone.
+- One phone number may sit on a customer account and a staff account (`20261218000005`).
+- The late-offer bug is fixed: offers used to arrive about 47 s late, after the 45 s window.
+
+Owner decisions for the courier order flow (locked; full list in the memory note "courier-flow-redesign"):
+- **Look.** Keep the CURRENT design language (`docs/VISUAL_RULES.md`, look A, Alexandria). The owner did not find the redesign different enough. Only the bottom step card must change, because its look is "provoking".
+  - `design/courier-v8` (latest pass) holds the flows to build, not the look.
+  - `docs/design-research/` holds the research and an unapproved design plan, for later reference.
+- **No delivery code.** Delivery is a swipe «سلّمت وحصّلت» with a 5 s undo. The customer gets a quiet «طلبك اتسلّم · لو مستلمتش بلّغنا», and the delivery location is saved for the office.
+- **The app suggests, the courier confirms.** Location never records a step by itself. Near the shop or the customer, the card rises and asks; that needs a precise fix held about 20 s. The shop button is locked beyond 100 m, with a «مش لاقي المكان؟» reason the office sees.
+- **No step may trap the courier.** Every step has «فيه مشكلة؟» exits that flag the order for the office and move it forward or close it:
+  - shop closed, or bought elsewhere;
+  - customer not answering the price;
+  - no receipt (photo of the goods instead);
+  - address changed (move the pin, the route updates);
+  - customer absent (wait timer, then the office).
+  The office can always move or close an order.
+- **Shops on the map.**
+  - A real street map with shops as labelled category pins, search «دوّر على محل», and «هشتري من هنا», which reroutes at once.
+  - After the purchase the map switches to the customer by itself.
+  - Routing uses the offline `StreetRouter` already in the app.
+  - Planned base map: OpenFreeMap online, with the bundled style kept as the offline fallback.
+- **Price approval.** The customer gets a notification with the full price («185 ج + 30 توصيل = 215 ج») and وافق / مش موافق buttons. It opens an approval sheet in the app.
+- **Hands-free but confirmed.**
+  - Big one-hand targets and a minimal driving card.
+  - Sound and vibration on arrival suggestions and on the customer's answer.
+  - A built-in number pad for the price.
+  - A clear offline strip with queued steps.
+- **The UI changes with the step** (card height, camera, transitions). The owner expects this everywhere.
+
+Customer app ideas from the owner (need questions and a mockup first):
+- Forms: one shared skeleton, the same order of steps for every category, with a category-specific middle step. Food, pharmacy, grocery and mechanics each get their own form, plus a generic one for anything else.
+- Redesign the request, waiting and tracking steps the way the courier steps were redesigned.
+- The customer watches the courier move live on the map. Tracking already has this partly; check it.
+
+Work in progress:
+- «الجرد» (day count) is unfinished on branch `wip/day-count`: not reviewed, not gated. Its brief is `.agents/briefs/daycount-build.txt`.
+  - Its migration is `20261218000006`. The local DB has a stray version `20261218000004` recorded, so reset the local DB first.
+  - Deploy the dashboard after it is done (owner asked).
+- Dispatch modes for the office (automatic with a nearest-vs-fair slider and demand suggestions, or manual with an automatic fallback): `.agents/queue.txt`. It needs a mockup first.
+- In-app chat with the courier: after «الجرد».
+
+Waiting on the owner:
+- A dashboard admin user with a real email, made in Supabase; then promote it to admin of منيا القمح.
+- The customer accounts f9094941 and osamahaggag.ae must re-confirm their phone by WhatsApp code once.
+- Customer app: show «أكّد رقمك الأول» for `phone_not_verified`.
+
+Owner preferences: plain Egyptian Arabic in chat, with no English tech words. APKs go out only when everything is checked on two emulators end to end (flow, UI, repeated wording, bugs).
 
 ## State
 - Branch `main`, public repo: https://github.com/ahmedashraf0001/minya-delivery. `minya-delivery` and "مشوار" are temporary names.
