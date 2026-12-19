@@ -106,6 +106,11 @@ export const rateOrderBodySchema = z
 
 export type RateOrderInput = z.infer<typeof rateOrderBodySchema>;
 
+/** The customer says a delivered order never reached them. */
+export const notReceivedBodySchema = z.object({ note: z.string().trim().max(500).optional() }).strict();
+
+export type NotReceivedInput = z.infer<typeof notReceivedBodySchema>;
+
 const SAFE_ATTACHMENT_PATH_RE =
   /^orders\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[^/?#\\]+$/i;
 

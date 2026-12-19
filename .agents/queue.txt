@@ -40,3 +40,6 @@ DECIDED (owner, 2026-12-19): customer categories = أكل، صيدلية، سو�
 NOTE (owner, 2026-12-19): never use agy or Gemini. Claude subagents build (Sonnet), Haiku reviews; Sonnet for security/money.
 courier-card-mockup done afb5e0e (owner approved v9 2026-12-19; build it). Owner 2026-12-19: approve all, build everything left, two APKs, deploy to production, finish day count.
 ETA (owner, 2026-12-19): show the time left to the next stop while the courier moves, updated live from the street route and the courier's real speed; same for the customer's tracking. Part of the courier Android build and the customer tracking rework.
+customer-v8-mockup done add4e97 (owner approved 2026-12-19; build it). Missing frames to add while building: مشوار step 2 (from where), offline state.
+daycount done 4d8e38f (merged; not deployed)
+courier-flow-server done e3768f9 (merged; not deployed)

@@ -29,6 +29,13 @@ const ICON = {
     </>
   ),
   numbers: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  count: (
+    <>
+      <path d="M9 4h6v3H9z" />
+      <path d="M15 5h3v16H6V5h3" />
+      <path d="M9 13l2 2 4-4" />
+    </>
+  ),
 } satisfies Record<Section, ReactNode>;
 
 const ITEMS: readonly { section: Section; label: string }[] = [
@@ -37,6 +44,7 @@ const ITEMS: readonly { section: Section; label: string }[] = [
   { section: 'couriers', label: 'المناديب' },
   { section: 'shops', label: 'المحلات' },
   { section: 'numbers', label: 'الأرقام' },
+  { section: 'count', label: 'الجرد' },
 ];
 
 interface NavRailProps {
@@ -59,7 +67,7 @@ export function NavRail({ current, badges }: NavRailProps) {
             aria-current={section === current ? 'page' : undefined}
             data-testid={`nav-${section}`}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               {ICON[section]}
             </svg>
             {label}

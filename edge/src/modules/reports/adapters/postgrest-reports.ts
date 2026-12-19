@@ -1,5 +1,11 @@
 import { DatabaseRpcError, type PgErrorPayload } from "../../orders/index.js";
-import type { OrdersQuery, ReportsRepository, ShopPatch } from "../application/reports.js";
+import type {
+  OrdersQuery,
+  ReportsRepository,
+  ReviewGroup,
+  ShareChange,
+  ShopPatch,
+} from "../application/reports.js";
 
 const DB_TIMEOUT_MS = 8_000;
 
@@ -68,7 +74,41 @@ export class PostgrestReportsRepository implements ReportsRepository {
     return this.rpc(accessToken, "admin_block_customer", { p_customer_id: customerId, p_blocked: blocked });
   }
 
-  private async rpc(accessToken: string, fn: string, body: Record<string, unknown>): Promise<unknown> {
+  resolveFlag(accessToken: string, flagId: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_resolve_flag", { p_flag_id: flagId });
+  }
+
+  dayCount(accessToken: string, day: string | null): Promise<unknown> {
+    return this.rpc(accessToken, "admin_day_count", { p_day: day });
+  }
+
+  closeDay(accessToken: string, day: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_close_day", { p_day: day });
+  }
+
+  dayReport(accessToken: string, day: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_day_report", { p_day: day }, true);
+  }
+
+  setShare(accessToken: string, change: ShareChange): Promise<unknown> {
+    return this.rpc(accessToken, "admin_set_share", {
+      p_mode: change.mode,
+      p_value: change.value,
+      p_courier_id: change.courierId,
+    });
+  }
+
+  reviewTick(accessToken: string, orderId: string, group: ReviewGroup, done: boolean): Promise<unknown> {
+    return this.rpc(accessToken, "admin_review_tick", { p_order_id: orderId, p_group: group, p_done: done });
+  }
+
+  /** The document the function answered; null only where the function may answer nothing (allowNull). */
+  private async rpc(
+    accessToken: string,
+    fn: string,
+    body: Record<string, unknown>,
+    allowNull = false,
+  ): Promise<unknown> {
     const resp = await fetch(`${this.restBase}/rpc/${fn}`, {
       method: "POST",
       headers: {
@@ -84,6 +124,7 @@ export class PostgrestReportsRepository implements ReportsRepository {
     });
     if (!resp.ok) throw await this.parseError(resp);
     const doc = (await resp.json()) as unknown;
+    if (doc === null && allowNull) return null;
     if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
       throw new DatabaseRpcError({ code: "XX000", message: "invalid_reports_response" }, 500);
     }

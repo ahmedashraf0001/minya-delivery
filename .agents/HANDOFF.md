@@ -47,7 +47,7 @@ Customer app ideas from the owner (need questions and a mockup first):
 - The customer watches the courier move live on the map. Tracking already has this partly; check it.
 
 Work in progress:
-- «الجرد» (day count) is unfinished on branch `wip/day-count`: not reviewed, not gated. Its brief is `.agents/briefs/daycount-build.txt`.
+- «الجرد» (day count): merged into main 2026-12-19 (pgTAP pass, Sonnet money review clean). Not deployed yet.
   - Its migration is `20261218000006`. The local DB has a stray version `20261218000004` recorded, so reset the local DB first.
   - Deploy the dashboard after it is done (owner asked).
 - Dispatch modes for the office (automatic with a nearest-vs-fair slider and demand suggestions, or manual with an automatic fallback): `.agents/queue.txt`. It needs a mockup first.

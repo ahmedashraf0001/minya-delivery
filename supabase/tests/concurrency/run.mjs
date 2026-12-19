@@ -113,6 +113,11 @@ async function cleanupTracker(tracker) {
 
 async function main() {
   let passed = 0;
+  // These cases drive the office's manual path (review, approve, offer): automatic dispatch would approve the
+  // order at create and offer it on its own.
+  const { rows: [{ auto_dispatch: autoBefore }] } = await pool.query(
+    'SELECT auto_dispatch FROM app.settings WHERE city_id = $1', [CITY_ID]);
+  await pool.query('UPDATE app.settings SET auto_dispatch = false WHERE city_id = $1', [CITY_ID]);
 
   try {
     // 1. Two admins offer the SAME approved order concurrently -> exactly 1 wins
@@ -539,6 +544,7 @@ async function main() {
 
     console.log(`Concurrency tests: ${passed}/7 passed`);
   } finally {
+    await pool.query('UPDATE app.settings SET auto_dispatch = $2 WHERE city_id = $1', [CITY_ID, autoBefore]);
     await pool.end();
   }
 }

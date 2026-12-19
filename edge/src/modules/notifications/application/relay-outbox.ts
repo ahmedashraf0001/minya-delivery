@@ -68,7 +68,10 @@ function noticesFor(dispatch: OutboxDispatch): Map<string, NoticeCopy> {
     if (copy) notices.set(courierId, copy);
   }
   if (dispatch.customerId) {
-    const copy = customerNotice(action, dispatch.actorRole, dispatch.finePiastres);
+    const copy = customerNotice(action, dispatch.actorRole, dispatch.finePiastres, {
+      ...(dispatch.by ? { by: dispatch.by } : {}),
+      ...(dispatch.amounts ? { amounts: dispatch.amounts } : {}),
+    });
     if (copy) notices.set(dispatch.customerId, copy);
   }
   return notices;

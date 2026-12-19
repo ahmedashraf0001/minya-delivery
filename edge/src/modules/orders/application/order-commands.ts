@@ -329,6 +329,16 @@ export async function collectFineUseCase(
   return deps.repo.collectFine(actor.accessToken, orderId);
 }
 
+export async function reportNotReceivedUseCase(
+  actor: AuthenticatedActor,
+  orderId: string,
+  note: string | null,
+  deps: Pick<OrderUseCaseDeps, "repo" | "rateLimiter">,
+): Promise<unknown> {
+  await assertRateLimit(deps.rateLimiter, actor.userId);
+  return deps.repo.reportNotReceived(actor.accessToken, orderId, note);
+}
+
 export async function getAppConfigUseCase(serviceKey: string, repo: OrderRepository): Promise<unknown> {
   return repo.getAppConfig(serviceKey);
 }

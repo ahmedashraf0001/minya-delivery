@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError } from '../../shared/api/apiClient';
 import { formatCairoDateTime, formatMoneyPiastres, formatPaymentMethod } from '../../shared/ui/format';
+import { flagLabel } from '../orders/flags';
+import { OrderFlags } from '../orders/OrderFlags';
 import type { PaymentMethod } from '../orders/types';
 import { eventText, FINE_STATUS_LABEL, PHOTO_LABEL, reasonShort, ROLE_LABEL, stateLabel } from './labels';
-import type { Fine, OrderTimeline, SectionsApi } from './sectionsApi';
+import type { Fine, Flag, OrderTimeline, SectionsApi } from './sectionsApi';
 import { QueryGate } from './SectionUi';
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -67,6 +69,51 @@ function FineBlock({ api, orderId, fine }: { api: SectionsApi; orderId: string; 
         <p className="sec-error-text" role="alert">
           {actionErrorText(settle.error)}
         </p>
+      ) : null}
+    </>
+  );
+}
+
+/** Problems reported on the order: open ones with «تمام», and those already dealt with. */
+function FlagsBlock({ api, orderId, flags }: { api: SectionsApi; orderId: string; flags: readonly Flag[] }) {
+  const queryClient = useQueryClient();
+  if (flags.length === 0) return null;
+  const open = flags.filter((f) => f.resolved_at === null);
+  const done = flags.filter((f) => f.resolved_at !== null);
+  const resolve = async (flagId: string) => {
+    await api.resolveFlag(flagId);
+    await queryClient.invalidateQueries({ queryKey: ['order-timeline', orderId] });
+    void queryClient.invalidateQueries({ queryKey: ['queue'] });
+  };
+  return (
+    <>
+      <h3 className="panel__h">ملاحظات</h3>
+      <OrderFlags
+        flags={open.map((f) => ({ id: f.id, kind: f.kind, ...(f.note ? { note: f.note } : {}) }))}
+        onResolve={resolve}
+      />
+      {done.length > 0 ? (
+        <ul className="timeline">
+          {done.map((f) => (
+            <li key={f.id}>
+              <time className="tabular-nums">{formatCairoDateTime(f.created_at)}</time>
+              <b>{flagLabel(f.kind)}</b>
+              <span className="sub">{[f.note, 'اتحلّت', f.resolved_by_name].filter(Boolean).join(' · ')}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {flags.some((f) => f.photo_url) ? (
+        <div className="photos">
+          {flags
+            .filter((f) => f.photo_url)
+            .map((f) => (
+              <a key={f.id} href={f.photo_url} target="_blank" rel="noopener noreferrer" className="photo">
+                <img src={f.photo_url} alt={flagLabel(f.kind)} loading="lazy" />
+                <span>{flagLabel(f.kind)}</span>
+              </a>
+            ))}
+        </div>
       ) : null}
     </>
   );
@@ -187,6 +234,8 @@ function Body({ api, data }: { api: SectionsApi; data: OrderTimeline }) {
         <Fact label="المطلوب">{money(order.amount_due_piastres)}</Fact>
         <Fact label="اتحصّل">{money(order.collected_piastres)}</Fact>
       </dl>
+
+      <FlagsBlock api={api} orderId={order.id} flags={data.flags ?? []} />
 
       {fine ? <FineBlock api={api} orderId={order.id} fine={fine} /> : null}
 

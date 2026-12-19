@@ -141,3 +141,64 @@ Newest first, the admin's city only. `settled_role` is `courier` (collected) or 
 ## POST /v1/admin/customers/:id/block
 
 `{"blocked":true|false}` → `{"blocked":...}`. A blocked customer's `POST /v1/orders` is 422 `guard_failed:blocked`. The customer must belong to the admin's city (their profile's city, or any order there): else 404. A bad body: 400 `invalid_payload:blocked`.
+
+## Day count («الجرد»)
+
+Owner decisions of 2026-12-18; the approved look is `design/dashboard-v4`. Migration `20261218000004_day_count.sql`.
+
+- The courier buys with their own money and collects the price and the delivery fee from the customer. What a courier owes the office for a day is the office's share of the fees of their delivered orders, plus the fines they collected on that day's orders: fines are the office's money. `owed_piastres = office_share_piastres + fines_collected_piastres`.
+- The day is the Cairo calendar day the order was created. A day after today is 400 `invalid_payload:day`.
+- The office's share of a delivery fee: a city default and optional per-courier overrides, each `percent` (0 to 100, two decimals at most, rounded to whole piastres, half up), `fixed` (whole piastres per order, never more than the fee) or `none`. Every city starts with `none`. When an order is created it keeps the rules in force (`app.orders.office_share_rule`, set by a trigger and never changed after), and the count uses the override of the courier who carried it, else the city default. A change counts only for orders created after it. Orders created before the migration have no kept rule and count with `none`, the city default at the time of the migration.
+- Closing the day only saves a report: who, when, the totals and the per-courier rows. It locks nothing and carries nothing over; closing again replaces the saved report.
+
+### GET /v1/admin/day-count
+
+Query: `day` = `YYYY-MM-DD` (optional, today when left out). Read limiter.
+
+```json
+{
+  "day": "2026-12-18", "today": true,
+  "totals": {"orders": 40, "delivered": 31, "cancelled": 5, "no_courier": 2, "open": 1,
+             "bought_piastres": 456000, "collected_piastres": 520000, "fees_piastres": 64000,
+             "office_share_piastres": 12500, "fines_paid_piastres": 2500, "fines_due_piastres": 2000,
+             "fines_collected_piastres": 2500, "owed_piastres": 15000},
+  "couriers": [{
+    "courier_id": "uuid", "name": "كريم", "rule": {"mode": "percent", "value": 20, "own": false},
+    "delivered": 9, "bought_piastres": 0, "collected_piastres": 0, "fees_piastres": 0,
+    "office_share_piastres": 0, "fines_collected_piastres": 0, "owed_piastres": 0,
+    "orders": [{"id", "code", "created_at", "state", "kind", "customer_name", "price_piastres", "fee_piastres",
+                "office_share_piastres", "price_by", "paid_cancel", "has_receipt",
+                "fine": null | {"id", "amount_piastres", "status", "settled_role"}}]
+  }],
+  "review": [{"group": "price_by_phone", "items": [{
+    "order_id", "code", "created_at", "customer_name", "courier_name", "state", "amount_piastres", "by",
+    "paid_cancel", "end_actor", "fine": null | {"id", "amount_piastres", "status", "settled_role"}, "done": false
+  }]}],
+  "share": {"city_name": "منيا القمح", "city": {"mode": "percent", "value": 20, "updated_at": "…"},
+            "overrides": [{"courier_id", "name", "mode", "value", "updated_at"}],
+            "couriers": [{"id", "name"}]},
+  "report": null | {"closed_at": "…", "closed_by_name": "هبة"}
+}
+```
+- `kind` of an order: `delivered`; `open` (still running); `price_refused` (the customer said no to the price); `cancelled_at_shop` (cancelled once the courier had reached the shop); `cancelled_early` (cancelled before, free); `no_courier` (nobody accepted); `ended` (item not found, refused at the door, failed). `totals.cancelled` counts `price_refused`, `cancelled_at_shop`, `cancelled_early` and `ended`.
+- `bought_piastres` sums the approved price (else the quoted one) of delivered orders, `collected_piastres` what the courier recorded as collected, `fees_piastres` their delivery fees.
+- `fines_paid_piastres` and `fines_due_piastres` are the fines on the day's orders, `paid` (by anyone) and `due`. Only fines the courier recorded as collected (`settled_role` `courier`) count in what the courier owes; a fine the office marked paid does not.
+- `couriers`: one row for each courier who carried an order of the day, by name; `rule` is the share that applies to their new orders now (`own` when it is an override). Each row's orders are oldest first.
+- `review` always has the six groups in this order: `price_by_phone` (the courier recorded the customer's yes by phone or WhatsApp; `by` says which, amount is the price), `price_refused` (amount is the price; `by` when the courier recorded the no), `cancelled_at_shop` (amount is the fine, null when the cancel was free; `paid_cancel` true for the customer's own cancel), `fine_due` (fines still due on the day's orders; settle with `POST /v1/admin/fines/:id`), `open` (orders still running), `no_receipt` (delivered without a receipt photo; amount is the price). `done` is the «اتراجع» tick.
+- `share.couriers` lists the city's active couriers, to pick one for an override.
+
+### POST /v1/admin/day-count/close
+
+Body `{"day": "YYYY-MM-DD"}`. Saves the count of that day as its report and answers the report as `GET /v1/admin/day-report` does inside `report`. A bad body: 400 `invalid_payload:day`.
+
+### GET /v1/admin/day-report
+
+Query: `day` (required). Answers `{"report": null}` when the day was never closed, else `{"report": {"day", "closed_at", "closed_by_name", "totals", "couriers"}}` with `totals` and `couriers` as they were when the day was closed.
+
+### POST /v1/admin/share
+
+Body `{"mode": "percent" | "fixed" | "none" | "city", "value"?: number, "courier_id"?: "uuid"}`. Without `courier_id` it sets the city default; with one, that courier's override; `city` (only with a courier) removes the override. `percent` needs `value` 0 to 100 with two decimals at most, `fixed` a whole number of piastres (0 to 100,000,000); `none` and `city` take no value. A bad body: 400 `invalid_payload:body`; the database refuses the same with `invalid_payload:mode` or `invalid_payload:value`. A courier of another city: 404. Answers `share` as in the day count.
+
+### POST /v1/admin/review-tick
+
+Body `{"order_id": "uuid", "group": "<review group>", "done": true | false}` → the same three fields. The tick is kept per order and group until it is taken off. Another city's order: 404. A bad body: 400 `invalid_payload:body`.

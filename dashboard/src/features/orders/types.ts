@@ -46,6 +46,16 @@ export interface OrderItem {
   readonly answer?: string;
   /** When the pending offer runs out, in server time. */
   readonly offerExpiresAtMs?: number;
+  /** Open flags, oldest first. */
+  readonly openFlags?: readonly OrderFlag[];
+}
+
+/** Something the courier or the customer reported on an order that the office has not dealt with yet. */
+export interface OrderFlag {
+  readonly id: string;
+  /** What kind of problem; unknown kinds from the server are shown as they came. */
+  readonly kind: string;
+  readonly note?: string;
 }
 
 /** Pictures the customer attached to the request. */
