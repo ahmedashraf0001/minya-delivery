@@ -1,0 +1,20 @@
+TASK courier-flow-server: server side of the new courier order flow. Repo root is your worktree. Owner decisions are locked (memory note "courier-flow-redesign", summary below). Approved mockup: design/courier-v9/index.html (frames show what the app needs).
+
+Read first: docs/ORDER_STATES.md, docs/COURIER_API.md, docs/CUSTOMER_API.md, docs/AUTO_DISPATCH.md, supabase/migrations/20261218000003_auto_dispatch.sql (how api.order_command, transitions, payload keys, order_events and outbox work), edge/src/modules/orders, edge/src/modules/notifications (notification-copy.ts).
+
+Build one migration supabase/migrations/20261219000001_courier_flow.sql (not 20261218000006: another branch uses it) plus edge, docs and pgTAP:
+1. Problem flags: courier command `report_problem` {kind, note?, photo_path?} in any state from accepted through arrived. kind ∈ shop_closed, item_missing, bought_elsewhere, no_answer, no_receipt, address_changed, customer_absent, far_from_shop, other. Stores a row in a new app.order_flags (order_id, kind, note, photo_path, by, created_at, resolved_at, resolved_by), an order_events row, and an outbox row for the office. State does not change by itself.
+2. Courier may close for shop_closed / item_missing: `at_source|price_pending → unavailable` by courier with {reason: shop_closed|item_missing, note?}; flag recorded. No fine on the courier. The customer gets a push.
+3. `reject_price` accepts {by: "no_answer"} from the courier only after the price has waited ≥ 5 min (guard_failed:too_soon otherwise); flagged no_answer.
+4. `mark_purchased` accepts goods_photo_path instead of receipt_attachment_path; then a no_receipt flag is recorded. One of the two is required.
+5. `move_drop` {lat,lng} by the courier, in purchased|on_the_way|arrived: moves the order's address point (keep the original in a column), within the town (outside_city guard), flag address_changed, customer push «المندوب عدّل مكان التسليم».
+6. `set_purchase_shop` {shop_id} by the courier in accepted|at_source|price_pending: sets purchase_point and shop of the order from app.shops (active, same city). Customer not notified.
+7. `arrive_at_source` accepts {far_reason?, lat?, lng?}: when far_reason is sent a far_from_shop flag is stored with the position.
+8. `mark_delivered` accepts {lat?, lng?}: saved as delivered_point. Customer push «طلبك اتسلّم · لو مستلمتش بلّغنا».
+9. Customer route POST /v1/orders/:id/not-received {note?}: only the order's customer, only delivered, within 24 h, once: flag kind not_received, outbox to the office.
+10. Price push to the customer shows the whole amount: «السعر 185 ج + 30 توصيل = 215 ج» (amounts from the order).
+11. Admin: flags in the order reads the dashboard uses (live order row and GET /v1/admin/orders/:id/timeline) and a command to resolve a flag. Dashboard UI: show open flags on the order in the live panel and the orders section panel (small list, Arabic labels), with «تمام» to resolve. Files under dashboard/src/features.
+Every new path: pgTAP tests (supabase/tests/), edge tests (edge/test/). Update the three docs. Money and permissions: only the order's courier/customer/admin of the city; idempotency_key and expected_version as for other commands.
+
+Gates (light only, you run them): cd edge && npx tsc --noEmit && npx vitest run ; cd dashboard && npx tsc --noEmit && npx vitest run. Do NOT start Docker, the local database or an emulator: Claude runs pgTAP and e2e afterwards, one heavy thing at a time on this machine. Port 8787 is another program's.
+Rules: no new dependencies, no hardcoded test data in code, no dead code, commit your work on your branch with a conventional message ending with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". Report 8 lines max: branch, commit, what is done, gate results, anything unsure (list the SQL you could not run).

@@ -1,0 +1,19 @@
+REVISION r2 of design/courier-v9/index.html (same rules as courier-card-mockup.txt). Owner feedback: many screens need improvement, and the line spacing is far too small.
+
+Fix in EVERY frame:
+1. Line spacing: body line-height 1.7, titles 1.5, letter-spacing 0. 8px between lines of one group, 24px between groups. No two text lines touching. This is the owner's main complaint; check it in each screenshot.
+2. One focal thing per frame (the amount, the swipe, or the place), everything else quieter. Not all beige keys on white.
+3. Remove repeats: the shop name must not show in the map chip and the map tag and the card at once. The map chip shows only distance and time.
+4. The tracker: keep it, but slimmer (labels 12px, dots 8px) and give the tick and clock marks a readable size (dots 14px for done/queued).
+5. Every step frame has «فيه مشكلة؟» (it is missing on the price frame).
+6. The OpenStreetMap credit must not sit on map labels: small, bottom-left, above the card.
+7. Driving cards: no blank gap. Show arrival time as the focal line («توصل 11:26 · 6 د») and the distance, then the small row.
+
+Price frame (6), redo:
+- Label «سعر المحل» above the number. The number 40px with «ج» after it, no fake text cursor bar.
+- The total in words, not an equation, on two short lines: «سلمى هتدفع 215 ج» and under it 13px ink-2 «185 للمحل + 30 توصيل».
+- A smaller pad: keys 48px, digits 20px, thinner gaps; no «00» key; keys 1-9, 0, ⌫. Pad is lighter (surface with thin dividers or paper-soft), not 12 heavy beige blocks.
+- A small «صوّر السعر» camera text button next to «فيه مشكلة؟».
+- The map above shrinks for this step but still shows the shop.
+
+Keep every other frame's content. Re-shoot to the same folder (overwrite), look at every png yourself, and fix before reporting. Report 5 lines max: what changed, anything unsure.

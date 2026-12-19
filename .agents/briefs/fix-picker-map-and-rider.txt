@@ -1,0 +1,16 @@
+TASK fix-picker-map-and-rider (Android, repo E:\minya-delivery\android). Two bugs the owner saw on a real phone (Samsung A56).
+
+BUG 1: choosing the delivery address on the map. While the finger drags the map, the map often stutters and stops. The address lookup for the pin fires before the gesture ends (when the finger pauses), and each lookup makes the map hitch.
+Where: core/map/src/main/kotlin/com/minyadelivery/core/map/MinyaMapComponents.kt `MinyaPointPickerMap` uses `addOnCameraIdleListener` to call onCenterChanged; feature/order DeliveryAddressViewModel.onMapCenterChanged -> checkArea (server area check + geocoder streetAt) updates ui state (areaCheck Checking -> Inside, streetInput) which recomposes the screen around the map. The same picker is used in OrderRequestScreen.kt (shop pick, onCenterChanged = onPicked).
+Required behaviour:
+- Emit the center only when the finger is up AND the camera is idle, then after a short settle (about 300 ms) with no new movement. A new touch or camera move cancels the pending emit. Track the finger with a touch listener on the MapView that does not consume events (or MapLibre move-begin/end listeners), not with guesses.
+- Nothing the lookup does may hitch the map: no main-thread work beyond a state update; make sure state changes during a lookup do not recompose or re-create the MapView/AndroidView, and the pin does not change shape while «Checking» runs mid-drag. Find the real cause of the hitch (profile/trace or log frame times on the emulator) and fix it; do not just add a delay.
+- Unit test for the emit rule (finger down + idle = no emit; up + idle + settle = one emit; move again before settle = no emit). Keep existing DeliveryAddressViewModelTest passing.
+
+BUG 2: the rider (courier model on the map) sometimes does not appear.
+Where: core/map RiderSprites.kt (sheets read on demand, `picture()` returns `last` or null while reading, `close()` sets `closed` forever), LiveTripMap.kt (loads sprites in LaunchedEffect(context, painter), closes in DisposableEffect(painter)), LiveTripPainter.drawRider (returns early when sprites or picture is null).
+Find the real cause. Candidates to check, not conclusions: a redraw that never happens after the first frame is read (wake lost, or the painter only redraws on camera moves); `close()` from an old composition racing a load; read failures retried never; a theme switch (night) rebuilding the map while the painter keeps old state; the first frame null with no fallback. Reproduce it first (e.g. open/close the tracking screen and the courier map repeatedly, switch day/night, background/foreground) with `android/scripts/look.sh` or an instrumented/unit test, then fix and prove it with a test.
+
+Gates (Git Bash, from E:\minya-delivery\android): ./gradlew :core:map:testDebugUnitTest :feature:order:testDebugUnitTest :feature:courier:testDebugUnitTest :app-customer:assembleDebug :app-courier:assembleDebug
+Rules: no new dependencies; keep test tags; no commits; one heavy thing at a time (one emulator, no DB). Stop the emulator and anything you start. On Windows run look.sh with "C:\Program Files\Git\bin\bash.exe". Do not touch design/, edge/, supabase/, dashboard/.
+Report 8 lines max: root cause of each bug, files changed, gate results, what you could not verify.

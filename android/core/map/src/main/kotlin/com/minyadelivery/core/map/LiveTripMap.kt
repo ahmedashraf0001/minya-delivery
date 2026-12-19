@@ -41,7 +41,9 @@ import com.minyadelivery.core.domain.tracking.CourierTrip
 import com.minyadelivery.core.domain.tracking.FollowCamera
 import com.minyadelivery.core.domain.tracking.MapFrame
 import com.minyadelivery.core.domain.tracking.poseShowing
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -122,15 +124,25 @@ fun LiveTripMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var drawnAtMs by remember { mutableLongStateOf(NOT_YET) }
     val latestScene by rememberUpdatedState(scene)
+    // Bumped when a rider picture arrives: the canvas draws again even if the frame loop is asleep or its clock did not move.
+    var spritesTick by remember { mutableIntStateOf(0) }
     val wake: () -> Unit = remember(state) { { state.wake.trySend(Unit) } }
+    val spriteReady: () -> Unit = remember(state) { { spritesTick++; state.wake.trySend(Unit) } }
 
     LaunchedEffect(town, painter) {
         painter.trees = town.trees()
         wake()
     }
     LaunchedEffect(context, painter) {
-        painter.sprites = RiderSprites.load(context.assets, scope, wake)
-        wake()
+        // A failed load (memory, a busy disk) is tried again: without sprites the rider is never drawn.
+        var attempt = 0
+        while (painter.sprites == null) {
+            painter.sprites = runCatching { RiderSprites.load(context.assets, scope, spriteReady) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
+            if (painter.sprites == null) delay(SPRITES_RETRY_MS * (++attempt).coerceAtMost(5))
+        }
+        spriteReady()
     }
     DisposableEffect(painter) {
         onDispose { painter.sprites?.close() }
@@ -200,6 +212,7 @@ fun LiveTripMap(
 
         key(mapView) { AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize()) }
         Canvas(Modifier.fillMaxSize()) {
+            spritesTick // read: a rider picture that arrived redraws the canvas
             val nowMs = drawnAtMs
             if (nowMs != NOT_YET) {
                 painter.draw(this, director.picture(nowMs, latestScene, reducedMotion), latestFrame)
@@ -215,6 +228,7 @@ fun LiveTripMap(
 }
 
 private const val NOT_YET = Long.MIN_VALUE
+private const val SPRITES_RETRY_MS = 500L
 
 private fun MapLibreMap.pose(): CameraPose? =
     cameraPosition.target?.let { CameraPose(GeoPoint(it.latitude, it.longitude), cameraPosition.zoom) }

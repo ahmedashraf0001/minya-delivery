@@ -1,0 +1,35 @@
+TASK courier-card-mockup: a static mockup of the NEW bottom card of the courier order screen, for the owner to approve. Repo E:\minya-delivery.
+
+Make design/courier-v9/index.html: one static HTML file (inline CSS/JS, no build), Arabic RTL, phone frames 360x780 in a grid, each frame labelled under it in small grey text.
+
+Look (locked): the CURRENT design language. Read docs/VISUAL_RULES.md fully and follow it. Copy tokens, colours, font (Alexandria), map and rider from design/courier-v8/index.html (its map part is good; reuse it as is for the top of each frame). Only the bottom card is new. The owner calls the current card "provoking": a huge 32px heading, stacked full-width buttons, a grey dead button, everything the same weight (see .agents/runs/look/courier_at_shop.png). The new card must be calm. No new visual style, no template look, no emoji icons, no gradients, no glass, no cards inside cards, no red-filled boxes.
+
+Card rules (exact):
+- White surface, top corners 22, over the map. Its height follows the step: driving about 30% of the screen, a step to act on about 50%, the price pad about 62%.
+- Top of card: a 5-stop tracker in one row: المحل، السعر، الشراء، الزبون، التحصيل. Small 10px dots on a 2px line, 13px labels. Done stop: teal dot with a white tick. Current: teal ring, label in ink weight 600. Next: light grey dot and ink-2 label.
+- Headline 17px weight 600, one line. Subline 15px weight 400 in ink-2. Weights 400 and 600 only.
+- One main control at the bottom, 64px high, radius 16. For accept, buy and deliver it is a swipe track: ink fill, white 16px label «اسحب: …», a white round thumb at the start with an arrow (RTL: thumb on the right, swipe to the left). Other steps use a plain ink button 56px.
+- Secondary actions: small teal text buttons, 15px, in ONE row under the main control, e.g. «اتصل بسلمى · فيه مشكلة؟». Never stacked full-width buttons.
+- Disabled: light, not grey-dead: paper-press track, ink-2 label.
+
+Frames (sample data from منيا القمح, amounts in ج):
+1 offer: delivery fee 30 ج big (30px), shop name, «1.2 كم للمحل», customer area, a thin 45 s ring timer, swipe «اسحب: قبلت», small text «مش عايزه».
+2 driving to the shop (minimal card): tracker, «رايح محل قطع غيار الترعة», «1.2 كم · 6 د», one small row «اتصل بسلمى · فيه مشكلة؟». Map chip on top «المحل · 1.2 كم · 6 د».
+3 arrival suggestion: card rose a bit, «وصلت المحل؟», subline «إنت جنب المحل دلوقتي», swipe «اسحب: وصلت المحل».
+4 still far: disabled track «لسه على بعد 650 م», link «مش لاقي المكان؟».
+5 far-reason sheet: white sheet over the frame, title «ليه مش قادر توصل؟», rows separated by thin lines (not cards): «المكان غلط على الخريطة»، «المحل نقل»، «سبب تاني» + a text field, ink button «كمّل والمكتب هيعرف».
+6 price with the built-in pad: the request line «فلتر زيت موتور + بوجيهين» 15px, the typed price 40px «185 ج», under it 15px «للزبون: 185 + 30 توصيل = 215 ج», a 3x4 number pad (keys 56px, paper, radius 16, digits 22px, ⌫ key), ink button «ابعت السعر لسلمى».
+7 waiting for the customer: «مستني رد سلمى», timer «01:20», row «اتصل · واتساب · وافق بالتليفون».
+8 customer answered: a small banner at the top of the card «سلمى وافقت على 215 ج» with a teal tick, ink button «تمام».
+9 buying: receipt tile (paper, radius 16, camera icon, «صوّر الفاتورة»), and a second state of the tile with the photo thumbnail and «تمام ✓» text; swipe «اسحب: اشتريت بـ 185 ج».
+10 undo bar after a swipe: the card shows «اتسجّل: اشتريت» with a small 5 s ring and a teal text button «رجوع».
+11 driving to the customer (minimal card), map switched to the customer.
+12 delivery: «حصّل 215 ج» 40px, breakdown 15px ink-2 «الطلب 185 + التوصيل 30», swipe «اسحب: سلّمت وحصّلت».
+13 problem sheet at the customer step: title «فيه مشكلة؟», rows: «الزبون مش موجود»، «الزبون غيّر العنوان»، «الزبون رافض الطلب»، «حاجة تانية». Each row one line with a small chevron.
+14 offline: a thin strip at the top of the card (paper-press, 13px) «مفيش نت · خطوتين مستنيين يتبعتوا»; the queued stops in the tracker carry a tiny clock mark.
+15 done: «اتسلّم ✓», «حصّلت 215 ج», 15px «النهارده: 4 طلبات · 120 ج توصيل», ink button «خلاص».
+Also frames 2, 6 and 12 again in the night theme (tokens in VISUAL_RULES.md / v8).
+
+Screenshots: headless Chrome with playwright-core from E:/minya-delivery/dashboard/node_modules (channel 'chrome'), 1600 wide full page, to C:/Users/lyr1csan/AppData/Local/Temp/claude/s/962078575608/scratchpad/courier-v9-shots/ : all.png plus one png per frame. Look at each yourself; fix clipped Arabic, overlaps and crowded cards before you report.
+
+Rules: only touch design/courier-v9/. No commits. Port 8787 belongs to another program; never use it. Stop anything you start. Report terse: file, screenshot folder, anything unsure.
