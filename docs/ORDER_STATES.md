@@ -51,7 +51,7 @@ Courier-flow actions (migration `20261219000001`). Each raises the version and w
 | `report_not_received` | `delivered` | customer | `{note?}`, within 24 h of delivery, once (422 `guard_failed:too_late`, `guard_failed:already_reported`). Flag `not_received` |
 
 Other changes in the same migration:
-- `reject_price` by the courier also accepts `{"by":"no_answer"}`, only after the current price waited 5 minutes (422 `guard_failed:too_soon`); flag `no_answer`.
+- `reject_price` by the courier also accepts `{"by":"no_answer"}`, only after the current price waited 5 minutes (422 `guard_failed:too_soon`), and never after the customer approved the current price (422 `guard_failed:price_answered`); flag `no_answer`.
 - `mark_purchased` accepts `goods_photo_path` instead of `receipt_attachment_path` (one of the two, or an earlier receipt, is required). The photo is stored as the order's receipt and a `no_receipt` flag keeps its path.
 - `arrive_at_source` accepts `{far_reason?, lat?, lng?}`; with `far_reason` a `far_from_shop` flag is stored with the position.
 - `mark_delivered` accepts `{lat?, lng?}`, saved as `delivered_point`; the push says «طلبك اتسلّم · لو مستلمتش بلّغنا».

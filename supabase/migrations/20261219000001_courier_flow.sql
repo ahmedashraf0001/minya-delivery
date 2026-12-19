@@ -514,6 +514,10 @@ BEGIN
       END IF;
       v_reason := 'price_refused';
       IF v_by = 'no_answer' THEN
+        -- A customer who already agreed to the current price did answer.
+        IF v_order.approved_price_piastres IS NOT DISTINCT FROM v_order.quoted_price_piastres THEN
+          RAISE EXCEPTION 'guard_failed:price_answered' USING ERRCODE = 'PT422';
+        END IF;
         SELECT max(e.created_at) INTO v_price_at
         FROM app.order_events e
         WHERE e.order_id = v_order.id AND e.action = 'enter_price';

@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(65);
+SELECT plan(67);
 
 CREATE FUNCTION pg_temp.act_as(p_user_id uuid)
 RETURNS void LANGUAGE plpgsql AS $$
@@ -355,6 +355,18 @@ SELECT is(
   'cancelled', 'after five minutes the courier closes it as unanswered'
 );
 SELECT is((SELECT kind FROM app.order_flags WHERE order_id = pg_temp.id('n')), 'no_answer', 'and a no_answer flag is raised');
+
+-- An answered price cannot be closed as unanswered.
+SELECT pg_temp.to_source('p', pg_temp.id('cour2'));
+SELECT pg_temp.cmd(pg_temp.id('cour2'), pg_temp.id('p'), 'enter_price', '{"quoted_price_piastres":4000}');
+SELECT pg_temp.cmd(pg_temp.id('cust1'), pg_temp.id('p'), 'approve_price');
+UPDATE app.order_events SET created_at = now() - interval '6 minutes' WHERE order_id = pg_temp.id('p') AND action = 'enter_price';
+SELECT is(
+  pg_temp.err(format($$SELECT pg_temp.cmd(%L, %L, 'reject_price', '{"by":"no_answer"}')$$, pg_temp.id('cour2'), pg_temp.id('p'))),
+  'PT422 guard_failed:price_answered', 'after the customer agreed, no_answer is refused'
+);
+SELECT is((SELECT state FROM app.orders WHERE id = pg_temp.id('p')), 'price_pending', 'and the order stays as it was');
+SELECT pg_temp.cmd(pg_temp.id('cust1'), pg_temp.id('p'), 'cancel');
 
 -- 10. The shop cannot fill the order -------------------------------------------------------------------------------------
 
