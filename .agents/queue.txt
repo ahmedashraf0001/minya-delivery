@@ -43,3 +43,4 @@ ETA (owner, 2026-12-19): show the time left to the next stop while the courier m
 customer-v8-mockup done add4e97 (owner approved 2026-12-19; build it). Missing frames to add while building: مشوار step 2 (from where), offline state.
 daycount done 4d8e38f (merged; not deployed)
 courier-flow-server done e3768f9 (merged; not deployed)
+courier-flow-android done 2d051fd (merged; unit tests + builds pass; emulator run pending, waits for customer-v8-android). Not done: OpenFreeMap online base map (kept bundled style).
