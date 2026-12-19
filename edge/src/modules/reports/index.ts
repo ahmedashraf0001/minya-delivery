@@ -9,6 +9,7 @@ export {
   handleAdminNumbers,
   handleAdminOrderTimeline,
   handleAdminOrders,
+  handleAdminResolveFlag,
   handleAdminSettleFine,
   handleAdminShops,
   handleAdminUpdateShop,

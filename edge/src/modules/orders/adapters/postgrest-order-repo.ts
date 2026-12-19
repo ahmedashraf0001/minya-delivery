@@ -207,6 +207,10 @@ export class PostgrestOrderRepository implements OrderRepository {
     return this.callRpc(accessToken, "courier_collect_fine", { p_order_id: orderId });
   }
 
+  async reportNotReceived(accessToken: string, orderId: string, note: string | null): Promise<unknown> {
+    return this.callRpc(accessToken, "customer_not_received", { p_order_id: orderId, p_note: note });
+  }
+
   private async callRpc(
     accessToken: string,
     fnName: string,

@@ -23,6 +23,7 @@ interface OrderTrayProps {
   readonly serverNow?: () => number;
   readonly onSelectCourier?: (courierId: string) => void;
   readonly onCommand: SendOrderCommand;
+  readonly onResolveFlag?: (flagId: string) => Promise<void>;
   readonly onRetry?: () => void;
   readonly onHeightChange?: (clearancePx: number) => void;
 }
@@ -56,6 +57,7 @@ export function OrderTray({
   serverNow = Date.now,
   onSelectCourier,
   onCommand,
+  onResolveFlag,
   onRetry,
   onHeightChange,
 }: OrderTrayProps) {
@@ -173,6 +175,7 @@ export function OrderTray({
           submitting={submitting}
           serverNow={serverNow}
           onCommand={onCommand}
+          {...(onResolveFlag ? { onResolveFlag } : {})}
         />
       ) : cancelChoice && cancelForOrderId === order.id ? (
         <ReasonForm

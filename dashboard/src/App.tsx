@@ -32,6 +32,8 @@ interface DashboardAppProps {
   readonly photos?: OrderPhotos | null;
   readonly serverNow?: () => number;
   readonly onCommand: SendOrderCommand;
+  /** Marks a problem reported on an order as dealt with. */
+  readonly onResolveFlag?: (flagId: string) => Promise<void>;
   /** Something another person did that the admin should know about now. */
   readonly news?: string | null;
   readonly linkProblem?: string | null;
@@ -90,6 +92,7 @@ export function App({
   photos = null,
   serverNow,
   onCommand,
+  onResolveFlag,
   news = null,
   linkProblem = null,
   active = true,
@@ -331,6 +334,7 @@ export function App({
               photos={photos}
               {...(serverNow ? { serverNow } : {})}
               onCommand={onCommand}
+              {...(onResolveFlag ? { onResolveFlag } : {})}
               {...(onRetryTray ? { onRetry: onRetryTray } : {})}
               onHeightChange={handleTrayHeightChange}
             />

@@ -24,6 +24,7 @@ import {
   listCustomerAddressesUseCase,
   listOrdersUseCase,
   myFinesUseCase,
+  reportNotReceivedUseCase,
   startShiftUseCase,
   type AuthenticatedActor,
   type OrderUseCaseDeps,
@@ -34,6 +35,7 @@ import {
   createCourierUploadBodySchema,
   createUploadBodySchema,
   emptyBodySchema,
+  notReceivedBodySchema,
   orderCommandBodySchema,
   rateOrderBodySchema,
   registerDeviceBodySchema,
@@ -487,6 +489,31 @@ export async function handleCreateCourierUpload(
   try {
     const data = await createCourierUploadUseCase(actor, orderId, parsed.data, deps);
     return jsonOk(data, 200);
+  } catch (err) {
+    return handleError(err, correlationId);
+  }
+}
+
+/** POST /v1/orders/:id/not-received {note?}: the order's customer says a delivered order did not arrive. */
+export async function handleNotReceived(
+  request: Request,
+  orderId: string,
+  actor: AuthenticatedActor,
+  deps: OrderUseCaseDeps,
+  correlationId: string,
+): Promise<Response> {
+  const idParsed = uuidSchema.safeParse(orderId);
+  if (!idParsed.success) {
+    return jsonError(400, "invalid_payload:order_id");
+  }
+  const body = await readJsonPayload(request, true);
+  if (!body.ok) return body.response;
+  const parsed = notReceivedBodySchema.safeParse(body.value);
+  if (!parsed.success) {
+    return jsonError(400, "invalid_payload:body");
+  }
+  try {
+    return jsonOk(await reportNotReceivedUseCase(actor, idParsed.data, parsed.data.note || null, deps), 200);
   } catch (err) {
     return handleError(err, correlationId);
   }

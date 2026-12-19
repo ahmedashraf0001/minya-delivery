@@ -52,7 +52,21 @@ export const adminFinesSchema = z.object({
   ),
 });
 
+const resolvedFlagSchema = z.object({ id: z.guid() });
+
 export const blockedSchema = z.object({ blocked: z.boolean() });
+
+/** A problem the courier or the customer reported; `resolved_at` is null until the office deals with it. */
+export const flagSchema = z.object({
+  id: z.guid(),
+  kind: z.string(),
+  note: z.string().nullable(),
+  by_name: z.string().nullable().optional(),
+  created_at: iso,
+  resolved_at: iso.nullable(),
+  resolved_by_name: z.string().nullable().optional(),
+  photo_url: z.url({ protocol: /^https?$/ }).optional(),
+});
 
 export const timelineSchema = z.object({
   order: z.object({
@@ -92,6 +106,8 @@ export const timelineSchema = z.object({
   ),
   // Absent on older servers: the panel then looks the fine up in the fines list.
   fine: fineSchema.nullable().optional(),
+  // Absent on older servers.
+  flags: z.array(flagSchema).optional(),
   shop: z.object({ id: z.guid(), name: z.string() }).nullable(),
   photos: z.array(z.object({ kind: z.enum(['request', 'price', 'receipt']), url: z.url({ protocol: /^https?$/ }) })),
 });
@@ -168,6 +184,7 @@ export type Shop = z.infer<typeof shopSchema>;
 export type ShopsAnswer = z.infer<typeof shopsSchema>;
 export type Numbers = z.infer<typeof numbersSchema>;
 export type Fine = z.infer<typeof fineSchema>;
+export type Flag = z.infer<typeof flagSchema>;
 export type FineStatus = z.infer<typeof fineStatusSchema>;
 export type AdminFines = z.infer<typeof adminFinesSchema>;
 
@@ -191,6 +208,7 @@ export interface SectionsApi {
   getFines(status: FineStatus | null, signal?: AbortSignal): Promise<AdminFines>;
   settleFine(id: string, status: 'paid' | 'forgiven'): Promise<Fine>;
   setCustomerBlocked(customerId: string, blocked: boolean): Promise<boolean>;
+  resolveFlag(flagId: string): Promise<void>;
 }
 
 export function createSectionsApi(client: ApiClient): SectionsApi {
@@ -215,5 +233,8 @@ export function createSectionsApi(client: ApiClient): SectionsApi {
           body: { blocked },
         })
       ).blocked,
+    resolveFlag: async (flagId) => {
+      await client.post(`/v1/admin/flags/${encodeURIComponent(flagId)}/resolve`, resolvedFlagSchema, { body: {} });
+    },
   };
 }

@@ -68,6 +68,10 @@ export class PostgrestReportsRepository implements ReportsRepository {
     return this.rpc(accessToken, "admin_block_customer", { p_customer_id: customerId, p_blocked: blocked });
   }
 
+  resolveFlag(accessToken: string, flagId: string): Promise<unknown> {
+    return this.rpc(accessToken, "admin_resolve_flag", { p_flag_id: flagId });
+  }
+
   private async rpc(accessToken: string, fn: string, body: Record<string, unknown>): Promise<unknown> {
     const resp = await fetch(`${this.restBase}/rpc/${fn}`, {
       method: "POST",

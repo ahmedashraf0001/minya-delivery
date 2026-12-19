@@ -24,6 +24,7 @@ import {
   handleCollectFine,
   handleCourierFines,
   handleMyFines,
+  handleNotReceived,
   handleCreateAddress,
   handleCreateOrder,
   handleCreateCourierUpload,
@@ -70,6 +71,7 @@ import {
   handleAdminNumbers,
   handleAdminOrderTimeline,
   handleAdminOrders,
+  handleAdminResolveFlag,
   handleAdminSettleFine,
   handleAdminShops,
   handleAdminUpdateShop,
@@ -100,6 +102,8 @@ const ORDER_COMMANDS_RE = /^\/v1\/orders\/([^/]+)\/commands$/;
 const ORDER_BY_ID_RE = /^\/v1\/orders\/([^/]+)$/;
 const ORDER_UPLOADS_RE = /^\/v1\/orders\/([^/]+)\/uploads$/;
 const ORDER_RATING_RE = /^\/v1\/orders\/([^/]+)\/rating$/;
+const ORDER_NOT_RECEIVED_RE = /^\/v1\/orders\/([^/]+)\/not-received$/;
+const ADMIN_FLAG_RESOLVE_RE = /^\/v1\/admin\/flags\/([^/]+)\/resolve$/;
 const COURIER_ORDER_SHOPS_RE = /^\/v1\/courier\/orders\/([^/]+)\/shops$/;
 const COURIER_ORDER_SHOP_RE = /^\/v1\/courier\/orders\/([^/]+)\/shop$/;
 const COURIER_ORDER_FINE_RE = /^\/v1\/courier\/orders\/([^/]+)\/fine$/;
@@ -288,6 +292,8 @@ export default {
       const orderByIdMatch = ORDER_BY_ID_RE.exec(pathname);
       const orderUploadsMatch = ORDER_UPLOADS_RE.exec(pathname);
       const orderRatingMatch = ORDER_RATING_RE.exec(pathname);
+      const orderNotReceivedMatch = ORDER_NOT_RECEIVED_RE.exec(pathname);
+      const adminFlagResolveMatch = ADMIN_FLAG_RESOLVE_RE.exec(pathname);
       const courierOrderShopsMatch = COURIER_ORDER_SHOPS_RE.exec(pathname);
       const courierOrderShopMatch = COURIER_ORDER_SHOP_RE.exec(pathname);
       const adminOrderTimelineMatch = ADMIN_ORDER_TIMELINE_RE.exec(pathname);
@@ -346,6 +352,40 @@ export default {
           const limited = await checkRateLimit(env.READ_RATE_LIMITER, `app:${ip}`);
           response =
             limited ?? (await handleGetAppConfig(env.SUPABASE_SERVICE_ROLE_KEY, buildOrderDeps(env, ctx), correlationId));
+        }
+      } else if (orderNotReceivedMatch?.[1]) {
+        routePattern = "/v1/orders/:id/not-received";
+        const orderId = safeDecodePathParam(orderNotReceivedMatch[1]);
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else if (orderId === null) {
+          response = jsonError(400, "invalid_payload:path");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            response = await handleNotReceived(request, orderId, auth, buildOrderDeps(env, ctx), correlationId);
+          }
+        }
+      } else if (adminFlagResolveMatch?.[1]) {
+        // The office has dealt with a flag; the database checks the admin and the city.
+        routePattern = "/v1/admin/flags/:id/resolve";
+        const flagId = safeDecodePathParam(adminFlagResolveMatch[1]);
+        if (method !== "POST") {
+          response = jsonError(405, "method_not_allowed");
+        } else if (flagId === null) {
+          response = jsonError(400, "invalid_payload:path");
+        } else {
+          const auth = await authenticateRequest(request, env);
+          if (!auth.ok) {
+            response = jsonError(401, "unauthenticated");
+          } else {
+            userId = auth.userId;
+            const limited = await checkRateLimit(env.COMMAND_RATE_LIMITER, auth.userId);
+            response = limited ?? (await handleAdminResolveFlag(request, flagId, auth, buildReportsDeps(env), correlationId));
+          }
         }
       } else if (orderRatingMatch?.[1]) {
         routePattern = "/v1/orders/:id/rating";

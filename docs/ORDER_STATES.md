@@ -21,6 +21,7 @@ Single source for allowed transitions. Postgres enforces this table; clients ren
 | `price_pending` | `purchased` | courier | the current price was approved (by the customer, or recorded by the courier); receipt photo attached |
 | `price_pending` | `cancelled` | customer, courier | `reject_price`, reason `price_refused`. The courier records the customer's no and sends `{"by":"phone"}` or `{"by":"whatsapp"}` |
 | `at_source`, `price_pending` | `unavailable` | admin | item not found, reason required |
+| `at_source`, `price_pending` | `unavailable` | courier | `close_unavailable`, reason `shop_closed` or `item_missing`, optional `note`. A flag of the same kind is stored. No fine; the customer gets a push |
 | `purchased` | `on_the_way` | courier | |
 | `on_the_way` | `arrived` | courier | |
 | `arrived` | `delivered` | courier | amount due recorded as collected |
@@ -39,6 +40,22 @@ Terminal: `delivered`, `cancelled`, `unavailable`, `refused`, `failed`.
 | `answer_clarification` | `in_review` | customer | stores the answer, clears the flag |
 | `enter_price` again | `price_pending` | courier | replaces the price, drops an earlier approval |
 | `approve_price` | `price_pending` | customer, courier | the entered price becomes the approved price; the courier records an answer given outside the app with `{"by":"phone"}` or `{"by":"whatsapp"}` |
+
+Courier-flow actions (migration `20261219000001`). Each raises the version and writes an event and an outbox row; the state stays.
+
+| Action | In states | Actor | Payload and effect |
+|---|---|---|---|
+| `report_problem` | `accepted` … `arrived` | courier | `{kind, note?, photo_path?}`, kind one of `shop_closed`, `item_missing`, `bought_elsewhere`, `no_answer`, `no_receipt`, `address_changed`, `customer_absent`, `far_from_shop`, `other`. Stores a row in `app.order_flags` (the office sees it open) |
+| `set_purchase_shop` | `accepted`, `at_source`, `price_pending` | courier | `{shop_id}` of an active shop of the town: sets `purchase_point`, `purchase_place_text` and `orders.shop_id`. 422 `guard_failed:shop_unavailable` otherwise. The customer is not told |
+| `move_drop` | `purchased`, `on_the_way`, `arrived` | courier | `{lat,lng}` inside the town (422 `guard_failed:outside_city`). Sets `orders.drop_point`, keeps the first place in `original_drop_point`; the customer's saved address is not changed. Flag `address_changed`; the customer gets «المندوب عدّل مكان التسليم» |
+| `report_not_received` | `delivered` | customer | `{note?}`, within 24 h of delivery, once (422 `guard_failed:too_late`, `guard_failed:already_reported`). Flag `not_received` |
+
+Other changes in the same migration:
+- `reject_price` by the courier also accepts `{"by":"no_answer"}`, only after the current price waited 5 minutes (422 `guard_failed:too_soon`); flag `no_answer`.
+- `mark_purchased` accepts `goods_photo_path` instead of `receipt_attachment_path` (one of the two, or an earlier receipt, is required). The photo is stored as the order's receipt and a `no_receipt` flag keeps its path.
+- `arrive_at_source` accepts `{far_reason?, lat?, lng?}`; with `far_reason` a `far_from_shop` flag is stored with the position.
+- `mark_delivered` accepts `{lat?, lng?}`, saved as `delivered_point`; the push says «طلبك اتسلّم · لو مستلمتش بلّغنا».
+- Flags are read and resolved by the office only (`GET /v1/admin/queue` rows carry `open_flags`; the timeline carries `flags`; `POST /v1/admin/flags/:id/resolve`). A flag never changes the state.
 
 A customer who refuses the price uses `reject_price`. These actions raise the version and write an event like any transition.
 

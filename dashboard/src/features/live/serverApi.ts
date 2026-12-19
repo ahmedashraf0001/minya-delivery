@@ -6,6 +6,8 @@ import { ORDER_STATUSES, type OrderItem, type OrderPhotos } from '../orders/type
 
 const meSchema = z.object({ role: z.string(), name: z.string().nullable() });
 
+const openFlagSchema = z.object({ id: z.guid(), kind: z.string(), note: z.string().nullable() });
+
 const queueRowSchema = z.object({
   id: z.guid(),
   state: z.enum(ORDER_STATUSES),
@@ -32,6 +34,8 @@ const queueRowSchema = z.object({
   allowed_actions: z.array(z.string()),
   created_at: z.iso.datetime({ offset: true }),
   offer_expires_at: z.iso.datetime({ offset: true }).nullable(),
+  // Older servers leave it out.
+  open_flags: z.array(openFlagSchema).optional(),
 });
 
 const courierRowSchema = z.object({
@@ -47,6 +51,7 @@ const orderPhotosSchema = z.object({
 });
 
 const ticketSchema = z.object({ ticket: z.string().min(1), city_id: z.string().min(1) });
+const resolvedFlagSchema = z.object({ id: z.guid() });
 const commandResultSchema = z.object({ id: z.guid(), version: z.number().int() });
 
 export type Ticket = z.infer<typeof ticketSchema>;
@@ -87,6 +92,9 @@ function toQueueOrder(row: z.infer<typeof queueRowSchema>): QueueOrder {
     ...(row.courier_name ? { courierName: row.courier_name } : {}),
     ...(row.courier_phone ? { courierPhone: row.courier_phone } : {}),
     ...(row.offer_expires_at ? { offerExpiresAtMs: Date.parse(row.offer_expires_at) } : {}),
+    ...(row.open_flags && row.open_flags.length > 0
+      ? { openFlags: row.open_flags.map((f) => ({ id: f.id, kind: f.kind, ...(f.note ? { note: f.note } : {}) })) }
+      : {}),
     ...(row.purchase_lng !== null && row.purchase_lat !== null
       ? { pickupLngLat: [row.purchase_lng, row.purchase_lat] as const }
       : {}),
@@ -115,6 +123,8 @@ export interface ServerApi {
   getOrderPhotos(orderId: string, signal: AbortSignal): Promise<OrderPhotos>;
   getTicket(deviceId: string): Promise<Ticket>;
   sendCommand(command: OrderCommand, expectedVersion: number, idempotencyKey: string): Promise<void>;
+  /** The office has dealt with a flag. */
+  resolveFlag(flagId: string): Promise<void>;
 }
 
 export function createServerApi(client: ApiClient): ServerApi {
@@ -137,6 +147,9 @@ export function createServerApi(client: ApiClient): ServerApi {
       };
     },
     getTicket: (deviceId) => client.post('/v1/realtime/ticket', ticketSchema, { body: { dev: deviceId } }),
+    resolveFlag: async (flagId) => {
+      await client.post(`/v1/admin/flags/${encodeURIComponent(flagId)}/resolve`, resolvedFlagSchema, { body: {} });
+    },
     sendCommand: async (command, expectedVersion, idempotencyKey) => {
       await client.post(`/v1/orders/${command.orderId}/commands`, commandResultSchema, {
         idempotencyKey,
